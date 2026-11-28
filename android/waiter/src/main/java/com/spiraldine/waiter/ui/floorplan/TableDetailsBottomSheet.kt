@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -83,7 +84,8 @@ fun TableDetailsBottomSheet(
     onAssignClick: ((WaiterTable) -> Unit)? = null,
     onStartCleaningClick: ((WaiterTable) -> Unit)? = null,
     onMarkAvailableClick: ((WaiterTable) -> Unit)? = null,
-    onTakeOrderClick: ((WaiterTable) -> Unit)? = null
+    onTakeOrderClick: ((WaiterTable) -> Unit)? = null,
+    onBillAndPayClick: ((WaiterTable) -> Unit)? = null
 ) {
     if (table == null) return
 
@@ -283,6 +285,18 @@ fun TableDetailsBottomSheet(
                                     Icon(Icons.Default.Restaurant, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text("Take Order", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            if (onBillAndPayClick != null) {
+                                Button(
+                                    onClick = { onBillAndPayClick.invoke(table) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = WaiterTeal)
+                                ) {
+                                    Icon(Icons.Default.ReceiptLong, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Bill & Pay", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                             Row(

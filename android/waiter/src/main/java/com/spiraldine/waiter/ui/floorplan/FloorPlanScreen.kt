@@ -100,7 +100,8 @@ fun FloorPlanScreen(
     isVerificationDegraded: Boolean = false,
     degradationReason: String? = null,
     onNavigateToMenu: (() -> Unit)? = null,
-    onTakeOrderClick: ((WaiterTable) -> Unit)? = null
+    onTakeOrderClick: ((WaiterTable) -> Unit)? = null,
+    onBillAndPayClick: ((WaiterTable) -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val mutationState by viewModel.mutationState.collectAsState()
@@ -286,6 +287,10 @@ fun FloorPlanScreen(
                     onTakeOrderClick = { table ->
                         selectedTableForDetails = null
                         onTakeOrderClick?.invoke(table)
+                    },
+                    onBillAndPayClick = { table ->
+                        selectedTableForDetails = null
+                        onBillAndPayClick?.invoke(table)
                     }
                 )
             }

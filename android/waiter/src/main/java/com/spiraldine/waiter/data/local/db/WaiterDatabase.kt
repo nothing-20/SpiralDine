@@ -6,22 +6,25 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.spiraldine.waiter.data.local.converter.TableConverters
+import com.spiraldine.waiter.data.local.dao.WaiterBillingDao
 import com.spiraldine.waiter.data.local.dao.WaiterMenuDao
 import com.spiraldine.waiter.data.local.dao.WaiterOrderDao
 import com.spiraldine.waiter.data.local.dao.WaiterTableDao
 import com.spiraldine.waiter.data.local.entity.WaiterAddonEntity
+import com.spiraldine.waiter.data.local.entity.WaiterBillEntity
 import com.spiraldine.waiter.data.local.entity.WaiterCartItemEntity
 import com.spiraldine.waiter.data.local.entity.WaiterCategoryEntity
 import com.spiraldine.waiter.data.local.entity.WaiterComboEntity
 import com.spiraldine.waiter.data.local.entity.WaiterMenuItemEntity
 import com.spiraldine.waiter.data.local.entity.WaiterOrderSubmissionEntity
+import com.spiraldine.waiter.data.local.entity.WaiterPaymentEntity
 import com.spiraldine.waiter.data.local.entity.WaiterTableEntity
 import com.spiraldine.waiter.data.local.entity.WaiterVariantEntity
 
 /**
  * Dedicated Room database for the Waiter application.
  * Manages local caching of authorized structural table data, authoritative menu data,
- * table carts, and order submissions.
+ * table carts, order submissions, and billing/payment workflows.
  */
 @Database(
     entities = [
@@ -32,9 +35,11 @@ import com.spiraldine.waiter.data.local.entity.WaiterVariantEntity
         WaiterAddonEntity::class,
         WaiterComboEntity::class,
         WaiterCartItemEntity::class,
-        WaiterOrderSubmissionEntity::class
+        WaiterOrderSubmissionEntity::class,
+        WaiterBillEntity::class,
+        WaiterPaymentEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(TableConverters::class)
@@ -42,6 +47,7 @@ abstract class WaiterDatabase : RoomDatabase() {
     abstract fun tableDao(): WaiterTableDao
     abstract fun menuDao(): WaiterMenuDao
     abstract fun orderDao(): WaiterOrderDao
+    abstract fun billingDao(): WaiterBillingDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -207,6 +213,65 @@ abstract class WaiterDatabase : RoomDatabase() {
                 """.trimIndent())
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_waiter_order_submissions_tenantId_branchId_tableId` ON `waiter_order_submissions` (`tenantId`, `branchId`, `tableId`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_waiter_order_submissions_tenantId_branchId_submissionState` ON `waiter_order_submissions` (`tenantId`, `branchId`, `submissionState`)")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // waiter_bills
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `waiter_bills` (
+                        `tenantId` TEXT NOT NULL,
+                        `branchId` TEXT NOT NULL,
+                        `tableId` TEXT NOT NULL,
+                        `billId` TEXT NOT NULL,
+                        `orderId` TEXT NOT NULL,
+                        `sessionId` TEXT NOT NULL,
+                        `tableNumber` TEXT NOT NULL,
+                        `invoiceNumber` TEXT NOT NULL,
+                        `subtotalCents` INTEGER NOT NULL,
+                        `taxCents` INTEGER NOT NULL,
+                        `serviceChargeCents` INTEGER NOT NULL,
+                        `discountCents` INTEGER NOT NULL,
+                        `tipCents` INTEGER NOT NULL,
+                        `totalCents` INTEGER NOT NULL,
+                        `paidAmountCents` INTEGER NOT NULL,
+                        `remainingAmountCents` INTEGER NOT NULL,
+                        `paymentStatus` TEXT NOT NULL,
+                        `currency` TEXT NOT NULL,
+                        `currencySymbol` TEXT NOT NULL,
+                        `itemsJson` TEXT NOT NULL,
+                        `splitsJson` TEXT NOT NULL,
+                        `isSplit` INTEGER NOT NULL,
+                        `splitType` TEXT,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`tenantId`, `branchId`, `tableId`, `billId`)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_waiter_bills_tenantId_branchId_tableId` ON `waiter_bills` (`tenantId`, `branchId`, `tableId`)")
+
+                // waiter_payments
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `waiter_payments` (
+                        `tenantId` TEXT NOT NULL,
+                        `branchId` TEXT NOT NULL,
+                        `idempotencyKey` TEXT NOT NULL,
+                        `billId` TEXT NOT NULL,
+                        `tableId` TEXT NOT NULL,
+                        `tableNumber` TEXT NOT NULL,
+                        `coverId` TEXT,
+                        `paymentMethod` TEXT NOT NULL,
+                        `amountCents` INTEGER NOT NULL,
+                        `cashTenderedCents` INTEGER,
+                        `changeDueCents` INTEGER,
+                        `transactionRef` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `errorMessage` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`tenantId`, `branchId`, `idempotencyKey`)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_waiter_payments_tenantId_branchId_billId` ON `waiter_payments` (`tenantId`, `branchId`, `billId`)")
             }
         }
     }

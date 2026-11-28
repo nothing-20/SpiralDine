@@ -11,16 +11,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
+import com.spiraldine.waiter.data.datasource.WaiterBillingLocalDataSource
 import com.spiraldine.waiter.data.datasource.WaiterOrderLocalDataSource
 import com.spiraldine.waiter.data.datasource.WaiterTableLocalDataSource
 import com.spiraldine.waiter.data.local.db.WaiterDatabaseProvider
 import com.spiraldine.waiter.data.model.SessionState
 import com.spiraldine.waiter.data.model.WaiterTable
+import com.spiraldine.waiter.data.repository.WaiterBillingRepositoryImpl
 import com.spiraldine.waiter.data.repository.WaiterMenuRepositoryImpl
 import com.spiraldine.waiter.data.repository.WaiterOrderRepositoryImpl
 import com.spiraldine.waiter.data.repository.WaiterTableRepositoryImpl
 import com.spiraldine.waiter.data.session.SessionManager
 import com.spiraldine.waiter.ui.auth.LoginScreen
+import com.spiraldine.waiter.ui.billing.BillingScreen
+import com.spiraldine.waiter.ui.billing.BillingViewModel
 import com.spiraldine.waiter.ui.common.BranchSelectionScreen
 import com.spiraldine.waiter.ui.common.LoadingScreen
 import com.spiraldine.waiter.ui.common.UnauthorizedScreen
@@ -58,6 +62,7 @@ class MainActivity : ComponentActivity() {
             db.menuDao().clearAll()
             db.orderDao().clearAllCartItems()
             db.orderDao().clearAllSubmissions()
+            db.billingDao().clearAll()
         }
 
         // Restore existing Firebase Auth session on startup
@@ -142,6 +147,7 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 var currentTab by rememberSaveable { mutableStateOf("FLOOR_PLAN") }
                                 var activeOrderTable by remember { mutableStateOf<WaiterTable?>(null) }
+                                var activeBillingTable by remember { mutableStateOf<WaiterTable?>(null) }
 
                                 when (currentTab) {
                                     "FLOOR_PLAN" -> {
@@ -174,8 +180,45 @@ class MainActivity : ComponentActivity() {
                                             onTakeOrderClick = { table ->
                                                 activeOrderTable = table
                                                 currentTab = "ORDER_TAKING"
+                                            },
+                                            onBillAndPayClick = { table ->
+                                                activeBillingTable = table
+                                                currentTab = "BILLING_PAYMENT"
                                             }
                                         )
+                                    }
+
+                                    "BILLING_PAYMENT" -> {
+                                        val targetTable = activeBillingTable
+                                        if (targetTable != null) {
+                                            val context = LocalContext.current
+                                            val billingViewModel = remember(state.profile.tenantId, branchId, targetTable.id) {
+                                                val db = WaiterDatabaseProvider.getDatabase(context)
+                                                val billingLocal = WaiterBillingLocalDataSource(db.billingDao())
+                                                val billingRepo = WaiterBillingRepositoryImpl(billingLocal)
+                                                BillingViewModel(
+                                                    tenantId = state.profile.tenantId,
+                                                    branchId = branchId,
+                                                    table = targetTable,
+                                                    billingRepository = billingRepo
+                                                )
+                                            }
+
+                                            BillingScreen(
+                                                profile = state.profile,
+                                                table = targetTable,
+                                                viewModel = billingViewModel,
+                                                onBackToFloorPlan = {
+                                                    currentTab = "FLOOR_PLAN"
+                                                    activeBillingTable = null
+                                                },
+                                                onLockNow = {
+                                                    sessionManager.lockManager.lockNow()
+                                                }
+                                            )
+                                        } else {
+                                            currentTab = "FLOOR_PLAN"
+                                        }
                                     }
 
                                     "ORDER_TAKING" -> {

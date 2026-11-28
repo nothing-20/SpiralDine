@@ -19,7 +19,11 @@ object WaiterDatabaseProvider {
                 WaiterDatabase::class.java,
                 "spiraldine_waiter.db"
             )
-            .addMigrations(WaiterDatabase.MIGRATION_1_2, WaiterDatabase.MIGRATION_2_3)
+            .addMigrations(
+                WaiterDatabase.MIGRATION_1_2,
+                WaiterDatabase.MIGRATION_2_3,
+                WaiterDatabase.MIGRATION_3_4
+            )
             .build()
             INSTANCE = instance
             instance
