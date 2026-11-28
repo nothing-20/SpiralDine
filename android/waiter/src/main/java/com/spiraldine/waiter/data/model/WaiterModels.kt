@@ -14,6 +14,9 @@ data class WaiterUserProfile(
     val status: String = "active",
     val restaurantName: String? = null
 ) {
+    val staffId: String
+        get() = uid
+
     val isActive: Boolean
         get() = !status.equals("inactive", ignoreCase = true) &&
                 !status.equals("disabled", ignoreCase = true) &&

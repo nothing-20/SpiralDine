@@ -10,6 +10,7 @@ import com.spiraldine.waiter.data.local.dao.WaiterAlertDao
 import com.spiraldine.waiter.data.local.dao.WaiterBillingDao
 import com.spiraldine.waiter.data.local.dao.WaiterMenuDao
 import com.spiraldine.waiter.data.local.dao.WaiterOrderDao
+import com.spiraldine.waiter.data.local.dao.WaiterShiftDao
 import com.spiraldine.waiter.data.local.dao.WaiterTableDao
 import com.spiraldine.waiter.data.local.entity.WaiterAddonEntity
 import com.spiraldine.waiter.data.local.entity.WaiterAlertEntity
@@ -17,16 +18,18 @@ import com.spiraldine.waiter.data.local.entity.WaiterBillEntity
 import com.spiraldine.waiter.data.local.entity.WaiterCartItemEntity
 import com.spiraldine.waiter.data.local.entity.WaiterCategoryEntity
 import com.spiraldine.waiter.data.local.entity.WaiterComboEntity
+import com.spiraldine.waiter.data.local.entity.WaiterHandoverEntity
 import com.spiraldine.waiter.data.local.entity.WaiterMenuItemEntity
 import com.spiraldine.waiter.data.local.entity.WaiterOrderSubmissionEntity
 import com.spiraldine.waiter.data.local.entity.WaiterPaymentEntity
+import com.spiraldine.waiter.data.local.entity.WaiterShiftEntity
 import com.spiraldine.waiter.data.local.entity.WaiterTableEntity
 import com.spiraldine.waiter.data.local.entity.WaiterVariantEntity
 
 /**
  * Dedicated Room database for the Waiter application.
  * Manages local caching of authorized structural table data, authoritative menu data,
- * table carts, order submissions, billing/payment workflows, and service alerts.
+ * table carts, order submissions, billing/payment workflows, service alerts, and shifts.
  */
 @Database(
     entities = [
@@ -40,9 +43,11 @@ import com.spiraldine.waiter.data.local.entity.WaiterVariantEntity
         WaiterOrderSubmissionEntity::class,
         WaiterBillEntity::class,
         WaiterPaymentEntity::class,
-        WaiterAlertEntity::class
+        WaiterAlertEntity::class,
+        WaiterShiftEntity::class,
+        WaiterHandoverEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(TableConverters::class)
@@ -52,6 +57,7 @@ abstract class WaiterDatabase : RoomDatabase() {
     abstract fun orderDao(): WaiterOrderDao
     abstract fun billingDao(): WaiterBillingDao
     abstract fun alertDao(): WaiterAlertDao
+    abstract fun shiftDao(): WaiterShiftDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -308,6 +314,54 @@ abstract class WaiterDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_waiter_service_alerts_tenantId_branchId_status` ON `waiter_service_alerts` (`tenantId`, `branchId`, `status`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_waiter_service_alerts_tenantId_branchId_category` ON `waiter_service_alerts` (`tenantId`, `branchId`, `category`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_waiter_service_alerts_tenantId_branchId_tableId` ON `waiter_service_alerts` (`tenantId`, `branchId`, `tableId`)")
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // waiter_shifts
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `waiter_shifts` (
+                        `tenantId` TEXT NOT NULL,
+                        `branchId` TEXT NOT NULL,
+                        `shiftId` TEXT NOT NULL,
+                        `staffId` TEXT NOT NULL,
+                        `staffName` TEXT NOT NULL,
+                        `role` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `startTime` TEXT NOT NULL,
+                        `endTime` TEXT,
+                        `breaksJson` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`tenantId`, `branchId`, `shiftId`)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_waiter_shifts_tenantId_branchId_staffId` ON `waiter_shifts` (`tenantId`, `branchId`, `staffId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_waiter_shifts_tenantId_branchId_status` ON `waiter_shifts` (`tenantId`, `branchId`, `status`)")
+
+                // waiter_handovers
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `waiter_handovers` (
+                        `tenantId` TEXT NOT NULL,
+                        `branchId` TEXT NOT NULL,
+                        `handoverId` TEXT NOT NULL,
+                        `handoverBy` TEXT NOT NULL,
+                        `handoverByName` TEXT NOT NULL,
+                        `handoverTo` TEXT NOT NULL,
+                        `handoverToName` TEXT NOT NULL,
+                        `handoverTime` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `tablesCount` INTEGER NOT NULL,
+                        `ordersCount` INTEGER NOT NULL,
+                        `tableIdsJson` TEXT NOT NULL,
+                        `handoverReason` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`tenantId`, `branchId`, `handoverId`)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_waiter_handovers_tenantId_branchId_status` ON `waiter_handovers` (`tenantId`, `branchId`, `status`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_waiter_handovers_tenantId_branchId_handoverTo` ON `waiter_handovers` (`tenantId`, `branchId`, `handoverTo`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_waiter_handovers_tenantId_branchId_handoverBy` ON `waiter_handovers` (`tenantId`, `branchId`, `handoverBy`)")
             }
         }
     }

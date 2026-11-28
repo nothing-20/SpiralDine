@@ -23,7 +23,8 @@ object WaiterDatabaseProvider {
                 WaiterDatabase.MIGRATION_1_2,
                 WaiterDatabase.MIGRATION_2_3,
                 WaiterDatabase.MIGRATION_3_4,
-                WaiterDatabase.MIGRATION_4_5
+                WaiterDatabase.MIGRATION_4_5,
+                WaiterDatabase.MIGRATION_5_6
             )
             .build()
             INSTANCE = instance

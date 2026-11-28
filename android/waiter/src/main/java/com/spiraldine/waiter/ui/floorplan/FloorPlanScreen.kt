@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestaurantMenu
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
@@ -102,6 +103,7 @@ fun FloorPlanScreen(
     degradationReason: String? = null,
     onNavigateToMenu: (() -> Unit)? = null,
     onNavigateToAlerts: (() -> Unit)? = null,
+    onNavigateToShift: (() -> Unit)? = null,
     onTakeOrderClick: ((WaiterTable) -> Unit)? = null,
     onBillAndPayClick: ((WaiterTable) -> Unit)? = null
 ) {
@@ -126,7 +128,8 @@ fun FloorPlanScreen(
                 onLockNow = onLockNow,
                 onSignOut = onSignOut,
                 onNavigateToMenu = onNavigateToMenu,
-                onNavigateToAlerts = onNavigateToAlerts
+                onNavigateToAlerts = onNavigateToAlerts,
+                onNavigateToShift = onNavigateToShift
             )
         },
         containerColor = BackgroundLight
@@ -412,7 +415,8 @@ private fun FloorPlanTopAppBar(
     onLockNow: () -> Unit,
     onSignOut: () -> Unit,
     onNavigateToMenu: (() -> Unit)? = null,
-    onNavigateToAlerts: (() -> Unit)? = null
+    onNavigateToAlerts: (() -> Unit)? = null,
+    onNavigateToShift: (() -> Unit)? = null
 ) {
     TopAppBar(
         title = {
@@ -475,6 +479,17 @@ private fun FloorPlanTopAppBar(
                     Icon(
                         imageVector = Icons.Default.Notifications,
                         contentDescription = "Service Requests Hub",
+                        tint = WaiterNavy
+                    )
+                }
+            }
+
+            // Shift Management Navigation Button
+            onNavigateToShift?.let {
+                IconButton(onClick = it) {
+                    Icon(
+                        imageVector = Icons.Default.Schedule,
+                        contentDescription = "Shift Management",
                         tint = WaiterNavy
                     )
                 }

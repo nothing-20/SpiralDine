@@ -14,6 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import com.spiraldine.waiter.data.datasource.WaiterBillingLocalDataSource
 import com.spiraldine.waiter.data.datasource.WaiterOrderLocalDataSource
 import com.spiraldine.waiter.data.datasource.WaiterServiceLocalDataSource
+import com.spiraldine.waiter.data.datasource.WaiterShiftLocalDataSource
 import com.spiraldine.waiter.data.datasource.WaiterTableLocalDataSource
 import com.spiraldine.waiter.data.local.db.WaiterDatabaseProvider
 import com.spiraldine.waiter.data.model.SessionState
@@ -22,6 +23,7 @@ import com.spiraldine.waiter.data.repository.WaiterBillingRepositoryImpl
 import com.spiraldine.waiter.data.repository.WaiterMenuRepositoryImpl
 import com.spiraldine.waiter.data.repository.WaiterOrderRepositoryImpl
 import com.spiraldine.waiter.data.repository.WaiterServiceRepositoryImpl
+import com.spiraldine.waiter.data.repository.WaiterShiftRepositoryImpl
 import com.spiraldine.waiter.data.repository.WaiterTableRepositoryImpl
 import com.spiraldine.waiter.data.session.SessionManager
 import com.spiraldine.waiter.ui.auth.LoginScreen
@@ -39,6 +41,8 @@ import com.spiraldine.waiter.ui.order.OrderTakingViewModel
 import com.spiraldine.waiter.ui.pin.PinLockScreen
 import com.spiraldine.waiter.ui.service.ServiceAlertsHubScreen
 import com.spiraldine.waiter.ui.service.ServiceAlertsViewModel
+import com.spiraldine.waiter.ui.shift.ShiftManagementScreen
+import com.spiraldine.waiter.ui.shift.ShiftViewModel
 import com.spiraldine.waiter.ui.theme.SpiralDineWaiterTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -68,6 +72,8 @@ class MainActivity : ComponentActivity() {
             db.orderDao().clearAllSubmissions()
             db.billingDao().clearAll()
             db.alertDao().clearAll()
+            db.shiftDao().clearAllShifts()
+            db.shiftDao().clearAllHandovers()
         }
 
         // Restore existing Firebase Auth session on startup
@@ -185,6 +191,9 @@ class MainActivity : ComponentActivity() {
                                             onNavigateToAlerts = {
                                                 currentTab = "SERVICE_ALERTS"
                                             },
+                                            onNavigateToShift = {
+                                                currentTab = "SHIFT_MANAGEMENT"
+                                            },
                                             onTakeOrderClick = { table ->
                                                 activeOrderTable = table
                                                 currentTab = "ORDER_TAKING"
@@ -280,6 +289,36 @@ class MainActivity : ComponentActivity() {
                                         ServiceAlertsHubScreen(
                                             profile = state.profile,
                                             viewModel = serviceViewModel,
+                                            onBackToFloorPlan = {
+                                                currentTab = "FLOOR_PLAN"
+                                            },
+                                            onLockNow = {
+                                                sessionManager.lockManager.lockNow()
+                                            }
+                                        )
+                                    }
+
+                                    "SHIFT_MANAGEMENT" -> {
+                                        val context = LocalContext.current
+                                        val shiftViewModel = remember(state.profile.tenantId, branchId, state.profile.staffId) {
+                                            val db = WaiterDatabaseProvider.getDatabase(context)
+                                            val localDataSource = WaiterShiftLocalDataSource(db.shiftDao())
+                                            val repository = WaiterShiftRepositoryImpl(localDataSource)
+                                            val tableLocalDataSource = WaiterTableLocalDataSource(db.tableDao())
+                                            val tableRepository = WaiterTableRepositoryImpl(tableLocalDataSource)
+                                            ShiftViewModel(
+                                                tenantId = state.profile.tenantId,
+                                                branchId = branchId,
+                                                staffId = state.profile.staffId,
+                                                staffName = state.profile.displayName ?: state.profile.email ?: "Staff",
+                                                shiftRepository = repository,
+                                                tableRepository = tableRepository
+                                            )
+                                        }
+
+                                        ShiftManagementScreen(
+                                            profile = state.profile,
+                                            viewModel = shiftViewModel,
                                             onBackToFloorPlan = {
                                                 currentTab = "FLOOR_PLAN"
                                             },
