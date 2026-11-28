@@ -22,7 +22,8 @@ object WaiterDatabaseProvider {
             .addMigrations(
                 WaiterDatabase.MIGRATION_1_2,
                 WaiterDatabase.MIGRATION_2_3,
-                WaiterDatabase.MIGRATION_3_4
+                WaiterDatabase.MIGRATION_3_4,
+                WaiterDatabase.MIGRATION_4_5
             )
             .build()
             INSTANCE = instance

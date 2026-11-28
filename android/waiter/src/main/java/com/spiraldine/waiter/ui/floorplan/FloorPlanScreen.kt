@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestaurantMenu
 import androidx.compose.material.icons.filled.Warning
@@ -100,6 +101,7 @@ fun FloorPlanScreen(
     isVerificationDegraded: Boolean = false,
     degradationReason: String? = null,
     onNavigateToMenu: (() -> Unit)? = null,
+    onNavigateToAlerts: (() -> Unit)? = null,
     onTakeOrderClick: ((WaiterTable) -> Unit)? = null,
     onBillAndPayClick: ((WaiterTable) -> Unit)? = null
 ) {
@@ -123,7 +125,8 @@ fun FloorPlanScreen(
                 onRefresh = { viewModel.refresh() },
                 onLockNow = onLockNow,
                 onSignOut = onSignOut,
-                onNavigateToMenu = onNavigateToMenu
+                onNavigateToMenu = onNavigateToMenu,
+                onNavigateToAlerts = onNavigateToAlerts
             )
         },
         containerColor = BackgroundLight
@@ -408,7 +411,8 @@ private fun FloorPlanTopAppBar(
     onRefresh: () -> Unit,
     onLockNow: () -> Unit,
     onSignOut: () -> Unit,
-    onNavigateToMenu: (() -> Unit)? = null
+    onNavigateToMenu: (() -> Unit)? = null,
+    onNavigateToAlerts: (() -> Unit)? = null
 ) {
     TopAppBar(
         title = {
@@ -460,6 +464,17 @@ private fun FloorPlanTopAppBar(
                     Icon(
                         imageVector = Icons.Default.RestaurantMenu,
                         contentDescription = "Browse Menu",
+                        tint = WaiterNavy
+                    )
+                }
+            }
+
+            // Service Alerts Navigation Button
+            onNavigateToAlerts?.let {
+                IconButton(onClick = it) {
+                    Icon(
+                        imageVector = Icons.Default.Notifications,
+                        contentDescription = "Service Requests Hub",
                         tint = WaiterNavy
                     )
                 }

@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
 import com.spiraldine.waiter.data.datasource.WaiterBillingLocalDataSource
 import com.spiraldine.waiter.data.datasource.WaiterOrderLocalDataSource
+import com.spiraldine.waiter.data.datasource.WaiterServiceLocalDataSource
 import com.spiraldine.waiter.data.datasource.WaiterTableLocalDataSource
 import com.spiraldine.waiter.data.local.db.WaiterDatabaseProvider
 import com.spiraldine.waiter.data.model.SessionState
@@ -20,6 +21,7 @@ import com.spiraldine.waiter.data.model.WaiterTable
 import com.spiraldine.waiter.data.repository.WaiterBillingRepositoryImpl
 import com.spiraldine.waiter.data.repository.WaiterMenuRepositoryImpl
 import com.spiraldine.waiter.data.repository.WaiterOrderRepositoryImpl
+import com.spiraldine.waiter.data.repository.WaiterServiceRepositoryImpl
 import com.spiraldine.waiter.data.repository.WaiterTableRepositoryImpl
 import com.spiraldine.waiter.data.session.SessionManager
 import com.spiraldine.waiter.ui.auth.LoginScreen
@@ -35,6 +37,8 @@ import com.spiraldine.waiter.ui.menu.MenuBrowsingViewModel
 import com.spiraldine.waiter.ui.order.OrderTakingScreen
 import com.spiraldine.waiter.ui.order.OrderTakingViewModel
 import com.spiraldine.waiter.ui.pin.PinLockScreen
+import com.spiraldine.waiter.ui.service.ServiceAlertsHubScreen
+import com.spiraldine.waiter.ui.service.ServiceAlertsViewModel
 import com.spiraldine.waiter.ui.theme.SpiralDineWaiterTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -63,6 +67,7 @@ class MainActivity : ComponentActivity() {
             db.orderDao().clearAllCartItems()
             db.orderDao().clearAllSubmissions()
             db.billingDao().clearAll()
+            db.alertDao().clearAll()
         }
 
         // Restore existing Firebase Auth session on startup
@@ -177,6 +182,9 @@ class MainActivity : ComponentActivity() {
                                             onNavigateToMenu = {
                                                 currentTab = "MENU"
                                             },
+                                            onNavigateToAlerts = {
+                                                currentTab = "SERVICE_ALERTS"
+                                            },
                                             onTakeOrderClick = { table ->
                                                 activeOrderTable = table
                                                 currentTab = "ORDER_TAKING"
@@ -256,6 +264,31 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
 
+                                    "SERVICE_ALERTS" -> {
+                                        val context = LocalContext.current
+                                        val serviceViewModel = remember(state.profile.tenantId, branchId) {
+                                            val db = WaiterDatabaseProvider.getDatabase(context)
+                                            val localDataSource = WaiterServiceLocalDataSource(db.alertDao())
+                                            val repository = WaiterServiceRepositoryImpl(localDataSource)
+                                            ServiceAlertsViewModel(
+                                                tenantId = state.profile.tenantId,
+                                                branchId = branchId,
+                                                repository = repository
+                                            )
+                                        }
+
+                                        ServiceAlertsHubScreen(
+                                            profile = state.profile,
+                                            viewModel = serviceViewModel,
+                                            onBackToFloorPlan = {
+                                                currentTab = "FLOOR_PLAN"
+                                            },
+                                            onLockNow = {
+                                                sessionManager.lockManager.lockNow()
+                                            }
+                                        )
+                                    }
+
                                     else -> {
                                         val context = LocalContext.current
                                         val menuViewModel = remember(state.profile.tenantId, branchId) {
@@ -313,6 +346,8 @@ class MainActivity : ComponentActivity() {
                 db.menuDao().clearAll()
                 db.orderDao().clearAllCartItems()
                 db.orderDao().clearAllSubmissions()
+                db.billingDao().clearAll()
+                db.alertDao().clearAll()
             } catch (_: Exception) {}
             sessionManager.logout()
         }

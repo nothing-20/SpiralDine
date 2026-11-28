@@ -6,11 +6,13 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.spiraldine.waiter.data.local.converter.TableConverters
+import com.spiraldine.waiter.data.local.dao.WaiterAlertDao
 import com.spiraldine.waiter.data.local.dao.WaiterBillingDao
 import com.spiraldine.waiter.data.local.dao.WaiterMenuDao
 import com.spiraldine.waiter.data.local.dao.WaiterOrderDao
 import com.spiraldine.waiter.data.local.dao.WaiterTableDao
 import com.spiraldine.waiter.data.local.entity.WaiterAddonEntity
+import com.spiraldine.waiter.data.local.entity.WaiterAlertEntity
 import com.spiraldine.waiter.data.local.entity.WaiterBillEntity
 import com.spiraldine.waiter.data.local.entity.WaiterCartItemEntity
 import com.spiraldine.waiter.data.local.entity.WaiterCategoryEntity
@@ -24,7 +26,7 @@ import com.spiraldine.waiter.data.local.entity.WaiterVariantEntity
 /**
  * Dedicated Room database for the Waiter application.
  * Manages local caching of authorized structural table data, authoritative menu data,
- * table carts, order submissions, and billing/payment workflows.
+ * table carts, order submissions, billing/payment workflows, and service alerts.
  */
 @Database(
     entities = [
@@ -37,9 +39,10 @@ import com.spiraldine.waiter.data.local.entity.WaiterVariantEntity
         WaiterCartItemEntity::class,
         WaiterOrderSubmissionEntity::class,
         WaiterBillEntity::class,
-        WaiterPaymentEntity::class
+        WaiterPaymentEntity::class,
+        WaiterAlertEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(TableConverters::class)
@@ -48,6 +51,7 @@ abstract class WaiterDatabase : RoomDatabase() {
     abstract fun menuDao(): WaiterMenuDao
     abstract fun orderDao(): WaiterOrderDao
     abstract fun billingDao(): WaiterBillingDao
+    abstract fun alertDao(): WaiterAlertDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -272,6 +276,38 @@ abstract class WaiterDatabase : RoomDatabase() {
                     )
                 """.trimIndent())
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_waiter_payments_tenantId_branchId_billId` ON `waiter_payments` (`tenantId`, `branchId`, `billId`)")
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // waiter_service_alerts
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `waiter_service_alerts` (
+                        `tenantId` TEXT NOT NULL,
+                        `branchId` TEXT NOT NULL,
+                        `alertId` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `alertType` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `tableId` TEXT NOT NULL,
+                        `tableNumber` TEXT NOT NULL,
+                        `orderId` TEXT,
+                        `description` TEXT NOT NULL,
+                        `priority` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `readyAt` INTEGER,
+                        `claimedBy` TEXT,
+                        `claimedById` TEXT,
+                        `claimedAt` INTEGER,
+                        `itemsJson` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`tenantId`, `branchId`, `alertId`)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_waiter_service_alerts_tenantId_branchId_status` ON `waiter_service_alerts` (`tenantId`, `branchId`, `status`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_waiter_service_alerts_tenantId_branchId_category` ON `waiter_service_alerts` (`tenantId`, `branchId`, `category`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_waiter_service_alerts_tenantId_branchId_tableId` ON `waiter_service_alerts` (`tenantId`, `branchId`, `tableId`)")
             }
         }
     }
