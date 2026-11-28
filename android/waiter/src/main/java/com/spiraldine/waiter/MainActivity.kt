@@ -1,6 +1,11 @@
 package com.spiraldine.waiter
 
+import android.app.ActivityManager
+import android.app.admin.DevicePolicyManager
+import android.content.Context
+import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -10,7 +15,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import com.spiraldine.waiter.audio.WaiterHapticManager
+import com.spiraldine.waiter.audio.WaiterSoundManager
+import com.spiraldine.waiter.util.NetworkConnectivityMonitor
+import com.spiraldine.waiter.util.NetworkStatus
 import com.spiraldine.waiter.data.datasource.WaiterBillingLocalDataSource
 import com.spiraldine.waiter.data.datasource.WaiterOrderLocalDataSource
 import com.spiraldine.waiter.data.datasource.WaiterServiceLocalDataSource
@@ -54,6 +66,60 @@ class MainActivity : ComponentActivity() {
     private var loginErrorMessage by mutableStateOf<String?>(null)
     private var isAuthenticating by mutableStateOf(false)
 
+    private var soundManager: WaiterSoundManager? = null
+    private var hapticManager: WaiterHapticManager? = null
+    private var networkMonitor: NetworkConnectivityMonitor? = null
+
+    private fun applyImmersiveMode() {
+        val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+        insetsController.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        insetsController.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    fun isLockTaskPermitted(): Boolean {
+        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+        return dpm?.isLockTaskPermitted(packageName) == true
+    }
+
+    fun isLockTaskActive(): Boolean {
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+        } else {
+            @Suppress("DEPRECATION")
+            am.isInLockTaskMode
+        }
+    }
+
+    fun startKioskMode(): Boolean {
+        return try {
+            startLockTask()
+            Log.i("MainActivity", "LockTask mode initiated (permitted=${isLockTaskPermitted()})")
+            true
+        } catch (e: Exception) {
+            Log.w("MainActivity", "Unable to start LockTask mode: ${e.message}")
+            false
+        }
+    }
+
+    fun stopKioskMode(): Boolean {
+        return try {
+            stopLockTask()
+            Log.i("MainActivity", "LockTask mode terminated by authorized user.")
+            true
+        } catch (e: Exception) {
+            Log.w("MainActivity", "Unable to stop LockTask mode: ${e.message}")
+            false
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        soundManager?.release()
+        networkMonitor?.stopMonitoring()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -62,6 +128,15 @@ class MainActivity : ComponentActivity() {
             WindowManager.LayoutParams.FLAG_SECURE,
             WindowManager.LayoutParams.FLAG_SECURE
         )
+
+        // Terminal screen retention & fullscreen immersive mode for handheld operations
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        applyImmersiveMode()
+
+        // Initialize audio, haptics, and connectivity services
+        soundManager = WaiterSoundManager(applicationContext)
+        hapticManager = WaiterHapticManager(applicationContext)
+        networkMonitor = NetworkConnectivityMonitor(applicationContext)
 
         // Register application-scoped Room table cache cleaner
         sessionManager.cacheCleaner = {
@@ -93,6 +168,15 @@ class MainActivity : ComponentActivity() {
             SpiralDineWaiterTheme {
                 val sessionState by sessionManager.sessionState.collectAsState()
                 val lockState by sessionManager.lockManager.lockState.collectAsState()
+
+                val sndManager = soundManager ?: remember { WaiterSoundManager(applicationContext) }
+                val hptManager = hapticManager ?: remember { WaiterHapticManager(applicationContext) }
+                val netMonitor = networkMonitor ?: remember { NetworkConnectivityMonitor(applicationContext) }
+
+                val isMuted by sndManager.isMuted.collectAsState()
+                val isHapticsEnabled by hptManager.isHapticsEnabled.collectAsState()
+                val networkStatus by netMonitor.networkStatus.collectAsState()
+                var isKioskActive by remember { mutableStateOf(isLockTaskActive()) }
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     when (val state = sessionState) {
@@ -201,6 +285,22 @@ class MainActivity : ComponentActivity() {
                                             onBillAndPayClick = { table ->
                                                 activeBillingTable = table
                                                 currentTab = "BILLING_PAYMENT"
+                                            },
+                                            isMuted = isMuted,
+                                            onToggleMute = { sndManager.toggleMute() },
+                                            isHapticsEnabled = isHapticsEnabled,
+                                            onToggleHaptics = { hptManager.toggleHaptics() },
+                                            networkStatus = networkStatus,
+                                            isKioskActive = isKioskActive,
+                                            onToggleKiosk = {
+                                                if (isKioskActive) {
+                                                    stopKioskMode()
+                                                    isKioskActive = false
+                                                } else {
+                                                    if (startKioskMode()) {
+                                                        isKioskActive = true
+                                                    }
+                                                }
                                             }
                                         )
                                     }
@@ -294,7 +394,9 @@ class MainActivity : ComponentActivity() {
                                             },
                                             onLockNow = {
                                                 sessionManager.lockManager.lockNow()
-                                            }
+                                            },
+                                            soundManager = sndManager,
+                                            hapticManager = hptManager
                                         )
                                     }
 

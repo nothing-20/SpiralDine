@@ -24,7 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
@@ -52,6 +52,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -62,6 +63,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.spiraldine.waiter.audio.WaiterHapticManager
+import com.spiraldine.waiter.audio.WaiterSoundManager
 import com.spiraldine.waiter.data.model.AlertCategory
 import com.spiraldine.waiter.data.model.AlertStatus
 import com.spiraldine.waiter.data.model.UrgencyTier
@@ -91,9 +94,31 @@ fun ServiceAlertsHubScreen(
     viewModel: ServiceAlertsViewModel,
     onBackToFloorPlan: () -> Unit,
     onLockNow: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    soundManager: WaiterSoundManager? = null,
+    hapticManager: WaiterHapticManager? = null
 ) {
     val uiState by viewModel.uiState.collectAsState()
+
+    // Trigger audio chime and haptic buzz on fresh alert updates
+    LaunchedEffect(uiState.allAlerts) {
+        val pickups = uiState.pickupAlerts
+        val pendingAssist = uiState.assistanceAlerts.filter { it.status == AlertStatus.PENDING }
+        if (pickups.isNotEmpty()) {
+            val latest = pickups.first()
+            val orderId = latest.orderId ?: latest.alertId
+            val readyAt = latest.readyAt ?: latest.createdAt
+            if (soundManager?.notifyKitchenPickup(orderId, latest.tableNumber, readyAt) == true) {
+                hapticManager?.vibrateKitchenPickup()
+            }
+        }
+        if (pendingAssist.isNotEmpty()) {
+            val latest = pendingAssist.first()
+            if (soundManager?.notifyAssistanceRequest(latest.alertId, latest.tableNumber, latest.category.name, latest.createdAt) == true) {
+                hapticManager?.vibrateAssistanceRequest()
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -127,7 +152,7 @@ fun ServiceAlertsHubScreen(
                 navigationIcon = {
                     IconButton(onClick = onBackToFloorPlan) {
                         Icon(
-                            imageVector = Icons.Default.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back to Floor Plan",
                             tint = Color.White
                         )

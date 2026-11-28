@@ -22,14 +22,26 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestaurantMenu
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WifiOff
+import com.spiraldine.waiter.ui.theme.SuccessGreen
+import com.spiraldine.waiter.ui.theme.TextMuted
+import com.spiraldine.waiter.ui.theme.WarningAmber
+import com.spiraldine.waiter.ui.theme.WarningAmberLight
+import com.spiraldine.waiter.util.NetworkStatus
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -105,7 +117,14 @@ fun FloorPlanScreen(
     onNavigateToAlerts: (() -> Unit)? = null,
     onNavigateToShift: (() -> Unit)? = null,
     onTakeOrderClick: ((WaiterTable) -> Unit)? = null,
-    onBillAndPayClick: ((WaiterTable) -> Unit)? = null
+    onBillAndPayClick: ((WaiterTable) -> Unit)? = null,
+    isMuted: Boolean = false,
+    onToggleMute: (() -> Unit)? = null,
+    isHapticsEnabled: Boolean = true,
+    onToggleHaptics: (() -> Unit)? = null,
+    networkStatus: NetworkStatus = NetworkStatus.ONLINE,
+    isKioskActive: Boolean = false,
+    onToggleKiosk: (() -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val mutationState by viewModel.mutationState.collectAsState()
@@ -129,16 +148,58 @@ fun FloorPlanScreen(
                 onSignOut = onSignOut,
                 onNavigateToMenu = onNavigateToMenu,
                 onNavigateToAlerts = onNavigateToAlerts,
-                onNavigateToShift = onNavigateToShift
+                onNavigateToShift = onNavigateToShift,
+                isMuted = isMuted,
+                onToggleMute = onToggleMute,
+                isHapticsEnabled = isHapticsEnabled,
+                onToggleHaptics = onToggleHaptics,
+                networkStatus = networkStatus,
+                isKioskActive = isKioskActive,
+                onToggleKiosk = onToggleKiosk
             )
         },
         containerColor = BackgroundLight
     ) { paddingValues ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
+            // Sticky Offline Mode Banner
+            if (networkStatus == NetworkStatus.OFFLINE) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(WarningAmberLight)
+                        .padding(vertical = 6.dp, horizontal = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CloudOff,
+                            contentDescription = null,
+                            tint = WarningAmber,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Offline Mode — Operating from local cache. Will sync automatically when reconnected.",
+                            color = WarningAmber,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .weight(1f)
+            ) {
             when (val state = uiState) {
                 is FloorPlanUiState.Loading -> {
                     LoadingView()
@@ -403,6 +464,7 @@ fun FloorPlanScreen(
         }
     }
 }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -416,7 +478,14 @@ private fun FloorPlanTopAppBar(
     onSignOut: () -> Unit,
     onNavigateToMenu: (() -> Unit)? = null,
     onNavigateToAlerts: (() -> Unit)? = null,
-    onNavigateToShift: (() -> Unit)? = null
+    onNavigateToShift: (() -> Unit)? = null,
+    isMuted: Boolean = false,
+    onToggleMute: (() -> Unit)? = null,
+    isHapticsEnabled: Boolean = true,
+    onToggleHaptics: (() -> Unit)? = null,
+    networkStatus: NetworkStatus = NetworkStatus.ONLINE,
+    isKioskActive: Boolean = false,
+    onToggleKiosk: (() -> Unit)? = null
 ) {
     TopAppBar(
         title = {
@@ -491,6 +560,39 @@ private fun FloorPlanTopAppBar(
                         imageVector = Icons.Default.Schedule,
                         contentDescription = "Shift Management",
                         tint = WaiterNavy
+                    )
+                }
+            }
+
+            // Audio Mute Toggle Button
+            onToggleMute?.let {
+                IconButton(onClick = it) {
+                    Icon(
+                        imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = if (isMuted) "Unmute Audio" else "Mute Audio",
+                        tint = if (isMuted) WarningAmber else WaiterNavy
+                    )
+                }
+            }
+
+            // Haptics Toggle Button
+            onToggleHaptics?.let {
+                IconButton(onClick = it) {
+                    Icon(
+                        imageVector = Icons.Default.Vibration,
+                        contentDescription = if (isHapticsEnabled) "Disable Haptics" else "Enable Haptics",
+                        tint = if (isHapticsEnabled) WaiterTeal else TextMuted
+                    )
+                }
+            }
+
+            // Kiosk / Fullscreen Pinning Toggle
+            onToggleKiosk?.let {
+                IconButton(onClick = it) {
+                    Icon(
+                        imageVector = if (isKioskActive) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                        contentDescription = if (isKioskActive) "Exit Kiosk Mode" else "Enter Kiosk Mode",
+                        tint = if (isKioskActive) SuccessGreen else WaiterNavy
                     )
                 }
             }
