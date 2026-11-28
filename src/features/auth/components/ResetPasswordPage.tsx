@@ -36,12 +36,19 @@ type ResetStage =
   | 'invalid_code'   // auth/invalid-action-code
   | 'error';         // Generic verification/network error
 
-export const ResetPasswordPage: React.FC = () => {
+export interface ResetPasswordPageProps {
+  initialCode?: string;
+  continueUrl?: string;
+}
+
+export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ initialCode, continueUrl: propContinueUrl }) => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const continueUrl = propContinueUrl || searchParams.get('continueUrl');
 
   // Extract oobCode from searchParams, searchParams fallback 'code', or URL hash
   const oobCode = useMemo(() => {
+    if (initialCode && initialCode.trim()) return initialCode.trim();
     const directCode = searchParams.get('oobCode') || searchParams.get('code');
     if (directCode) return directCode.trim();
 
@@ -658,7 +665,7 @@ export const ResetPasswordPage: React.FC = () => {
 
               <div className="pt-2 flex flex-col space-y-3">
                 <Link
-                  to="/login"
+                  to={continueUrl && continueUrl.startsWith('/') && !continueUrl.startsWith('//') ? continueUrl : "/login"}
                   className="w-full py-3.5 px-6 bg-[#D65336] hover:bg-[#C2482D] text-white font-bold rounded-xl text-sm transition-all shadow-sm flex items-center justify-center space-x-2"
                 >
                   <span>Continue to Sign In</span>

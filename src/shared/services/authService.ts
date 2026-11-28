@@ -4,7 +4,8 @@ import {
   ConfirmationResult, 
   ApplicationVerifier, 
   RecaptchaVerifier, 
-  ActionCodeSettings 
+  ActionCodeSettings,
+  ActionCodeInfo
 } from 'firebase/auth';
 import { TUserRole } from '../types';
 import * as firebaseAuth from '../firebase/auth';
@@ -76,6 +77,20 @@ export const authService = {
    */
   async confirmPasswordReset(actionCode: string, newPassword: string): Promise<void> {
     return firebaseAuth.confirmPasswordReset(actionCode, newPassword);
+  },
+
+  /**
+   * Applies an action code to verify email or complete account recovery.
+   */
+  async applyActionCode(actionCode: string): Promise<void> {
+    return firebaseAuth.applyActionCode(actionCode);
+  },
+
+  /**
+   * Checks the validity and metadata of a Firebase action code.
+   */
+  async checkActionCode(actionCode: string): Promise<ActionCodeInfo> {
+    return firebaseAuth.checkActionCode(actionCode);
   },
 
   /**

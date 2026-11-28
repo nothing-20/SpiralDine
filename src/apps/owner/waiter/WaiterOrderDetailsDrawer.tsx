@@ -6,7 +6,7 @@ import { formatPrice } from '../../../utils/format';
 import { db } from '../../../config/firebase';
 import { doc, updateDoc, getDoc, arrayUnion, collection, query, where, getDocs, limit } from 'firebase/firestore';
 import { useAuth } from '../../../context/AuthContext';
-import { calculateDerivedOrderStatus } from '../../../shared/services/kitchenService';
+import { calculateDerivedOrderStatus, kitchenService } from '../../../shared/services/kitchenService';
 import { logEvent } from '../../../services/eventEngine';
 import toast from 'react-hot-toast';
 import {
@@ -337,7 +337,27 @@ export const WaiterOrderDetailsDrawer: React.FC<IWaiterOrderDetailsDrawerProps> 
         if (!(currentOrder as any).servedAt) updateFields.servedAt = timestamp;
       }
 
-      await updateDoc(docRef, updateFields);
+      // Try authoritative atomic bulk status API first
+      const targetOrderId = currentOrder.orderId || currentOrder.id || targetDocId;
+      const targetItemIds = eligibleIndicesToServe.map(idx => {
+        const it = currentOrder.items[idx] as any;
+        return String(it.orderItemId || it.id || it.itemId || `${targetOrderId}-item-${idx}`);
+      });
+
+      const apiResult = await kitchenService.updateBulkItemStatusApi(
+        user.tenantId,
+        targetOrderId,
+        'SERVED',
+        {
+          orderItemIds: targetItemIds,
+          targetDocId: targetDocId || targetOrderId,
+        }
+      );
+
+      if (!apiResult.success) {
+        console.warn('[WaiterOrderDetailsDrawer] Atomic serve API returned error, applying fallback write:', apiResult.error);
+        await updateDoc(docRef, updateFields);
+      }
 
       // Log activity event (non-blocking)
       logEvent(user.tenantId, {

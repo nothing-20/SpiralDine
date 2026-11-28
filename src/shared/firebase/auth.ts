@@ -4,6 +4,7 @@ import {
   signInAnonymously,
   signOut as firebaseSignOut, 
   sendEmailVerification,
+  sendPasswordResetEmail,
   getIdTokenResult,
   setPersistence,
   browserSessionPersistence,
@@ -19,7 +20,10 @@ import {
   PhoneAuthProvider,
   ActionCodeSettings,
   verifyPasswordResetCode as firebaseVerifyPasswordResetCode,
-  confirmPasswordReset as firebaseConfirmPasswordReset
+  confirmPasswordReset as firebaseConfirmPasswordReset,
+  applyActionCode as firebaseApplyActionCode,
+  checkActionCode as firebaseCheckActionCode,
+  ActionCodeInfo
 } from 'firebase/auth';
 import { doc, setDoc, getDoc, runTransaction } from 'firebase/firestore';
 import { auth, db } from './config';
@@ -382,7 +386,7 @@ export const signUpCustomer = async (
 export const getResetActionCodeSettings = (): ActionCodeSettings => {
   const origin = typeof window !== 'undefined' && window.location.origin
     ? window.location.origin
-    : 'https://spiral-dine.vercel.app';
+    : 'https://dine.spiralworld.in';
   return {
     url: `${origin}/reset-password`,
     handleCodeInApp: true,
@@ -391,7 +395,7 @@ export const getResetActionCodeSettings = (): ActionCodeSettings => {
 
 export const resetPassword = async (
   email: string,
-  _actionCodeSettings?: ActionCodeSettings
+  actionCodeSettings?: ActionCodeSettings
 ): Promise<void> => {
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail) {
@@ -400,31 +404,59 @@ export const resetPassword = async (
     throw err;
   }
 
-  const response = await fetch('/api/auth/send-password-reset', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ email: cleanEmail }),
-  });
+  const effectiveSettings = actionCodeSettings || getResetActionCodeSettings();
 
-  const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  // 1. Primary: Attempt custom domain serverless dispatch (branded support@spiralworld.in)
+  let customDispatchSucceeded = false;
+  try {
+    const response = await fetch('/api/auth/send-password-reset', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email: cleanEmail }),
+    });
 
-  if (!response.ok) {
-    const message =
-      typeof data.error === 'string'
-        ? data.error
-        : typeof data.message === 'string'
-        ? data.message
-        : 'Failed to dispatch password reset email.';
-    const err = new Error(message);
-    (err as unknown as Record<string, unknown>).code =
-      typeof data.code === 'string'
-        ? data.code
-        : response.status === 429
-        ? 'auth/too-many-requests'
-        : 'auth/internal-error';
-    throw err;
+    if (response.ok) {
+      customDispatchSucceeded = true;
+      return;
+    }
+
+    const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    console.warn('[AUTH resetPassword] Custom domain dispatch failed, falling back to direct Firebase Auth dispatch:', data);
+  } catch (fetchErr) {
+    console.warn('[AUTH resetPassword] Custom endpoint unreachable, falling back to direct Firebase Auth dispatch:', fetchErr);
+  }
+
+  // 2. Resilient fallback: Direct Firebase Authentication Client SDK dispatch
+  // Guarantees reliable delivery via Google Identity Toolkit email service if serverless SMTP/Resend is unconfigured or blocked.
+  if (!customDispatchSucceeded) {
+    try {
+      await sendPasswordResetEmail(auth, cleanEmail, effectiveSettings);
+    } catch (firebaseErr: unknown) {
+      const code = (firebaseErr as { code?: string })?.code || '';
+      // Account enumeration protection: If email does not exist in Firebase Auth,
+      // silently succeed so attackers cannot probe for registered accounts.
+      if (code === 'auth/user-not-found') {
+        return;
+      }
+      // If actionCodeSettings failed due to continue URL whitelist/domain mismatch, retry without continue URL
+      if (
+        code === 'auth/unauthorized-continue-uri' ||
+        code === 'auth/invalid-continue-uri' ||
+        code === 'auth/missing-continue-uri'
+      ) {
+        try {
+          await sendPasswordResetEmail(auth, cleanEmail);
+          return;
+        } catch (retryErr: unknown) {
+          const retryCode = (retryErr as { code?: string })?.code || '';
+          if (retryCode === 'auth/user-not-found') return;
+          throw retryErr;
+        }
+      }
+      throw firebaseErr;
+    }
   }
 };
 
@@ -434,6 +466,14 @@ export const verifyPasswordResetCode = async (actionCode: string): Promise<strin
 
 export const confirmPasswordReset = async (actionCode: string, newPassword: string): Promise<void> => {
   return firebaseConfirmPasswordReset(auth, actionCode, newPassword);
+};
+
+export const applyActionCode = async (actionCode: string): Promise<void> => {
+  return firebaseApplyActionCode(auth, actionCode);
+};
+
+export const checkActionCode = async (actionCode: string): Promise<ActionCodeInfo> => {
+  return firebaseCheckActionCode(auth, actionCode);
 };
 
 export const signOut = async (): Promise<void> => {

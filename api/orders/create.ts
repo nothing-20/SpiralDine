@@ -1,28 +1,52 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { Firestore } from 'firebase-admin/firestore';
 import {
   adminDb,
   FieldValue,
   FirebaseAdminInitError,
+  deepSanitize,
 } from '../_lib/firebaseAdmin.js';
 import {
   handleAuthError,
   requireAuthenticatedUser,
   VerifiedAuthContext,
+  normalizeRole,
+  type AuthDependencies,
 } from '../_lib/authMiddleware.js';
 import {
   calculateMembershipDiscount,
   resolveEligibleSpecialBenefit,
 } from '../_lib/specialBenefitsService.js';
 import type { ISpecialBenefit } from '../../src/shared/domain/specialBenefits/types.js';
+import { createOrGetCanonicalKot } from '../_lib/kotBackendService.js';
+import { inferItemStation } from '../_lib/stationUtils.js';
+import {
+  checkIdempotency,
+  saveIdempotency,
+  computePayloadHash,
+  IDEMPOTENCY_TTL_MILLIS,
+  IdempotencyConflictError,
+  IdempotencyActorMismatchError,
+  IdempotencyOperationMismatchError,
+  IdempotencyResourceMismatchError,
+  IdempotencyExpiredError,
+} from '../_lib/idempotencyService.js';
+import { resolveBranchAuthorization } from '../_lib/waiterAuthMiddleware.js';
 
 interface OrderItemInput {
   itemId?: unknown;
+  orderItemId?: unknown;
   tenantId?: unknown;
   count?: unknown;
   notes?: unknown;
+  station?: unknown;
+  specialInstructions?: unknown;
+  variantId?: unknown;
+  addonIds?: unknown;
 }
 
 interface VerifiedOrderItem {
+  orderItemId: string;
   itemId: string;
   name: string;
   count: number;
@@ -32,6 +56,16 @@ interface VerifiedOrderItem {
   isVeg: boolean;
   category: string;
   categoryId?: string;
+  station: string;
+  status: 'NOT_STARTED';
+  prepStatus: 'NOT_STARTED';
+  specialInstructions?: string;
+  variantId?: string;
+  variantName?: string;
+  selectedVariant?: { id: string; name: string; price: number };
+  addonIds?: string[];
+  addonNames?: string[];
+  selectedAddons?: Array<{ id: string; name: string; price: number }>;
 }
 
 interface OrderCreateBody {
@@ -56,17 +90,45 @@ interface OrderCreateBody {
   tableName?: unknown;
   orderSource?: unknown;
   specialInstructions?: unknown;
+  // Client might attempt to send forged staff attribution:
+  staffId?: unknown;
+  staffRole?: unknown;
+  staffName?: unknown;
+  createdByStaffId?: unknown;
+  createdByStaffRole?: unknown;
+  waiterId?: unknown;
+  waiterName?: unknown;
 }
+
+const AUTHORIZED_STAFF_ROLES = new Set([
+  'owner',
+  'restaurant_owner',
+  'admin',
+  'manager',
+  'cashier',
+  'waiter',
+  'chef',
+  'kitchen_staff',
+  'super_admin',
+]);
 
 /**
  * Serverless API endpoint: POST /api/orders/create
  * Provides trusted server-side Firebase Admin ID token verification,
- * canonical pricing recalculation, and persistence via Admin SDK.
+ * dual-path authorization (Customer QR vs. Verified Staff Walk-In),
+ * canonical pricing recalculation, atomic KOT ticket generation, and persistence.
  */
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(
+  req: VercelRequest,
+  res: VercelResponse,
+  db?: Firestore,
+  authDeps?: AuthDependencies
+) {
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
+
+  const firestore = db || adminDb;
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed. Only POST is permitted.' });
@@ -92,31 +154,113 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const cleanTenantId = tenantId.trim();
 
-  // 2. Cryptographic Authentication & Authorization Verification
+  // 2. Cryptographic Authentication & Dual-Path Verification
   // Guest QR diners authenticate via Firebase Anonymous Auth; allowAnonymous=true is intentional.
   let authUser: VerifiedAuthContext;
   try {
-    authUser = await requireAuthenticatedUser(req, { allowAnonymous: true });
+    authUser = await requireAuthenticatedUser(req, { allowAnonymous: true }, authDeps);
   } catch (authErr: unknown) {
     return handleAuthError(res, authErr);
   }
 
-  if (typeof customerId === 'string' && customerId.trim() && customerId.trim() !== authUser.uid) {
+  // Determine if the caller is an active, verified staff member of this restaurant
+  let isStaffCaller = false;
+  let serverStaffAttribution: {
+    staffId: string;
+    staffRole: string;
+    staffName: string;
+  } | null = null;
+
+  if (!authUser.isAnonymous) {
+    try {
+      const userDocRef = firestore.collection('users').doc(authUser.uid);
+      const userDocSnap = await userDocRef.get();
+
+      if (userDocSnap.exists) {
+        const userData = (userDocSnap.data() as Record<string, unknown>) || {};
+        const normalizedUserRole = normalizeRole(userData.role);
+        const userTenantId =
+          (typeof userData.tenantId === 'string' && userData.tenantId) ||
+          (typeof userData.restaurantId === 'string' && userData.restaurantId) ||
+          null;
+
+        const isSuperAdmin = authUser.isSuperAdmin || normalizedUserRole === 'super_admin';
+        const isTenantStaff = userTenantId === cleanTenantId || isSuperAdmin;
+        const isUserActive =
+          userData.status !== 'inactive' &&
+          userData.status !== 'disabled' &&
+          userData.status !== 'suspended';
+
+        if (
+          isTenantStaff &&
+          isUserActive &&
+          normalizedUserRole &&
+          AUTHORIZED_STAFF_ROLES.has(normalizedUserRole)
+        ) {
+          const reqBranch = typeof body.branchId === 'string' && body.branchId.trim() ? body.branchId.trim() : undefined;
+          const branchAuth = resolveBranchAuthorization(userData, reqBranch, normalizedUserRole as any);
+          if (reqBranch && !branchAuth.isAuthorized) {
+            return res.status(403).json({
+              error: `Forbidden: Staff member is not authorized for branch "${reqBranch}".`,
+            });
+          }
+
+          isStaffCaller = true;
+          serverStaffAttribution = {
+            staffId: authUser.uid,
+            staffRole: normalizedUserRole,
+            staffName: String(userData.name || userData.displayName || authUser.email || 'Staff Member'),
+          };
+        }
+      }
+    } catch (staffErr) {
+      console.warn('[api/orders/create] Staff verification check notice:', staffErr);
+    }
+  }
+
+  // Reject waiter order source if not an active, authorized staff member
+  if (body.orderSource === 'waiter' && !isStaffCaller) {
     return res.status(403).json({
-      error: `Forbidden: Authenticated UID (${authUser.uid}) does not match requested customerId (${customerId}).`,
+      error: 'Forbidden: Waiter order creation requires an active, authorized staff member.',
     });
   }
 
-  const verifiedUid = authUser.uid;
+  // Enforce customer path vs staff walk-in path
+  let resolvedCustomerId: string;
+  let isWalkInOrder = false;
+
+  if (isStaffCaller) {
+    // Staff Walk-In Path: staff creates order on behalf of a walk-in or phone customer
+    isWalkInOrder = true;
+    if (typeof customerId === 'string' && customerId.trim() && customerId.trim() !== authUser.uid) {
+      // If staff specified a distinct customerId (e.g. existing loyalty diner)
+      resolvedCustomerId = customerId.trim();
+    } else {
+      // Collision-safe walk-in customer identity (does NOT use Date.now() alone)
+      const randomSuffix = Math.random().toString(36).substring(2, 10).toUpperCase();
+      resolvedCustomerId = `WALKIN-${cleanTenantId.slice(0, 6)}-${randomSuffix}`;
+    }
+  } else {
+    // Customer Self-Service / QR Path:
+    // Authenticated customer UID must match requested customerId (if provided)
+    if (typeof customerId === 'string' && customerId.trim() && customerId.trim() !== authUser.uid) {
+      return res.status(403).json({
+        error: `Forbidden: Authenticated UID (${authUser.uid}) does not match requested customerId (${customerId}).`,
+      });
+    }
+    resolvedCustomerId = authUser.uid;
+  }
+
+  const verifiedUid = resolvedCustomerId;
 
   try {
     // 3. Restaurant & Settings Validation
-    const restDocRef = adminDb.collection('restaurants').doc(cleanTenantId);
+    const restDocRef = firestore.collection('restaurants').doc(cleanTenantId);
     const restDocSnap = await restDocRef.get();
     let restaurantSettings: Record<string, unknown> = {};
 
     if (!restDocSnap.exists) {
-      const tenantDocRef = adminDb.collection('tenants').doc(cleanTenantId);
+      const tenantDocRef = firestore.collection('tenants').doc(cleanTenantId);
       const tenantDocSnap = await tenantDocRef.get();
       if (!tenantDocSnap.exists) {
         return res
@@ -154,35 +298,62 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const rawTableNum = String(tableNumber || '').trim();
     const cleanTableNum = rawTableNum.replace(/^TBL-/i, '').trim();
+    const isWalkInNoTable = cleanTableNum.toLowerCase() === 'walk-in' || cleanTableNum.toLowerCase() === 'walkin';
+
     const resolvedTableId =
       typeof body.tableId === 'string' && body.tableId.trim()
         ? body.tableId.trim()
-        : `TBL-${cleanTableNum}`;
+        : isWalkInNoTable
+          ? 'TBL-WALKIN'
+          : `TBL-${cleanTableNum}`;
 
-    const tableDocRef = adminDb
-      .collection('restaurants')
-      .doc(cleanTenantId)
-      .collection('tables')
-      .doc(resolvedTableId);
-    const tableSnap = await tableDocRef.get();
-    if (tableSnap.exists) {
-      const tableData = (tableSnap.data() as Record<string, unknown>) || {};
-      if (tableData.restaurantId && tableData.restaurantId !== cleanTenantId) {
-        return res.status(400).json({
-          error: `Order creation rejected: Table does not belong to restaurant "${cleanTenantId}".`,
-        });
-      }
-      if (tableData.isActive === false || String(tableData.status).toLowerCase() === 'disabled') {
-        return res.status(400).json({
-          error: `Order creation rejected: Table "${cleanTableNum}" is currently disabled.`,
-        });
+    if (!isWalkInNoTable) {
+      const tableDocRef = firestore
+        .collection('restaurants')
+        .doc(cleanTenantId)
+        .collection('tables')
+        .doc(resolvedTableId);
+      const tableSnap = await tableDocRef.get();
+      if (tableSnap.exists) {
+        const tableData = (tableSnap.data() as Record<string, unknown>) || {};
+        if (tableData.restaurantId && tableData.restaurantId !== cleanTenantId) {
+          return res.status(400).json({
+            error: `Order creation rejected: Table does not belong to restaurant "${cleanTenantId}".`,
+          });
+        }
+        if (tableData.isActive === false || String(tableData.status).toLowerCase() === 'disabled') {
+          return res.status(400).json({
+            error: `Order creation rejected: Table "${cleanTableNum}" is currently disabled.`,
+          });
+        }
       }
     }
 
     // 5. Idempotency Check
+    const cleanIdempotencyKey =
+      (typeof body.idempotencyKey === 'string' ? body.idempotencyKey.trim() : '') ||
+      (typeof req.headers['x-idempotency-key'] === 'string' ? req.headers['x-idempotency-key'].trim() : '');
+
+    const payloadHash = computePayloadHash(body);
+
+    if (cleanIdempotencyKey) {
+      const idempCheck = await checkIdempotency(firestore, {
+        tenantId: cleanTenantId,
+        idempotencyKey: cleanIdempotencyKey,
+        payloadHash,
+        actorUid: authUser.uid,
+        operation: 'CREATE_ORDER',
+        targetTableId: resolvedTableId,
+      });
+
+      if (idempCheck.isReplay && idempCheck.responseBody) {
+        return res.status(idempCheck.statusCode || 200).json(idempCheck.responseBody);
+      }
+    }
+
     const rawOrderId =
       (typeof body.orderId === 'string' ? body.orderId.trim() : '') ||
-      (typeof body.idempotencyKey === 'string' ? body.idempotencyKey.trim() : '');
+      cleanIdempotencyKey;
     const targetOrderId =
       rawOrderId ||
       `ORD-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random()
@@ -190,7 +361,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .substring(2, 8)
         .toUpperCase()}`;
 
-    const existingOrderRef = adminDb
+    const existingOrderRef = firestore
       .collection('restaurants')
       .doc(cleanTenantId)
       .collection('orders')
@@ -217,7 +388,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let authoritativeSubtotal = 0;
     const verifiedItems: VerifiedOrderItem[] = [];
 
-    for (const rawItem of items) {
+    for (let idx = 0; idx < items.length; idx++) {
+      const rawItem = items[idx];
       const itemReq = (rawItem || {}) as OrderItemInput;
       if (typeof itemReq.itemId !== 'string' || !itemReq.itemId.trim()) {
         return res
@@ -246,7 +418,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
-      const itemRef = adminDb
+      const itemRef = firestore
         .collection('restaurants')
         .doc(cleanTenantId)
         .collection('menu')
@@ -300,10 +472,137 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
+      // Variant validation if specified
+      let selectedVariant: { id: string; name: string; price: number } | undefined = undefined;
+      const rawVariantId = typeof itemReq.variantId === 'string' && itemReq.variantId.trim()
+        ? itemReq.variantId.trim()
+        : undefined;
+
+      if (rawVariantId) {
+        const variantRef = firestore
+          .collection('restaurants')
+          .doc(cleanTenantId)
+          .collection('menu')
+          .doc('default')
+          .collection('variants')
+          .doc(rawVariantId);
+        const variantSnap = await variantRef.get();
+        let variantData: Record<string, unknown> | null = null;
+
+        if (variantSnap.exists) {
+          variantData = (variantSnap.data() as Record<string, unknown>) || {};
+        } else if (Array.isArray(canonicalItem.variants)) {
+          const inlineV = (canonicalItem.variants as Array<Record<string, unknown>>).find(
+            (v) => String(v.id || v.variantId) === rawVariantId
+          );
+          if (inlineV) variantData = inlineV;
+        }
+
+        if (!variantData) {
+          return res.status(400).json({
+            error: `Order creation rejected: Specified variant "${rawVariantId}" does not exist.`,
+          });
+        }
+
+        if (variantData.isAvailable === false || variantData.available === false) {
+          return res.status(400).json({
+            error: `Order creation rejected: Variant "${String(variantData.name || rawVariantId)}" is currently sold out.`,
+          });
+        }
+
+        const variantItemId = typeof variantData.itemId === 'string' ? variantData.itemId.trim() : '';
+        if (variantItemId && variantItemId !== itemId) {
+          return res.status(400).json({
+            error: `Order creation rejected: Variant "${rawVariantId}" does not belong to menu item "${itemId}".`,
+          });
+        }
+
+        if (typeof variantData.price === 'number' && variantData.price > 0) {
+          unitPrice = variantData.price;
+        } else if (typeof variantData.priceOffset === 'number') {
+          unitPrice += variantData.priceOffset;
+        }
+
+        selectedVariant = {
+          id: rawVariantId,
+          name: String(variantData.name || rawVariantId),
+          price: unitPrice,
+        };
+      }
+
+      // Addons validation if specified
+      const selectedAddons: Array<{ id: string; name: string; price: number }> = [];
+      const rawAddonIds = Array.isArray(itemReq.addonIds) ? (itemReq.addonIds as string[]) : [];
+
+      if (rawAddonIds.length > 0) {
+        for (const addonId of rawAddonIds) {
+          if (typeof addonId !== 'string' || !addonId.trim()) continue;
+          const cleanAddonId = addonId.trim();
+
+          const addonRef = firestore
+            .collection('restaurants')
+            .doc(cleanTenantId)
+            .collection('menu')
+            .doc('default')
+            .collection('addons')
+            .doc(cleanAddonId);
+          const addonSnap = await addonRef.get();
+          let addonData: Record<string, unknown> | null = null;
+
+          if (addonSnap.exists) {
+            addonData = (addonSnap.data() as Record<string, unknown>) || {};
+          } else if (Array.isArray(canonicalItem.addons)) {
+            const inlineA = (canonicalItem.addons as Array<Record<string, unknown>>).find(
+              (a) => String(a.id || a.addonId) === cleanAddonId
+            );
+            if (inlineA) addonData = inlineA;
+          }
+
+          if (!addonData) {
+            return res.status(400).json({
+              error: `Order creation rejected: Addon "${cleanAddonId}" does not exist.`,
+            });
+          }
+
+          if (addonData.isAvailable === false || addonData.available === false) {
+            return res.status(400).json({
+              error: `Order creation rejected: Addon "${String(addonData.name || cleanAddonId)}" is currently unavailable.`,
+            });
+          }
+
+          const addonPrice = Number(addonData.price || 0);
+          if (addonPrice < 0) {
+            return res.status(400).json({
+              error: `Order creation rejected: Addon "${cleanAddonId}" has an invalid negative price.`,
+            });
+          }
+
+          unitPrice += addonPrice;
+          selectedAddons.push({
+            id: cleanAddonId,
+            name: String(addonData.name || cleanAddonId),
+            price: addonPrice,
+          });
+        }
+      }
+
       const lineTotal = unitPrice * count;
       authoritativeSubtotal += lineTotal;
 
+      const stableOrderItemId =
+        typeof itemReq.orderItemId === 'string' && itemReq.orderItemId.trim()
+          ? itemReq.orderItemId.trim()
+          : `${targetOrderId}_item_${idx + 1}`;
+
+      const canonicalStation = inferItemStation({
+        station: itemReq.station,
+        category: canonicalItem.category,
+        categoryId: canonicalItem.categoryId,
+        name: itemName,
+      });
+
       verifiedItems.push({
+        orderItemId: stableOrderItemId,
         itemId,
         name: itemName,
         count,
@@ -314,6 +613,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         category: String(canonicalItem.category || canonicalItem.categoryId || ''),
         categoryId:
           typeof canonicalItem.categoryId === 'string' ? canonicalItem.categoryId : undefined,
+        station: canonicalStation,
+        status: 'NOT_STARTED',
+        prepStatus: 'NOT_STARTED',
+        specialInstructions:
+          typeof itemReq.specialInstructions === 'string'
+            ? itemReq.specialInstructions.slice(0, 200)
+            : undefined,
+        variantId: selectedVariant?.id,
+        variantName: selectedVariant?.name,
+        selectedVariant: selectedVariant,
+        addonIds: selectedAddons.map((a) => a.id),
+        addonNames: selectedAddons.map((a) => a.name),
+        selectedAddons: selectedAddons.length > 0 ? selectedAddons : undefined,
       });
     }
 
@@ -328,7 +640,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let specialBenefitDiscount = 0;
     let specialBenefitCalc: ReturnType<typeof calculateMembershipDiscount> | null = null;
 
-    if (!authUser.isAnonymous) {
+    if (!authUser.isAnonymous && !isWalkInOrder) {
       try {
         const phone =
           typeof authUser.decodedToken.phone_number === 'string'
@@ -370,7 +682,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       const rawCode = String(body.couponCode).trim().toUpperCase();
 
-      const promoCol = adminDb
+      const promoCol = firestore
         .collection('restaurants')
         .doc(cleanTenantId)
         .collection('promotions');
@@ -386,7 +698,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           promoData = promoSnapAlt.docs[0].data() as Record<string, unknown>;
           matchedPromotionId = promoSnapAlt.docs[0].id;
         } else {
-          const couponRef = adminDb
+          const couponRef = firestore
             .collection('restaurants')
             .doc(cleanTenantId)
             .collection('coupons')
@@ -498,7 +810,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
-    // Determine final authoritative discount (Non-stacking: membership benefit takes precedence unless coupon provides higher value)
+    // Determine final authoritative discount
     let authoritativeDiscount = 0;
     let resolvedDiscountLabel: string | undefined = undefined;
     let resolvedDiscountType: 'percentage' | 'fixed' | 'coupon' | undefined = undefined;
@@ -509,14 +821,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       resolvedDiscountLabel = 'Special member discount applied';
       resolvedDiscountType = 'percentage';
       resolvedDiscountPercent = appliedSpecialBenefit?.discountPercentage;
-      matchedPromotionId = null; // Superseded by membership benefit
+      matchedPromotionId = null;
     } else if (couponDiscount > 0) {
       authoritativeDiscount = couponDiscount;
       resolvedDiscountLabel = hasCouponCode
         ? `Coupon ${String(body.couponCode).trim().toUpperCase()}`
         : undefined;
       resolvedDiscountType = 'coupon';
-      appliedSpecialBenefit = null; // Restaurant coupon gave higher discount
+      appliedSpecialBenefit = null;
     }
 
     const configuredTaxPercent =
@@ -558,16 +870,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const cleanCouponCode = hasCouponCode ? String(body.couponCode).trim().toUpperCase() : undefined;
 
-    const cleanedItems = verifiedItems.map((item) => ({
-      itemId: item.itemId,
-      name: item.name,
-      count: item.count,
-      notes: item.notes,
-      pricePerUnit: item.pricePerUnit,
-      image: item.image,
-      isVeg: item.isVeg,
-      category: item.category,
-    }));
+    // Derived orderSource
+    let resolvedOrderSource = 'qr';
+    if (isStaffCaller) {
+      if (body.orderSource === 'pos') resolvedOrderSource = 'pos';
+      else if (body.orderSource === 'waiter') resolvedOrderSource = 'waiter';
+      else resolvedOrderSource = 'walk_in';
+    } else {
+      resolvedOrderSource = body.orderSource === 'app' ? 'customer_app' : 'customer_qr';
+    }
 
     const validatedOrder = {
       id: targetOrderId,
@@ -580,11 +891,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       customerName:
         typeof body.customerName === 'string' && body.customerName.trim()
           ? body.customerName.trim()
-          : 'Guest Diner',
+          : isWalkInOrder
+            ? 'Walk-in Guest'
+            : 'Guest Diner',
       phone:
         typeof body.phone === 'string' && body.phone.trim()
           ? body.phone.trim()
-          : '+91 98765 43210',
+          : isWalkInOrder
+            ? ''
+            : '+91 98765 43210',
       tenantId: cleanTenantId,
       restaurantId: cleanTenantId,
       branchId: typeof body.branchId === 'string' && body.branchId ? body.branchId : 'main',
@@ -593,11 +908,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       tableName:
         typeof body.tableName === 'string' && body.tableName
           ? body.tableName
-          : `Table ${cleanTableNum}`,
+          : isWalkInNoTable
+            ? 'Walk-in'
+            : `Table ${cleanTableNum}`,
       orderType: typeof body.orderType === 'string' && body.orderType ? body.orderType : 'dine_in',
-      orderSource:
-        typeof body.orderSource === 'string' && body.orderSource ? body.orderSource : 'qr',
-      items: cleanedItems,
+      orderSource: resolvedOrderSource,
+      // Staff attribution derived exclusively from server-side verified token/user doc
+      createdByStaffId: serverStaffAttribution?.staffId || undefined,
+      createdByStaffRole: serverStaffAttribution?.staffRole || undefined,
+      createdByStaffName: serverStaffAttribution?.staffName || undefined,
+      waiterId: ['waiter', 'captain', 'manager'].includes(serverStaffAttribution?.staffRole || '')
+        ? serverStaffAttribution?.staffId
+        : undefined,
+      waiterName: ['waiter', 'captain', 'manager'].includes(serverStaffAttribution?.staffRole || '')
+        ? serverStaffAttribution?.staffName
+        : undefined,
+      items: verifiedItems,
       subtotal: authoritativeSubtotal,
       tax: authoritativeTax,
       taxPercent: configuredTaxPercent,
@@ -616,32 +942,82 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       totalAmount: authoritativeTotal,
       status: 'NEW',
       paymentStatus: 'pending',
+      orderVersion: 1,
       specialInstructions:
         typeof body.specialInstructions === 'string' ? body.specialInstructions.slice(0, 300) : '',
       createdAt: nowIso,
       updatedAt: nowIso,
     };
 
-    const sanitizedOrder: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(validatedOrder)) {
-      if (value !== undefined) {
-        sanitizedOrder[key] = value;
-      }
-    }
+    const sanitizedOrder = deepSanitize(validatedOrder);
 
     // 8. Persist Order to Firestore
     await existingOrderRef.set(sanitizedOrder);
 
-    // 8b. Record Special Benefit redemption reservation
+    // 8a. Update Table document status & session linkage
+    if (!isWalkInNoTable) {
+      try {
+        const tableDocRef = firestore
+          .collection('restaurants')
+          .doc(cleanTenantId)
+          .collection('tables')
+          .doc(resolvedTableId);
+        await tableDocRef.set(
+          {
+            activeOrderId: targetOrderId,
+            currentOrderId: targetOrderId,
+            subStatus: 'ORDERED',
+            diningStatus: 'ordered',
+            sessionId: sessionId,
+            updatedAt: nowIso,
+          },
+          { merge: true }
+        );
+      } catch (tblUpdateErr) {
+        console.warn('[api/orders/create] Table status update notice:', tblUpdateErr);
+      }
+    }
+
+    // 8b. Update Dining Session document
+    try {
+      const sessionDocRef = firestore
+        .collection('restaurants')
+        .doc(cleanTenantId)
+        .collection('diningSessions')
+        .doc(sessionId);
+      await sessionDocRef.set(
+        {
+          sessionId,
+          tenantId: cleanTenantId,
+          restaurantId: cleanTenantId,
+          branchId: validatedOrder.branchId,
+          tableId: resolvedTableId,
+          tableNumber: cleanTableNum,
+          tableName: validatedOrder.tableName,
+          orderSource: resolvedOrderSource,
+          status: 'active',
+          activeOrderIds: FieldValue.arrayUnion(targetOrderId),
+          primaryOrderId,
+          itemsCount: FieldValue.increment(verifiedItems.reduce((acc, it) => acc + it.count, 0)),
+          totalAmount: FieldValue.increment(authoritativeTotal),
+          updatedAt: nowIso,
+        },
+        { merge: true }
+      );
+    } catch (sessionErr) {
+      console.warn('[api/orders/create] Dining session update notice:', sessionErr);
+    }
+
+    // 8c. Record Special Benefit redemption reservation
     if (appliedSpecialBenefit && specialBenefitCalc) {
       try {
-        const redemptionRef = adminDb
+        const redemptionRef = firestore
           .collection('specialBenefits')
           .doc(appliedSpecialBenefit.id)
           .collection('redemptions')
           .doc(`RED-${targetOrderId}`);
 
-        await adminDb.runTransaction(async (t) => {
+        await firestore.runTransaction(async (t) => {
           t.set(redemptionRef, {
             id: `RED-${targetOrderId}`,
             benefitId: appliedSpecialBenefit!.id,
@@ -669,7 +1045,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             reservedAt: nowIso,
           });
 
-          const benefitRef = adminDb.collection('specialBenefits').doc(appliedSpecialBenefit!.id);
+          const benefitRef = firestore.collection('specialBenefits').doc(appliedSpecialBenefit!.id);
           t.update(benefitRef, {
             redemptionCount: FieldValue.increment(1),
             lastRedeemedAt: nowIso,
@@ -687,7 +1063,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // 8c. Record promotion redemption metric
     if (matchedPromotionId) {
       try {
-        const promoRef = adminDb
+        const promoRef = firestore
           .collection('restaurants')
           .doc(cleanTenantId)
           .collection('promotions')
@@ -707,26 +1083,72 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
-    // 9. Persist KOT Ticket
-    const kotRef = adminDb
-      .collection('restaurants')
-      .doc(cleanTenantId)
-      .collection('kitchenTickets')
-      .doc(`KOT-${targetOrderId}`);
-    await kotRef
-      .set({
-        id: `KOT-${targetOrderId}`,
-        orderId: targetOrderId,
+    // 9. Persist Canonical KOT Ticket and Initial Print Jobs via Backend Service
+    let canonicalKotTicketId = `KOT-${targetOrderId}-R${orderSequence}`;
+    try {
+      const kotResult = await createOrGetCanonicalKot({
+        db: firestore,
         tenantId: cleanTenantId,
+        orderId: targetOrderId,
+        branchId: String(validatedOrder.branchId),
+        tableId: resolvedTableId,
         tableNumber: cleanTableNum,
+        tableName: String(validatedOrder.tableName),
+        sessionId,
         round: orderSequence,
-        status: 'NEW',
-        items: cleanedItems,
-        customerName: validatedOrder.customerName,
-        createdAt: nowIso,
+        isSupplementary: isAdditional,
+        items: verifiedItems,
+        source: resolvedOrderSource as 'customer_qr' | 'customer_app' | 'waiter' | 'pos' | 'walk_in',
+        customerName: String(validatedOrder.customerName),
+        waiterId: validatedOrder.waiterId,
+        waiterName: validatedOrder.waiterName,
+        specialInstructions: validatedOrder.specialInstructions,
+        printConsolidatedAll: Boolean(restaurantSettings.printConsolidatedAll),
+      });
+
+      canonicalKotTicketId = kotResult.ticket.id;
+
+      // Link canonical KOT back to Order
+      await existingOrderRef.update({
+        latestKotId: canonicalKotTicketId,
+        latestKotNumber: kotResult.ticket.ticketNumber,
+        kotIds: FieldValue.arrayUnion(canonicalKotTicketId),
         updatedAt: nowIso,
-      })
-      .catch((err) => console.warn('[api/orders/create] KOT write warning:', err));
+      });
+    } catch (kotErr) {
+      console.warn('[api/orders/create] Canonical KOT creation warning:', kotErr);
+    }
+
+    // 10. Persist Idempotency Record for reliable retries
+    if (cleanIdempotencyKey) {
+      try {
+        await saveIdempotency(firestore, {
+          idempotencyKey: cleanIdempotencyKey,
+          actorUid: authUser.uid,
+          actorRole: serverStaffAttribution?.staffRole || 'customer',
+          tenantId: cleanTenantId,
+          branchId: String(validatedOrder.branchId),
+          operation: 'CREATE_ORDER',
+          targetTableId: resolvedTableId,
+          payloadHash,
+          statusCode: 200,
+          responseBody: {
+            success: true,
+            orderId: targetOrderId,
+            order: sanitizedOrder,
+            primaryOrderId,
+            sessionId,
+            isDuplicate: true,
+            kotTicketId: canonicalKotTicketId,
+          },
+          createdAt: nowIso,
+          expiresAt: new Date(Date.now() + IDEMPOTENCY_TTL_MILLIS).toISOString(),
+          expiresAtMillis: Date.now() + IDEMPOTENCY_TTL_MILLIS,
+        });
+      } catch (idempSaveErr) {
+        console.warn('[api/orders/create] Idempotency record save notice:', idempSaveErr);
+      }
+    }
 
     return res.status(200).json({
       success: true,
@@ -735,11 +1157,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       primaryOrderId,
       sessionId,
       isDuplicate: false,
-      kotTicketId: `KOT-${targetOrderId}`,
+      kotTicketId: canonicalKotTicketId,
     });
   } catch (err: unknown) {
     if (err instanceof FirebaseAdminInitError) {
       return handleAuthError(res, err);
+    }
+    if (
+      err instanceof IdempotencyConflictError ||
+      err instanceof IdempotencyOperationMismatchError ||
+      err instanceof IdempotencyResourceMismatchError
+    ) {
+      return res.status(409).json({ success: false, error: err.message, code: err.code });
+    }
+    if (err instanceof IdempotencyActorMismatchError) {
+      return res.status(403).json({ success: false, error: err.message, code: err.code });
+    }
+    if (err instanceof IdempotencyExpiredError) {
+      return res.status(410).json({ success: false, error: err.message, code: err.code });
     }
     const message = err instanceof Error ? err.message : 'Order validation failed.';
     console.error('[API /api/orders/create] Validation failed:', err);

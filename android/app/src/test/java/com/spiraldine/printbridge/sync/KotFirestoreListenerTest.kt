@@ -289,5 +289,95 @@ class KotFirestoreListenerTest {
         assertEquals("PENDING", job.status)
         assertEquals(1, printJobRepository.getPendingCount())
     }
+
+    @Test
+    fun parsePrintJobTicketData_canonicalInitialJob_parsesAndEnqueuesCorrectly() = runTest {
+        val printJobMap = mapOf(
+            "id" to "PJ-KOT-ORD-20261118-0042-R1-TANDOOR-1",
+            "jobId" to "PJ-KOT-ORD-20261118-0042-R1-TANDOOR-1",
+            "ticketId" to "KOT-ORD-20261118-0042-R1",
+            "orderId" to "ORD-20261118-0042",
+            "ticketNumber" to "KOT #145",
+            "tableNumber" to "T-04",
+            "tableName" to "Table T-04",
+            "station" to "TANDOOR",
+            "status" to "PENDING",
+            "printType" to "INITIAL",
+            "attemptNumber" to 1,
+            "round" to 1,
+            "isSupplementary" to false,
+            "customerName" to "Ramesh Kumar",
+            "createdAt" to "2026-11-18T10:30:00.000Z",
+            "items" to listOf(
+                mapOf(
+                    "orderItemId" to "ORD-20261118-0042_item_1",
+                    "itemId" to "item_paneer_tikka",
+                    "name" to "Paneer Tikka",
+                    "count" to 2,
+                    "notes" to "Extra crispy",
+                    "station" to "TANDOOR"
+                )
+            )
+        )
+
+        val ticket = KotFirestoreListener.parsePrintJobTicketData(printJobMap, "fallback-pj-id")
+        assertNotNull(ticket)
+        assertEquals("KOT-ORD-20261118-0042-R1", ticket!!.ticketId)
+        assertEquals("ORD-20261118-0042", ticket.orderId)
+        assertEquals("KOT #145", ticket.ticketNumber)
+        assertEquals("T-04", ticket.tableNumber)
+        assertEquals("TANDOOR", ticket.primaryStation)
+        assertFalse(ticket.isReprint)
+        assertEquals(0, ticket.reprintCount)
+        assertEquals(1, ticket.items.size)
+        assertEquals("Paneer Tikka", ticket.items[0].name)
+        assertEquals(2, ticket.items[0].quantity)
+
+        val enqueueResult = printJobRepository.enqueuePrintJob("PJ-KOT-ORD-20261118-0042-R1-TANDOOR-1", ticket)
+        assertTrue(enqueueResult is EnqueueResult.Enqueued)
+        val job = (enqueueResult as EnqueueResult.Enqueued).job
+        assertEquals("PJ-KOT-ORD-20261118-0042-R1-TANDOOR-1", job.jobId)
+        assertEquals("PENDING", job.status)
+    }
+
+    @Test
+    fun parsePrintJobTicketData_canonicalReprintJob_parsesReprintFlagsCorrectly() = runTest {
+        val reprintJobMap = mapOf(
+            "id" to "PJ-KOT-ORD-20261118-0042-R1-TANDOOR-2",
+            "jobId" to "PJ-KOT-ORD-20261118-0042-R1-TANDOOR-2",
+            "ticketId" to "KOT-ORD-20261118-0042-R1",
+            "orderId" to "ORD-20261118-0042",
+            "ticketNumber" to "KOT #145",
+            "tableNumber" to "T-04",
+            "station" to "TANDOOR",
+            "status" to "PENDING",
+            "printType" to "REPRINT",
+            "attemptNumber" to 2,
+            "round" to 1,
+            "customerName" to "Ramesh Kumar",
+            "createdAt" to "2026-11-18T10:45:00.000Z",
+            "items" to listOf(
+                mapOf(
+                    "itemId" to "item_paneer_tikka",
+                    "name" to "Paneer Tikka",
+                    "count" to 2,
+                    "station" to "TANDOOR"
+                )
+            )
+        )
+
+        val ticket = KotFirestoreListener.parsePrintJobTicketData(reprintJobMap, "fallback-reprint-id")
+        assertNotNull(ticket)
+        assertTrue(ticket!!.isReprint)
+        assertEquals(1, ticket.reprintCount) // 2nd attempt = 1st reprint
+        assertEquals("TANDOOR", ticket.primaryStation)
+
+        val enqueueResult = printJobRepository.enqueuePrintJob("PJ-KOT-ORD-20261118-0042-R1-TANDOOR-2", ticket)
+        assertTrue(enqueueResult is EnqueueResult.ReprintEnqueued)
+        val job = (enqueueResult as EnqueueResult.ReprintEnqueued).job
+        assertEquals("PJ-KOT-ORD-20261118-0042-R1-TANDOOR-2", job.jobId)
+        assertTrue(job.isReprint)
+        assertEquals(1, job.reprintCount)
+    }
 }
 

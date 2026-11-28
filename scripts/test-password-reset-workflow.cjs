@@ -237,16 +237,20 @@ const resetPagePath = path.join(rootDir, 'src', 'features', 'auth', 'components'
 const forgotFormPath = path.join(rootDir, 'src', 'features', 'auth', 'components', 'ForgotPasswordForm.tsx');
 const sharedAuthPath = path.join(rootDir, 'src', 'shared', 'firebase', 'auth.ts');
 
+const actionHandlerPath = path.join(rootDir, 'src', 'features', 'auth', 'components', 'FirebaseAuthActionHandler.tsx');
+
 assert(fs.existsSync(appRoutesPath), 'AppRoutes.tsx exists');
 assert(fs.existsSync(authLayoutPath), 'AuthLayout.tsx exists');
 assert(fs.existsSync(resetPagePath), 'ResetPasswordPage.tsx exists');
 assert(fs.existsSync(forgotFormPath), 'ForgotPasswordForm.tsx exists');
+assert(fs.existsSync(actionHandlerPath), 'FirebaseAuthActionHandler.tsx exists');
 assert(fs.existsSync(sharedAuthPath), 'src/shared/firebase/auth.ts exists');
 
 const appRoutesContent = fs.readFileSync(appRoutesPath, 'utf8');
 assert(appRoutesContent.includes('path="/reset-password"'), 'AppRoutes registers /reset-password');
 assert(appRoutesContent.includes('path="/auth/action"'), 'AppRoutes registers /auth/action');
 assert(appRoutesContent.includes('path="/__/auth/action"'), 'AppRoutes registers /__/auth/action');
+assert(appRoutesContent.includes('FirebaseAuthActionHandler'), 'AppRoutes imports and routes through FirebaseAuthActionHandler');
 assert(appRoutesContent.includes('isAuthAction'), 'AppRoutes has isAuthAction error screen bypass');
 
 const authLayoutContent = fs.readFileSync(authLayoutPath, 'utf8');
@@ -261,6 +265,65 @@ const sharedAuthContent = fs.readFileSync(sharedAuthPath, 'utf8');
 assert(sharedAuthContent.includes('getResetActionCodeSettings'), 'shared/firebase/auth exports getResetActionCodeSettings');
 assert(sharedAuthContent.includes('verifyPasswordResetCode'), 'shared/firebase/auth exports verifyPasswordResetCode');
 assert(sharedAuthContent.includes('confirmPasswordReset'), 'shared/firebase/auth exports confirmPasswordReset');
+assert(sharedAuthContent.includes('applyActionCode'), 'shared/firebase/auth exports applyActionCode');
+assert(sharedAuthContent.includes('checkActionCode'), 'shared/firebase/auth exports checkActionCode');
+
+// -----------------------------------------------------------------------------
+// 8. Firebase Custom Action URL & Mode Processing
+// -----------------------------------------------------------------------------
+console.log('\n🔹 Suite 8: Firebase Custom Action URL & Multi-Mode Routing');
+
+function parseActionParams(urlString) {
+  const url = new URL(urlString);
+  let mode = url.searchParams.get('mode') || '';
+  let oobCode = url.searchParams.get('oobCode') || url.searchParams.get('code') || '';
+  let apiKey = url.searchParams.get('apiKey') || '';
+  let continueUrl = url.searchParams.get('continueUrl') || '';
+  let lang = url.searchParams.get('lang') || 'en';
+
+  if (url.hash) {
+    const rawHash = url.hash.replace(/^#\/?\??/, '');
+    const hashParams = new URLSearchParams(rawHash);
+    if (!mode) mode = hashParams.get('mode') || '';
+    if (!oobCode) oobCode = hashParams.get('oobCode') || hashParams.get('code') || '';
+    if (!apiKey) apiKey = hashParams.get('apiKey') || '';
+    if (!continueUrl) continueUrl = hashParams.get('continueUrl') || '';
+  }
+
+  function resolveHandler(m, code) {
+    if (m === 'resetPassword' || (!m && Boolean(code))) return 'ResetPasswordPage';
+    if (m === 'verifyEmail' || m === 'verifyAndChangeEmail') return 'EmailVerification';
+    if (m === 'recoverEmail') return 'EmailRecovery';
+    return 'ActionError';
+  }
+
+  return {
+    mode,
+    oobCode,
+    apiKey,
+    continueUrl,
+    lang,
+    targetHandler: resolveHandler(mode, oobCode),
+  };
+}
+
+const resetAction = parseActionParams('https://dine.spiralworld.in/auth/action?mode=resetPassword&oobCode=RESET_123&apiKey=AIzaFake&lang=en');
+assert(resetAction.mode === 'resetPassword', 'Extracts mode=resetPassword');
+assert(resetAction.oobCode === 'RESET_123', 'Extracts oobCode for resetPassword');
+assert(resetAction.targetHandler === 'ResetPasswordPage', 'Routes mode=resetPassword to ResetPasswordPage');
+
+const verifyAction = parseActionParams('https://dine.spiralworld.in/auth/action?mode=verifyEmail&oobCode=VERIFY_456&apiKey=AIzaFake&continueUrl=%2Fcustomer%2Fhome');
+assert(verifyAction.mode === 'verifyEmail', 'Extracts mode=verifyEmail');
+assert(verifyAction.oobCode === 'VERIFY_456', 'Extracts oobCode for verifyEmail');
+assert(verifyAction.continueUrl === '/customer/home', 'Extracts continueUrl for post-verification redirect');
+assert(verifyAction.targetHandler === 'EmailVerification', 'Routes mode=verifyEmail to EmailVerification');
+
+const recoverAction = parseActionParams('https://dine.spiralworld.in/__/auth/action?mode=recoverEmail&oobCode=RECOVER_789');
+assert(recoverAction.mode === 'recoverEmail', 'Extracts mode=recoverEmail');
+assert(recoverAction.targetHandler === 'EmailRecovery', 'Routes mode=recoverEmail to EmailRecovery');
+
+const directResetAction = parseActionParams('https://dine.spiralworld.in/reset-password?oobCode=DIRECT_CODE_999');
+assert(directResetAction.targetHandler === 'ResetPasswordPage', 'Routes direct link without mode to ResetPasswordPage');
 
 // -----------------------------------------------------------------------------
 // Summary

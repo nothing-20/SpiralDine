@@ -122,17 +122,21 @@ export default async function handler(
       try {
         rawActionLink = await adminAuth.generatePasswordResetLink(cleanEmail, actionCodeSettings);
       } catch (adminErr: unknown) {
-        // Fallback to Google REST API if adminAuth failed or creds are raw
-        const creds = getServiceAccountCredentials();
-        if (creds) {
-          const restResult = await generateFirebaseAuthResetLink(
-            creds,
-            cleanEmail,
-            actionCodeSettings.url
-          );
-          rawActionLink = restResult.oobLink;
-        } else {
-          throw adminErr;
+        try {
+          rawActionLink = await adminAuth.generatePasswordResetLink(cleanEmail);
+        } catch {
+          // Fallback to Google REST API if adminAuth failed or creds are raw
+          const creds = getServiceAccountCredentials();
+          if (creds) {
+            const restResult = await generateFirebaseAuthResetLink(
+              creds,
+              cleanEmail,
+              actionCodeSettings.url
+            );
+            rawActionLink = restResult.oobLink;
+          } else {
+            throw adminErr;
+          }
         }
       }
     }

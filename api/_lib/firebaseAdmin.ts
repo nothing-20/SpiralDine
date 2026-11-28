@@ -263,9 +263,16 @@ export function getFirebaseAdmin(
     }
   }
 
+  const db = getFirestore(app);
+  try {
+    db.settings({ ignoreUndefinedProperties: true });
+  } catch {
+    // Settings can only be called before any other calls on Firestore
+  }
+
   return {
     app,
-    db: getFirestore(app),
+    db,
     FieldValue,
     Timestamp,
     projectId: resolved.projectId,
@@ -316,5 +323,22 @@ function createLazyAdminProxy<T extends object>(resolveTarget: () => T): T {
 
 export const adminDb: Firestore = createLazyAdminProxy<Firestore>(() => getAdminDb());
 export const adminAuth: Auth = createLazyAdminProxy<Auth>(() => getAdminAuth());
+
+export function deepSanitize<T>(val: T): T {
+  if (val === null || val === undefined) return val;
+  if (Array.isArray(val)) {
+    return val.map((v) => deepSanitize(v)) as unknown as T;
+  }
+  if (typeof val === 'object' && val.constructor === Object) {
+    const clean: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (v !== undefined) {
+        clean[k] = deepSanitize(v);
+      }
+    }
+    return clean as T;
+  }
+  return val;
+}
 
 export { FieldValue, Timestamp };

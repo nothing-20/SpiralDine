@@ -263,11 +263,20 @@ export async function setFirebaseAuthCustomClaims(
 export async function generateFirebaseAuthResetLink(
   creds: ServiceAccountCredentials,
   email: string,
-  continueUrl: string
+  continueUrl?: string
 ): Promise<{ oobCode: string; oobLink: string }> {
   const token = await getGoogleAccessToken(creds);
 
-  const res = await fetch(
+  const payload: Record<string, unknown> = {
+    requestType: 'PASSWORD_RESET',
+    email,
+    returnOobLink: true,
+  };
+  if (continueUrl) {
+    payload.continueUrl = continueUrl;
+  }
+
+  let res = await fetch(
     `https://identitytoolkit.googleapis.com/v1/projects/${creds.projectId}/accounts:sendOobCode`,
     {
       method: 'POST',
@@ -275,16 +284,33 @@ export async function generateFirebaseAuthResetLink(
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        requestType: 'PASSWORD_RESET',
-        email,
-        returnOobLink: true,
-        continueUrl,
-      }),
+      body: JSON.stringify(payload),
     }
   );
 
-  const data = await res.json();
+  let data = await res.json();
+
+  // If failed due to continueUrl domain whitelist restrictions, retry without continueUrl
+  if (!res.ok && continueUrl && (
+    data.error?.message?.includes('UNAUTHORIZED_DOMAIN') ||
+    data.error?.message?.includes('INVALID_CONTINUE_URI') ||
+    data.error?.message?.includes('DOMAIN')
+  )) {
+    delete payload.continueUrl;
+    res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/projects/${creds.projectId}/accounts:sendOobCode`,
+      {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      }
+    );
+    data = await res.json();
+  }
+
   if (!res.ok) {
     const err = new Error(data.error?.message || 'Failed to generate password reset link.');
     (err as unknown as Record<string, unknown>).code = data.error?.message;

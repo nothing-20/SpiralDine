@@ -44,7 +44,7 @@ export interface IOrderCreationRequest {
   primaryOrderId?: string;
   orderSequence?: number;
   isAdditionalOrder?: boolean;
-  customerId: string;
+  customerId?: string;
   customerName?: string;
   phone?: string;
   orderType?: 'dine_in' | 'takeaway' | 'delivery' | 'walk_in';

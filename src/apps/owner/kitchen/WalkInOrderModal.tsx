@@ -3,6 +3,7 @@ import { db } from '../../../config/firebase';
 import { doc, setDoc } from 'firebase/firestore';
 import { useAuth } from '../../../context/AuthContext';
 import { inferCourseForItem, inferStationForItem } from '../../../shared/services/kitchenService';
+import { orderService } from '../../../shared/services/orderService';
 import { X, Plus, Minus, Utensils, Check } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -131,7 +132,35 @@ export const WalkInOrderModal: React.FC<IWalkInOrderModalProps> = ({
         ],
       };
 
-      await setDoc(doc(db, 'restaurants', user.tenantId, 'orders', generatedOrderId), orderDoc);
+      let createdOrderId = generatedOrderId;
+      let apiSuccess = false;
+      try {
+        const createResult = await orderService.createValidatedOrder({
+          tenantId: user.tenantId,
+          orderSource: 'pos',
+          orderType: customerType === 'dine-in' ? 'dine_in' : 'takeaway',
+          customerId: 'walk-in',
+          tableNumber: tableNumber.trim() || 'Walk-in',
+          tableName: resolvedTableName,
+          customerName: customerName.trim() || 'Walk-in Guest',
+          specialInstructions: notes.trim(),
+          items: itemEntries.map(([itemId, count]) => ({
+            itemId,
+            count: Number(count),
+          })),
+        });
+
+        if (createResult && (createResult.orderId || (createResult as any).id)) {
+          createdOrderId = createResult.orderId || (createResult as any).id;
+          apiSuccess = true;
+        }
+      } catch (apiErr: any) {
+        console.warn('[WalkInOrderModal] Serverless order creation fallback to local write:', apiErr);
+      }
+
+      if (!apiSuccess) {
+        await setDoc(doc(db, 'restaurants', user.tenantId, 'orders', generatedOrderId), orderDoc);
+      }
 
       // If dine-in, synchronize table occupancy and link active order
       if (customerType === 'dine-in' && tableNumber.trim()) {
@@ -140,7 +169,7 @@ export const WalkInOrderModal: React.FC<IWalkInOrderModalProps> = ({
           await tableService.setTableOccupiedWithOrder(
             user.tenantId,
             tableNumber.trim(),
-            generatedOrderId,
+            createdOrderId,
             {
               total: totalAmount,
               itemsCount: orderItems.length,
@@ -152,7 +181,7 @@ export const WalkInOrderModal: React.FC<IWalkInOrderModalProps> = ({
         }
       }
 
-      toast.success(`Order #${generatedOrderId} placed successfully for Table ${tableNumber}!`);
+      toast.success(`Order #${createdOrderId} placed successfully for Table ${tableNumber}!`);
       setSelectedItems({});
       setNotes('');
       onClose();

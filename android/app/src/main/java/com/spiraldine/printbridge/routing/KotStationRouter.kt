@@ -54,60 +54,118 @@ sealed interface StationRoutingResult {
  */
 object KotStationRouter {
 
+    // Canonical Station IDs matching SpiralDine backend taxonomy
     const val STATION_ALL = "ALL"
-    const val STATION_MAIN_KITCHEN = "MAIN KITCHEN"
+    const val STATION_MAIN_KITCHEN = "MAIN_KITCHEN"
+    const val STATION_TANDOOR = "TANDOOR"
+    const val STATION_CHINESE = "CHINESE"
+    const val STATION_STARTERS = "STARTERS"
+    const val STATION_BEVERAGES = "BEVERAGES"
+    const val STATION_DESSERTS = "DESSERTS"
+
+    // Backward-compatibility aliases for existing UI and printers
     const val STATION_GRILL = "GRILL"
     const val STATION_FRYER = "FRYER"
     const val STATION_BAR = "BAR"
     const val STATION_DESSERT = "DESSERT"
+    const val LEGACY_STATION_MAIN_KITCHEN = "MAIN KITCHEN"
+    const val LEGACY_STATION_GRILL = "GRILL"
+    const val LEGACY_STATION_FRYER = "FRYER"
+    const val LEGACY_STATION_BAR = "BAR"
+    const val LEGACY_STATION_DESSERT = "DESSERT"
 
     val STATIONS = listOf(
         STATION_ALL,
         STATION_MAIN_KITCHEN,
-        STATION_GRILL,
-        STATION_FRYER,
-        STATION_BAR,
-        STATION_DESSERT
+        STATION_TANDOOR,
+        STATION_CHINESE,
+        STATION_STARTERS,
+        STATION_BEVERAGES,
+        STATION_DESSERTS,
+        LEGACY_STATION_MAIN_KITCHEN,
+        LEGACY_STATION_GRILL,
+        LEGACY_STATION_FRYER,
+        LEGACY_STATION_BAR,
+        LEGACY_STATION_DESSERT
     )
+
+    /**
+     * Normalizes an arbitrary station string into canonical station taxonomy.
+     */
+    fun normalizeStation(raw: String?): String {
+        if (raw.isNullOrBlank()) return STATION_MAIN_KITCHEN
+        val clean = raw.trim().uppercase().replace("[-_]+".toRegex(), " ")
+        return when {
+            clean == "ALL" || clean == "EVERYTHING" || clean == "CONSOLIDATED" -> STATION_ALL
+            clean.contains("TANDOOR") || clean.contains("CLAY OVEN") || clean.contains("ROTI") || clean.contains("NAAN") || clean.contains("BREAD") -> STATION_TANDOOR
+            clean.contains("CHINESE") || clean.contains("WOK") || clean.contains("ASIAN") || clean.contains("NOODLE") || clean.contains("MOMO") -> STATION_CHINESE
+            clean.contains("STARTER") || clean.contains("APPETIZER") || clean.contains("SNACK") || clean.contains("SOUP") || clean.contains("SALAD") || clean.contains("CHAAT") -> STATION_STARTERS
+            clean.contains("BAR") || clean.contains("BEVERAGE") || clean.contains("DRINK") || clean.contains("JUICE") || clean.contains("SHAKE") || clean.contains("TEA") || clean.contains("COFFEE") || clean.contains("SODA") -> STATION_BEVERAGES
+            clean.contains("DESSERT") || clean.contains("SWEET") || clean.contains("ICE CREAM") || clean.contains("CAKE") || clean.contains("PASTRY") || clean.contains("BAKERY") -> STATION_DESSERTS
+            clean.contains("FRY") || clean.contains("FRYER") -> STATION_CHINESE
+            clean.contains("GRILL") || clean.contains("BBQ") || clean.contains("KEBAB") || clean.contains("TIKKA") -> STATION_TANDOOR
+            else -> STATION_MAIN_KITCHEN
+        }
+    }
 
     /**
      * Normalized matching between an item or ticket station string and a station filter.
      */
     fun matchesStation(itemOrTicketStation: String?, filter: String): Boolean {
-        if (filter.equals("ALL", ignoreCase = true)) return true
+        if (filter.equals("ALL", ignoreCase = true) || filter.isBlank()) return true
 
         val filterNorm = filter.trim().uppercase()
         val stationNorm = (itemOrTicketStation ?: "").trim().uppercase()
 
         if (stationNorm.isBlank()) {
             // Unspecified item station defaults to Main Kitchen
-            return filterNorm == "MAIN KITCHEN"
+            return filterNorm == "MAIN KITCHEN" || filterNorm == "MAIN_KITCHEN"
         }
 
-        return when (filterNorm) {
-            "ALL" -> true
-            "MAIN KITCHEN" -> {
-                stationNorm.contains("MAIN") || stationNorm.contains("KITCHEN") ||
-                stationNorm.contains("RICE") || stationNorm.contains("CURRY") || stationNorm.contains("DAL")
+        val targetNorm = normalizeStation(filter)
+        val itemNorm = normalizeStation(itemOrTicketStation)
+
+        if (targetNorm == STATION_ALL) return true
+        if (itemNorm == targetNorm) return true
+
+        val stationClean = stationNorm.replace("_", " ")
+
+        return when (targetNorm) {
+            STATION_MAIN_KITCHEN -> {
+                stationClean.contains("MAIN") || stationClean.contains("KITCHEN") ||
+                stationClean.contains("RICE") || stationClean.contains("CURRY") ||
+                stationClean.contains("DAL") || stationClean.contains("GRAVY") ||
+                stationClean.contains("BIRYANI")
             }
-            "GRILL" -> {
-                stationNorm.contains("GRILL") || stationNorm.contains("KEBAB") ||
-                stationNorm.contains("TANDOOR") || stationNorm.contains("BURGER") ||
-                stationNorm.contains("STARTER") || stationNorm.contains("BBQ") ||
-                stationNorm.contains("BARBEQUE")
+            STATION_TANDOOR -> {
+                stationClean.contains("TANDOOR") || stationClean.contains("GRILL") ||
+                stationClean.contains("KEBAB") || stationClean.contains("TIKKA") ||
+                stationClean.contains("NAAN") || stationClean.contains("ROTI") ||
+                stationClean.contains("BREAD") || stationClean.contains("BBQ") ||
+                stationClean.contains("BARBEQUE")
             }
-            "FRYER" -> {
-                stationNorm.contains("FRY") || stationNorm.contains("CHINESE") ||
-                stationNorm.contains("NOODLE") || stationNorm.contains("MANCHURIAN")
+            STATION_CHINESE -> {
+                stationClean.contains("FRY") || stationClean.contains("CHINESE") ||
+                stationClean.contains("NOODLE") || stationClean.contains("MANCHURIAN") ||
+                stationClean.contains("WOK") || stationClean.contains("ASIAN") ||
+                stationClean.contains("MOMO")
             }
-            "BAR" -> {
-                stationNorm.contains("BAR") || stationNorm.contains("DRINK") ||
-                stationNorm.contains("BEVERAGE") || stationNorm.contains("JUICE") || stationNorm.contains("SHAKE")
+            STATION_STARTERS -> {
+                stationClean.contains("STARTER") || stationClean.contains("APPETIZER") ||
+                stationClean.contains("SNACK") || stationClean.contains("SOUP") ||
+                stationClean.contains("SALAD") || stationClean.contains("FRIES") ||
+                stationClean.contains("CHAAT")
             }
-            "DESSERT" -> {
-                stationNorm.contains("DESSERT") || stationNorm.contains("SWEET") ||
-                stationNorm.contains("ICE CREAM") || stationNorm.contains("PASTRY") ||
-                stationNorm.contains("BAKERY") || stationNorm.contains("CAKE")
+            STATION_BEVERAGES -> {
+                stationClean.contains("BAR") || stationClean.contains("DRINK") ||
+                stationClean.contains("BEVERAGE") || stationClean.contains("JUICE") ||
+                stationClean.contains("SHAKE") || stationClean.contains("TEA") ||
+                stationClean.contains("COFFEE") || stationClean.contains("SODA")
+            }
+            STATION_DESSERTS -> {
+                stationClean.contains("DESSERT") || stationClean.contains("SWEET") ||
+                stationClean.contains("ICE CREAM") || stationClean.contains("PASTRY") ||
+                stationClean.contains("BAKERY") || stationClean.contains("CAKE")
             }
             else -> stationNorm.contains(filterNorm)
         }

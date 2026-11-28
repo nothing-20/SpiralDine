@@ -69,6 +69,8 @@ val moduleEnvSpecs = mapOf(
   ":app" to ModuleEnvSpec("com.spiraldine.printbridge", "SpiralDine Print Bridge", "APP"),
   ":customer" to ModuleEnvSpec("com.spiralworld.spiraldine", "Spiral Dine", "CUSTOMER"),
   ":owner" to ModuleEnvSpec("com.spiraldine.owner", "SpiralDine Owner", "OWNER"),
+  ":kitchen" to ModuleEnvSpec("com.spiraldine.kitchen", "SpiralDine Kitchen", "KITCHEN"),
+  ":waiter" to ModuleEnvSpec("com.spiraldine.waiter", "SpiralDine Waiter", "WAITER"),
 )
 
 val productionProjectId = "spiral-restaurant-saas-v1"

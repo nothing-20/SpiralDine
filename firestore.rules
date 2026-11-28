@@ -7,6 +7,13 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // Helper function to check if user is an anonymous guest session
+    function isAnonymousAuth() {
+      return isAuth() && (
+        request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'anonymous'
+      );
+    }
+
     // Helper to check if user profile document exists
     function userExists() {
       return isAuth() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
@@ -242,10 +249,20 @@ service cloud.firestore {
     }
 
     // Root-level User accounts (restaurant staff, owners, and customer directory entries)
-    // A user can read user profiles when authenticated.
+    // Document get: self-read, Super Admin, or authorized tenant management (cross-tenant & anonymous enumeration blocked).
+    // Collection list: strictly restricted to Super Admin to prevent universal user directory harvesting.
     // Privileged roles (super_admin, owner, manager, waiter, kitchen, chef, cashier) can NEVER be self-assigned.
     match /users/{userId} {
-      allow read: if isAuth();
+      allow get: if isAuth() && (
+        request.auth.uid == userId ||
+        isSuperAdmin() ||
+        (
+          !isAnonymousAuth() &&
+          resource.data.get('tenantId', '') != '' &&
+          isTenantManager(resource.data.get('tenantId', ''))
+        )
+      );
+      allow list: if isSuperAdmin();
 
       // CREATE: Strict Role & Directory Schema Restrictions
       allow create: if isAuth() && (
@@ -402,27 +419,45 @@ service cloud.firestore {
     }
 
     // Root-level Employee invitation records
-    // Individual document fetch: allowed if authenticated OR if fetching a pending invitation by exact ID.
-    // Collection listing/querying: strictly restricted to authenticated staff to prevent enumeration of pending invitations.
+    // Individual document fetch: strictly restricted to Super Admin, tenant staff within same tenant, or linked employee.
+    // Anonymous QR diners and unauthenticated users are strictly blocked to prevent invitation token harvesting.
+    // Collection listing/querying: strictly restricted to Super Admin or staff within same tenant.
     match /employees/{employeeId} {
-      allow get: if isAuth() || resource.data.activationStatus in ['invited', 'activated'];
-      allow list: if isAuth() && (
-        isSuperAdmin() || 
-        (userExists() && getUserData().get('role', '') in ['owner', 'admin', 'manager', 'waiter', 'kitchen', 'cashier', 'staff'])
+      allow get: if isAuth() && !isAnonymousAuth() && (
+        isSuperAdmin() ||
+        (resource.data.get('tenantId', '') != '' && isTenantStaff(resource.data.get('tenantId', ''))) ||
+        (resource.data.get('firebaseUid', '') != '' && resource.data.get('firebaseUid', '') == request.auth.uid) ||
+        (resource.data.get('userId', '') != '' && resource.data.get('userId', '') == request.auth.uid)
       );
-      allow create: if isAuth() && (
+      allow list: if isAuth() && !isAnonymousAuth() && (
+        isSuperAdmin() || 
+        (userExists() && getUserData().get('role', '') in ['owner', 'admin', 'manager', 'waiter', 'kitchen', 'cashier', 'staff'] &&
+         resource.data.get('tenantId', '') != '' && isTenantStaff(resource.data.get('tenantId', '')))
+      );
+      allow create: if isAuth() && !isAnonymousAuth() && (
         isSuperAdmin() || 
         isTenantManager(request.resource.data.get('tenantId', ''))
       );
-      allow update: if isAuth() && (
+      allow update: if isAuth() && !isAnonymousAuth() && (
         isSuperAdmin() ||
-        isTenantManager(resource.data.get('tenantId', '')) ||
-        (resource.data.activationStatus == 'invited' && 
-         request.resource.data.get('activationStatus', '') == 'activated' && 
-         request.resource.data.get('firebaseUid', '') == request.auth.uid) ||
-        (resource.data.get('firebaseUid', '') == request.auth.uid)
+        (
+          isTenantManager(resource.data.get('tenantId', '')) &&
+          request.resource.data.get('tenantId', '') == resource.data.get('tenantId', '')
+        ) ||
+        (
+          resource.data.get('activationStatus', '') == 'invited' && 
+          request.resource.data.get('activationStatus', '') == 'activated' && 
+          request.resource.data.get('firebaseUid', '') == request.auth.uid &&
+          request.resource.data.get('tenantId', '') == resource.data.get('tenantId', '') &&
+          request.resource.data.get('role', '') == resource.data.get('role', '')
+        ) ||
+        (
+          resource.data.get('firebaseUid', '') == request.auth.uid &&
+          request.resource.data.get('tenantId', '') == resource.data.get('tenantId', '') &&
+          request.resource.data.get('role', '') == resource.data.get('role', '')
+        )
       );
-      allow delete: if isAuth() && (
+      allow delete: if isAuth() && !isAnonymousAuth() && (
         isSuperAdmin() || 
         isTenantManager(resource.data.get('tenantId', ''))
       );
@@ -431,19 +466,71 @@ service cloud.firestore {
     // Tenants base metadata profiles (Public read for customer discovery)
     match /tenants/{tenantId} {
       allow read: if true;
-      allow write: if isAuth() && (
+      allow create: if isAuth() && !isAnonymousAuth() && (
         isSuperAdmin() || 
-        isTenantManager(tenantId) || 
-        (resource == null && request.resource.data.get('ownerUid', '') == request.auth.uid) ||
-        (resource != null && resource.data.get('ownerUid', '') == request.auth.uid)
+        (
+          request.resource.data.get('ownerUid', '') == request.auth.uid &&
+          request.resource.data.get('status', '') in ['pending_approval', 'active']
+        )
       );
+      allow update: if isAuth() && !isAnonymousAuth() && (
+        isSuperAdmin() || 
+        (
+          (
+            isTenantManager(tenantId) || 
+            resource.data.get('ownerUid', '') == request.auth.uid
+          ) &&
+          // Immutability invariant: ownerUid cannot be reassigned or hijacked
+          request.resource.data.get('ownerUid', resource.data.get('ownerUid', '')) == resource.data.get('ownerUid', '')
+        )
+      );
+      allow delete: if isSuperAdmin();
     }
 
     // Merchant Restaurant hierarchy (scoping subcollections)
     match /restaurants/{tenantId} {
       allow get: if true;
-      allow list: if isSuperAdmin() || (isAuth() && (resource.data.ownerUid == request.auth.uid || resource.data.ownerId == request.auth.uid));
-      allow write: if isAuth() && (isSuperAdmin() || isTenantManager(tenantId) || request.resource.data.ownerUid == request.auth.uid);
+      allow list: if isSuperAdmin() || (isAuth() && !isAnonymousAuth() && (resource.data.get('ownerUid', '') == request.auth.uid || resource.data.get('ownerId', '') == request.auth.uid));
+
+      // Separate CREATE:
+      // Only authorized registration applications (pending_approval), Super Admin, or verified active owners
+      allow create: if isAuth() && !isAnonymousAuth() && (
+        isSuperAdmin() ||
+        (
+          request.resource.data.get('ownerUid', '') == request.auth.uid &&
+          (request.resource.data.get('tenantId', '') == tenantId || request.resource.data.get('id', '') == tenantId) &&
+          request.resource.data.get('status', '') == 'pending_approval'
+        ) ||
+        (
+          userExists() &&
+          getUserData().get('role', '') in ['owner', 'admin'] &&
+          getUserData().get('status', '') == 'active' &&
+          request.resource.data.get('ownerUid', '') == request.auth.uid &&
+          (request.resource.data.get('tenantId', '') == tenantId || request.resource.data.get('id', '') == tenantId)
+        )
+      );
+
+      // Separate UPDATE:
+      // Verifies existing document ownership using resource.data.
+      // Explicitly prevents ownerUid hijacking and tenant hopping.
+      allow update: if isAuth() && !isAnonymousAuth() && (
+        isSuperAdmin() ||
+        (
+          (
+            isTenantManager(tenantId) ||
+            (resource.data.get('ownerUid', '') == request.auth.uid || resource.data.get('ownerId', '') == request.auth.uid)
+          ) &&
+          // Security Invariant: ownerUid is strictly immutable
+          request.resource.data.get('ownerUid', resource.data.get('ownerUid', '')) == resource.data.get('ownerUid', '') &&
+          // Security Invariant: tenant identity cannot be changed
+          request.resource.data.get('tenantId', tenantId) == tenantId &&
+          request.resource.data.get('id', tenantId) == tenantId
+        )
+      );
+
+      // Separate DELETE:
+      // Only Super Admin can delete restaurant entities
+      allow delete: if isSuperAdmin();
 
       // Public & Customer readable subcollections (branches, tables)
       match /branches/{branchId} {
@@ -706,14 +793,42 @@ service cloud.firestore {
         allow write: if isTenantManager(tenantId);
       }
 
+      // Canonical Kitchen & PrintBridge Print Jobs
+      // Enforces tenant isolation, canonical status lifecycle, valid station enumeration, and immutable audit keys
+      match /printJobs/{jobId} {
+        // Read: Accessible to authorized staff of this tenant matching branch assignment
+        allow read: if isTenantStaff(tenantId) && isBranchAllowed(resource.data.get('branchId', ''));
+
+        // Create: Allowed by tenant staff; requires canonical status, valid station, and core identifiers
+        allow create: if isTenantStaff(tenantId) &&
+          request.resource.data.get('tenantId', '') == tenantId &&
+          isBranchAllowed(request.resource.data.get('branchId', '')) &&
+          request.resource.data.get('ticketId', '') != '' &&
+          request.resource.data.get('orderId', '') != '' &&
+          request.resource.data.get('status', 'PENDING') in ['PENDING', 'CLAIMED'] &&
+          request.resource.data.get('station', '') in ['ALL', 'MAIN_KITCHEN', 'TANDOOR', 'CHINESE', 'STARTERS', 'BEVERAGES', 'DESSERTS'];
+
+        // Update: Allowed for status lifecycle transitions; root identifiers are permanently immutable
+        allow update: if isTenantStaff(tenantId) &&
+          isBranchAllowed(resource.data.get('branchId', '')) &&
+          request.resource.data.get('tenantId', '') == resource.data.get('tenantId', '') &&
+          request.resource.data.get('ticketId', '') == resource.data.get('ticketId', '') &&
+          request.resource.data.get('orderId', '') == resource.data.get('orderId', '') &&
+          request.resource.data.get('station', '') == resource.data.get('station', '') &&
+          request.resource.data.get('status', '') in ['PENDING', 'CLAIMED', 'PRINTED', 'FAILED'];
+
+        // Delete: Strictly disallowed (print jobs are immutable operational audit records)
+        allow delete: if false;
+      }
+
       // Universal rule for other management subcollections inside tenant workspace
       // Strictly excludes specific collections that have custom security and immutability invariants
       match /{subcollection}/{docId} {
         allow read: if isAuth() && (isTenant(tenantId) || isSuperAdmin()) &&
-          !(subcollection in ['bills', 'transactions', 'orders', 'kitchenTickets']);
+          !(subcollection in ['bills', 'transactions', 'orders', 'kitchenTickets', 'printJobs']);
         allow write: if isTenantStaff(tenantId) &&
           !(subcollection in [
-            'bills', 'transactions', 'orders', 'kitchenTickets', 'tables', 
+            'bills', 'transactions', 'orders', 'kitchenTickets', 'printJobs', 'tables', 
             'diningSessions', 'stockMovements', 'menu', 'inventory', 'waste', 'recipes'
           ]);
       }

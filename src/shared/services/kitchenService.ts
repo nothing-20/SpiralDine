@@ -543,9 +543,262 @@ function calculateHeatMapData(orders: IKdsOrder[]): {
   };
 }
 
+// ── Authoritative Atomic Status API Services ──────────────────────────────────
+
+/**
+ * Authoritative single-item status update.
+ * In browser, calls PATCH /api/orders/[id]/items/[itemId]/status with Firebase ID token.
+ * If offline or network error, falls back to an atomic client Firestore transaction.
+ */
+export async function updateOrderItemStatusApi(
+  tenantId: string,
+  orderId: string,
+  orderItemId: string,
+  targetStatus: TItemPreparationStatus,
+  options?: {
+    ifMatchStatus?: string;
+    targetDocId?: string;
+    station?: string;
+  }
+): Promise<{ success: boolean; data?: any; error?: string }> {
+  if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
+    try {
+      const { auth } = await import('../firebase/config');
+      const token = await auth.currentUser?.getIdToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/items/${encodeURIComponent(orderItemId)}/status`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          tenantId,
+          status: targetStatus,
+          ifMatchStatus: options?.ifMatchStatus,
+          station: options?.station,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return { success: true, data };
+      }
+      const errData = await res.json().catch(() => ({}));
+      if (res.status === 409 || res.status === 400 || res.status === 403) {
+        return { success: false, error: errData.error || `Request failed with status ${res.status}` };
+      }
+      throw new Error(errData.error || `Server status update failed with status ${res.status}`);
+    } catch (err: any) {
+      if (err.message && !err.message.includes('Failed to fetch') && !err.message.includes('NetworkError') && !err.message.includes('Load failed')) {
+        return { success: false, error: err.message };
+      }
+      console.warn('[kitchenService] /api/orders/.../status network unreachable, attempting client transaction fallback:', err);
+    }
+  }
+
+  // Client Firestore Transaction fallback (ensures atomic update without full array overwrite)
+  try {
+    const { db, auth } = await import('../firebase/config');
+    const { runTransaction, doc: fsDoc } = await import('firebase/firestore');
+    const docId = options?.targetDocId || orderId;
+    const orderRef = fsDoc(db, 'restaurants', tenantId, 'orders', docId);
+
+    const txResult = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(orderRef);
+      if (!snap.exists()) {
+        throw new Error(`Order ${orderId} does not exist`);
+      }
+      const orderData = snap.data();
+      const items = Array.isArray(orderData.items) ? [...orderData.items] : [];
+
+      const itemIdx = items.findIndex((it, idx) => {
+        const iId = getOrderItemIdentifier(it, idx, orderId);
+        return iId === orderItemId || String(it.orderItemId) === orderItemId || String(it.itemId) === orderItemId || String(idx) === orderItemId;
+      });
+
+      if (itemIdx === -1) {
+        throw new Error(`Item ${orderItemId} not found in order ${orderId}`);
+      }
+
+      const currentItem = items[itemIdx];
+      const currentItemStatus = resolveItemPreparationStatus(currentItem, orderData.status);
+
+      if (options?.ifMatchStatus && currentItemStatus !== options.ifMatchStatus) {
+        throw new Error(`Item status conflict: Expected ${options.ifMatchStatus}, but found ${currentItemStatus}`);
+      }
+
+      const nowIso = new Date().toISOString();
+      const updatedItem = {
+        ...currentItem,
+        status: targetStatus,
+        prepStatus: targetStatus,
+        updatedAt: nowIso,
+      };
+
+      if (targetStatus === 'PREPARING') {
+        updatedItem.preparationStartedAt = nowIso;
+      } else if (targetStatus === 'READY') {
+        updatedItem.readyAt = nowIso;
+      } else if (targetStatus === 'SERVED') {
+        updatedItem.servedAt = nowIso;
+        updatedItem.servedBy = auth.currentUser?.displayName || 'Staff';
+        updatedItem.servedByUid = auth.currentUser?.uid || '';
+      }
+
+      items[itemIdx] = updatedItem;
+
+      const newOrderStatus = calculateDerivedOrderStatus(items, orderData.status);
+      const newVersion = (Number(orderData.orderVersion) || 1) + 1;
+
+      tx.update(orderRef, {
+        items,
+        status: newOrderStatus,
+        orderVersion: newVersion,
+        updatedAt: nowIso,
+      });
+
+      return {
+        orderId,
+        orderItemId,
+        status: targetStatus,
+        derivedOrderStatus: newOrderStatus,
+        orderVersion: newVersion,
+      };
+    });
+
+    return { success: true, data: txResult };
+  } catch (txErr: any) {
+    console.error('[kitchenService] Transaction fallback failed:', txErr);
+    return { success: false, error: txErr.message || 'Transaction failed' };
+  }
+}
+
+/**
+ * Authoritative bulk-item status update.
+ * Calls PATCH /api/orders/[id]/items/bulk-status with Firebase ID token.
+ * Fallback to atomic client transaction.
+ */
+export async function updateBulkItemStatusApi(
+  tenantId: string,
+  orderId: string,
+  targetStatus: TItemPreparationStatus,
+  options?: {
+    orderItemIds?: string[];
+    station?: string;
+    targetDocId?: string;
+  }
+): Promise<{ success: boolean; data?: any; error?: string }> {
+  if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
+    try {
+      const { auth } = await import('../firebase/config');
+      const token = await auth.currentUser?.getIdToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/items/bulk-status`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          tenantId,
+          status: targetStatus,
+          orderItemIds: options?.orderItemIds,
+          station: options?.station,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return { success: true, data };
+      }
+      const errData = await res.json().catch(() => ({}));
+      if (res.status === 400 || res.status === 403 || res.status === 409) {
+        return { success: false, error: errData.error || `Request failed with status ${res.status}` };
+      }
+      throw new Error(errData.error || `Server bulk status update failed with status ${res.status}`);
+    } catch (err: any) {
+      if (err.message && !err.message.includes('Failed to fetch') && !err.message.includes('NetworkError') && !err.message.includes('Load failed')) {
+        return { success: false, error: err.message };
+      }
+      console.warn('[kitchenService] /api/orders/.../bulk-status network unreachable, attempting client transaction fallback:', err);
+    }
+  }
+
+  // Client Firestore Transaction fallback
+  try {
+    const { db, auth } = await import('../firebase/config');
+    const { runTransaction, doc: fsDoc } = await import('firebase/firestore');
+    const docId = options?.targetDocId || orderId;
+    const orderRef = fsDoc(db, 'restaurants', tenantId, 'orders', docId);
+
+    const txResult = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(orderRef);
+      if (!snap.exists()) {
+        throw new Error(`Order ${orderId} does not exist`);
+      }
+      const orderData = snap.data();
+      const items = Array.isArray(orderData.items) ? [...orderData.items] : [];
+      const targetIdsSet = options?.orderItemIds ? new Set(options.orderItemIds.map(String)) : null;
+      const targetStation = options?.station;
+      const nowIso = new Date().toISOString();
+      let updatedCount = 0;
+
+      const updatedItems = items.map((it, idx) => {
+        const iId = getOrderItemIdentifier(it, idx, orderId);
+        const matchesId = !targetIdsSet || targetIdsSet.has(iId) || targetIdsSet.has(String(it.orderItemId)) || targetIdsSet.has(String(it.itemId)) || targetIdsSet.has(String(idx));
+        const matchesStation = !targetStation || (it.station || '').toUpperCase() === targetStation.toUpperCase();
+
+        if (matchesId && matchesStation) {
+          updatedCount++;
+          const updated = {
+            ...it,
+            status: targetStatus,
+            prepStatus: targetStatus,
+            updatedAt: nowIso,
+          };
+          if (targetStatus === 'PREPARING') updated.preparationStartedAt = nowIso;
+          else if (targetStatus === 'READY') updated.readyAt = nowIso;
+          else if (targetStatus === 'SERVED') {
+            updated.servedAt = nowIso;
+            updated.servedBy = auth.currentUser?.displayName || 'Staff';
+          }
+          return updated;
+        }
+        return it;
+      });
+
+      const newOrderStatus = calculateDerivedOrderStatus(updatedItems, orderData.status);
+      const newVersion = (Number(orderData.orderVersion) || 1) + 1;
+
+      tx.update(orderRef, {
+        items: updatedItems,
+        status: newOrderStatus,
+        orderVersion: newVersion,
+        updatedAt: nowIso,
+      });
+
+      return {
+        orderId,
+        updatedCount,
+        status: targetStatus,
+        derivedOrderStatus: newOrderStatus,
+        orderVersion: newVersion,
+      };
+    });
+
+    return { success: true, data: txResult };
+  } catch (txErr: any) {
+    console.error('[kitchenService] Bulk transaction fallback failed:', txErr);
+    return { success: false, error: txErr.message || 'Bulk transaction failed' };
+  }
+}
+
 // ── Export ────────────────────────────────────────────────────────────────────
 
 export const kitchenService = {
+  // Authoritative Atomic Status Updates
+  updateOrderItemStatusApi,
+  updateBulkItemStatusApi,
+
   // Role & Eligibility
   isKitchenStaffRole,
   filterKitchenStaff,

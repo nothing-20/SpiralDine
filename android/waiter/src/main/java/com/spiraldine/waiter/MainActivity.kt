@@ -1,0 +1,282 @@
+package com.spiraldine.waiter
+
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.lifecycleScope
+import com.spiraldine.waiter.data.datasource.WaiterOrderLocalDataSource
+import com.spiraldine.waiter.data.datasource.WaiterTableLocalDataSource
+import com.spiraldine.waiter.data.local.db.WaiterDatabaseProvider
+import com.spiraldine.waiter.data.model.SessionState
+import com.spiraldine.waiter.data.model.WaiterTable
+import com.spiraldine.waiter.data.repository.WaiterMenuRepositoryImpl
+import com.spiraldine.waiter.data.repository.WaiterOrderRepositoryImpl
+import com.spiraldine.waiter.data.repository.WaiterTableRepositoryImpl
+import com.spiraldine.waiter.data.session.SessionManager
+import com.spiraldine.waiter.ui.auth.LoginScreen
+import com.spiraldine.waiter.ui.common.BranchSelectionScreen
+import com.spiraldine.waiter.ui.common.LoadingScreen
+import com.spiraldine.waiter.ui.common.UnauthorizedScreen
+import com.spiraldine.waiter.ui.floorplan.FloorPlanScreen
+import com.spiraldine.waiter.ui.floorplan.FloorPlanViewModel
+import com.spiraldine.waiter.ui.menu.MenuBrowsingScreen
+import com.spiraldine.waiter.ui.menu.MenuBrowsingViewModel
+import com.spiraldine.waiter.ui.order.OrderTakingScreen
+import com.spiraldine.waiter.ui.order.OrderTakingViewModel
+import com.spiraldine.waiter.ui.pin.PinLockScreen
+import com.spiraldine.waiter.ui.theme.SpiralDineWaiterTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+
+    private val sessionManager = SessionManager()
+    private var loginErrorMessage by mutableStateOf<String?>(null)
+    private var isAuthenticating by mutableStateOf(false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // Mandatory Frame-0 FLAG_SECURE protection against screen recording & task switcher leak
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE
+        )
+
+        // Register application-scoped Room table cache cleaner
+        sessionManager.cacheCleaner = {
+            val db = WaiterDatabaseProvider.getDatabase(applicationContext)
+            db.tableDao().clearAll()
+            db.menuDao().clearAll()
+            db.orderDao().clearAllCartItems()
+            db.orderDao().clearAllSubmissions()
+        }
+
+        // Restore existing Firebase Auth session on startup
+        sessionManager.restoreSession()
+
+        // Background inactivity timer checking every 2 seconds
+        lifecycleScope.launch {
+            while (isActive) {
+                delay(2000)
+                if (sessionManager.sessionState.value is SessionState.Authenticated) {
+                    sessionManager.lockManager.checkInactivity()
+                }
+            }
+        }
+
+        setContent {
+            SpiralDineWaiterTheme {
+                val sessionState by sessionManager.sessionState.collectAsState()
+                val lockState by sessionManager.lockManager.lockState.collectAsState()
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    when (val state = sessionState) {
+                        is SessionState.Unauthenticated -> {
+                            LoginScreen(
+                                isLoading = isAuthenticating,
+                                errorMessage = loginErrorMessage,
+                                onLoginClick = { email, pass ->
+                                    isAuthenticating = true
+                                    loginErrorMessage = null
+                                    lifecycleScope.launch {
+                                        val result = sessionManager.loginWithEmail(email, pass)
+                                        isAuthenticating = false
+                                        if (result.isFailure) {
+                                            loginErrorMessage = result.exceptionOrNull()?.message ?: "Login failed."
+                                        }
+                                    }
+                                },
+                                onClearError = { loginErrorMessage = null }
+                            )
+                        }
+
+                        is SessionState.Authenticating -> {
+                            LoadingScreen(message = "Verifying staff credentials & restaurant tenant...")
+                        }
+
+                        is SessionState.BranchSelection -> {
+                            BranchSelectionScreen(
+                                tenantId = state.state.tenantId,
+                                restaurantName = state.state.profile.restaurantName,
+                                availableBranches = state.state.availableBranches,
+                                onBranchSelected = { branchId ->
+                                    sessionManager.selectBranch(branchId)
+                                },
+                                onSignOut = {
+                                    handleSignOut()
+                                }
+                            )
+                        }
+
+                        is SessionState.Unauthorized -> {
+                            UnauthorizedScreen(
+                                reason = state.reason,
+                                onSignOut = {
+                                    handleSignOut()
+                                }
+                            )
+                        }
+
+                        is SessionState.Suspended -> {
+                            UnauthorizedScreen(
+                                reason = state.reason,
+                                onSignOut = {
+                                    handleSignOut()
+                                }
+                            )
+                        }
+
+                        is SessionState.Authenticated -> {
+                            val branchId = state.profile.branchId
+                            if (branchId.isNullOrBlank()) {
+                                LoadingScreen(message = "Resolving restaurant branch...")
+                            } else {
+                                var currentTab by rememberSaveable { mutableStateOf("FLOOR_PLAN") }
+                                var activeOrderTable by remember { mutableStateOf<WaiterTable?>(null) }
+
+                                when (currentTab) {
+                                    "FLOOR_PLAN" -> {
+                                        val context = LocalContext.current
+                                        val floorPlanViewModel = remember(state.profile.tenantId, branchId) {
+                                            val db = WaiterDatabaseProvider.getDatabase(context)
+                                            val localDataSource = WaiterTableLocalDataSource(db.tableDao())
+                                            val repository = WaiterTableRepositoryImpl(localDataSource)
+                                            FloorPlanViewModel(
+                                                tenantId = state.profile.tenantId,
+                                                branchId = branchId,
+                                                repository = repository
+                                            )
+                                        }
+
+                                        FloorPlanScreen(
+                                            profile = state.profile,
+                                            viewModel = floorPlanViewModel,
+                                            isVerificationDegraded = state.isVerificationDegraded,
+                                            degradationReason = state.degradationReason,
+                                            onLockNow = {
+                                                sessionManager.lockManager.lockNow()
+                                            },
+                                            onSignOut = {
+                                                handleSignOut()
+                                            },
+                                            onNavigateToMenu = {
+                                                currentTab = "MENU"
+                                            },
+                                            onTakeOrderClick = { table ->
+                                                activeOrderTable = table
+                                                currentTab = "ORDER_TAKING"
+                                            }
+                                        )
+                                    }
+
+                                    "ORDER_TAKING" -> {
+                                        val targetTable = activeOrderTable
+                                        if (targetTable != null) {
+                                            val context = LocalContext.current
+                                            val orderTakingViewModel = remember(state.profile.tenantId, branchId, targetTable.id) {
+                                                val db = WaiterDatabaseProvider.getDatabase(context)
+                                                val menuRepo = WaiterMenuRepositoryImpl(db.menuDao())
+                                                val orderLocalDataSource = WaiterOrderLocalDataSource(db.orderDao())
+                                                val orderRepo = WaiterOrderRepositoryImpl(orderLocalDataSource)
+                                                OrderTakingViewModel(
+                                                    tenantId = state.profile.tenantId,
+                                                    branchId = branchId,
+                                                    table = targetTable,
+                                                    menuRepository = menuRepo,
+                                                    orderRepository = orderRepo
+                                                )
+                                            }
+
+                                            OrderTakingScreen(
+                                                profile = state.profile,
+                                                table = targetTable,
+                                                viewModel = orderTakingViewModel,
+                                                onBackToFloorPlan = {
+                                                    currentTab = "FLOOR_PLAN"
+                                                    activeOrderTable = null
+                                                },
+                                                onLockNow = {
+                                                    sessionManager.lockManager.lockNow()
+                                                }
+                                            )
+                                        } else {
+                                            currentTab = "FLOOR_PLAN"
+                                        }
+                                    }
+
+                                    else -> {
+                                        val context = LocalContext.current
+                                        val menuViewModel = remember(state.profile.tenantId, branchId) {
+                                            val db = WaiterDatabaseProvider.getDatabase(context)
+                                            val repository = WaiterMenuRepositoryImpl(db.menuDao())
+                                            MenuBrowsingViewModel(
+                                                tenantId = state.profile.tenantId,
+                                                branchId = branchId,
+                                                repository = repository
+                                            )
+                                        }
+
+                                        MenuBrowsingScreen(
+                                            profile = state.profile,
+                                            viewModel = menuViewModel,
+                                            onNavigateToFloorPlan = {
+                                                currentTab = "FLOOR_PLAN"
+                                            },
+                                            onLockNow = {
+                                                sessionManager.lockManager.lockNow()
+                                            },
+                                            onSignOut = {
+                                                handleSignOut()
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            // If screen lock is triggered, overlay the PinLockScreen
+                            if (lockState.isLocked) {
+                                PinLockScreen(
+                                    profile = state.profile,
+                                    lockState = lockState,
+                                    onPinEntered = { pin ->
+                                        sessionManager.lockManager.submitPin(pin)
+                                    },
+                                    onSignOut = {
+                                        handleSignOut()
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleSignOut() {
+        lifecycleScope.launch {
+            try {
+                val db = WaiterDatabaseProvider.getDatabase(applicationContext)
+                db.tableDao().clearAll()
+                db.menuDao().clearAll()
+                db.orderDao().clearAllCartItems()
+                db.orderDao().clearAllSubmissions()
+            } catch (_: Exception) {}
+            sessionManager.logout()
+        }
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        sessionManager.lockManager.recordUserInteraction()
+    }
+}

@@ -38,6 +38,7 @@ const ApplicationPendingPage = React.lazy(() => import('../features/auth/compone
 const RegisterForm = React.lazy(() => import('../features/auth/components/RegisterForm'));
 const ForgotPasswordForm = React.lazy(() => import('../features/auth/components/ForgotPasswordForm'));
 const ResetPasswordPage = React.lazy(() => import('../features/auth/components/ResetPasswordPage'));
+const FirebaseAuthActionHandler = React.lazy(() => import('../features/auth/components/FirebaseAuthActionHandler'));
 const VerifyEmail = React.lazy(() => import('../features/auth/components/VerifyEmail'));
 const SessionExpired = React.lazy(() => import('../features/auth/components/SessionExpired'));
 const Maintenance = React.lazy(() => import('../features/auth/components/Maintenance'));
@@ -320,8 +321,8 @@ export const AppRoutes: React.FC = () => {
         
         {/* Custom Password Reset & Firebase Action Handlers (Accessible whether authenticated or unauthenticated) */}
         <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route path="/auth/action" element={<ResetPasswordPage />} />
-        <Route path="/__/auth/action" element={<ResetPasswordPage />} />
+        <Route path="/auth/action" element={<FirebaseAuthActionHandler />} />
+        <Route path="/__/auth/action" element={<FirebaseAuthActionHandler />} />
         
         {/* Customer routes with layout */}
         <Route element={<CustomerLayout />}>

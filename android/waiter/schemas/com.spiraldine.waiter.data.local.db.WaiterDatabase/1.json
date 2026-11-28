@@ -1,0 +1,183 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "e0ea6383f518e384e54887df924b1054",
+    "entities": [
+      {
+        "tableName": "waiter_tables",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `tenantId` TEXT NOT NULL, `branchId` TEXT NOT NULL, `tableNumber` TEXT NOT NULL, `floor` TEXT NOT NULL, `section` TEXT NOT NULL, `seatingCapacity` INTEGER NOT NULL, `isCapacityUnverified` INTEGER NOT NULL, `status` TEXT NOT NULL, `subStatus` TEXT NOT NULL, `assignedWaiterId` TEXT, `assignedWaiterName` TEXT, `hasActiveOrder` INTEGER NOT NULL, `guestsCount` INTEGER NOT NULL, `seatingTimeMillis` INTEGER, `qrCodeUrl` TEXT, `isActive` INTEGER NOT NULL, `isArchived` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `lastSyncedAt` INTEGER NOT NULL, PRIMARY KEY(`tenantId`, `branchId`, `id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tenantId",
+            "columnName": "tenantId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "branchId",
+            "columnName": "branchId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tableNumber",
+            "columnName": "tableNumber",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "floor",
+            "columnName": "floor",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "section",
+            "columnName": "section",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "seatingCapacity",
+            "columnName": "seatingCapacity",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isCapacityUnverified",
+            "columnName": "isCapacityUnverified",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "subStatus",
+            "columnName": "subStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "assignedWaiterId",
+            "columnName": "assignedWaiterId",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "assignedWaiterName",
+            "columnName": "assignedWaiterName",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "hasActiveOrder",
+            "columnName": "hasActiveOrder",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "guestsCount",
+            "columnName": "guestsCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "seatingTimeMillis",
+            "columnName": "seatingTimeMillis",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "qrCodeUrl",
+            "columnName": "qrCodeUrl",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "isActive",
+            "columnName": "isActive",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isArchived",
+            "columnName": "isArchived",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastSyncedAt",
+            "columnName": "lastSyncedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "tenantId",
+            "branchId",
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_waiter_tables_tenantId_branchId",
+            "unique": false,
+            "columnNames": [
+              "tenantId",
+              "branchId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_waiter_tables_tenantId_branchId` ON `${TABLE_NAME}` (`tenantId`, `branchId`)"
+          },
+          {
+            "name": "index_waiter_tables_tenantId_branchId_status",
+            "unique": false,
+            "columnNames": [
+              "tenantId",
+              "branchId",
+              "status"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_waiter_tables_tenantId_branchId_status` ON `${TABLE_NAME}` (`tenantId`, `branchId`, `status`)"
+          },
+          {
+            "name": "index_waiter_tables_tenantId_branchId_floor",
+            "unique": false,
+            "columnNames": [
+              "tenantId",
+              "branchId",
+              "floor"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_waiter_tables_tenantId_branchId_floor` ON `${TABLE_NAME}` (`tenantId`, `branchId`, `floor`)"
+          }
+        ],
+        "foreignKeys": []
+      }
+    ],
+    "views": [],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e0ea6383f518e384e54887df924b1054')"
+    ]
+  }
+}

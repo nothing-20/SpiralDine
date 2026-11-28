@@ -46,7 +46,8 @@ import {
   inferCourseForItem, 
   calculateDerivedOrderStatus,
   resolveItemPreparationStatus,
-  getOrderItemIdentifier
+  getOrderItemIdentifier,
+  kitchenService
 } from '../../../shared/services/kitchenService';
 import { kotService } from '../../../shared/services/kotService';
 
@@ -476,7 +477,34 @@ export const KitchenQueue: React.FC = () => {
           updateFields.readyAt = timestamp;
         }
 
-        await updateDoc(docRef, updateFields);
+        // Match target item for optimistic concurrency precondition
+        const matchedItem = (targetOrder.items || []).find((item, idx) => {
+          const itemIdentifier = getOrderItemIdentifier(item, idx, targetOrder.orderId || targetOrder.id);
+          const itemAny = item as any;
+          return (
+            itemIdentifier === targetKeyStr || 
+            String(idx) === targetKeyStr ||
+            (item.id && String(item.id) === targetKeyStr) ||
+            (itemAny.orderItemId && String(itemAny.orderItemId) === targetKeyStr)
+          );
+        });
+
+        // Call authoritative atomic status API (with fallback)
+        const apiResult = await kitchenService.updateOrderItemStatusApi(
+          user.tenantId,
+          targetOrder.orderId || targetOrder.id || targetDocId,
+          targetKeyStr,
+          nextItemStatus,
+          {
+            targetDocId,
+            ifMatchStatus: matchedItem ? resolveItemPreparationStatus(matchedItem, targetOrder.status) : undefined,
+          }
+        );
+
+        if (!apiResult.success) {
+          console.warn('[KDS] Atomic API update failed, applying fallback write:', apiResult.error);
+          await updateDoc(docRef, updateFields);
+        }
         toast.success(`${targetItemName} → ${nextItemStatus}`);
       } catch (err) {
         console.error('[KDS] Failed to update item status:', err);
@@ -593,7 +621,21 @@ export const KitchenQueue: React.FC = () => {
           updateFields.readyAt = timestamp;
         }
 
-        await updateDoc(docRef, updateFields);
+        // Call authoritative atomic bulk status API (with fallback)
+        const apiResult = await kitchenService.updateBulkItemStatusApi(
+          user.tenantId,
+          targetOrder.orderId || targetOrder.id || targetDocId,
+          nextStatus,
+          {
+            targetDocId,
+            orderItemIds: itemKeysOrIndices.map(String),
+          }
+        );
+
+        if (!apiResult.success) {
+          console.warn('[KDS] Bulk atomic API update failed, applying fallback write:', apiResult.error);
+          await updateDoc(docRef, updateFields);
+        }
         toast.success(`Updated ${affectedItemNames.length} items to ${nextStatus}`);
       } catch (err) {
         console.error('[KDS] Failed to bulk update items:', err);

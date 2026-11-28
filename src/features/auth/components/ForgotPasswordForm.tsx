@@ -77,6 +77,12 @@ export const ForgotPasswordForm: React.FC = () => {
         setError('Too many reset requests. Please wait a few moments before trying again.');
       } else if (code === 'auth/network-request-failed') {
         setError('Network error. Please check your internet connection and retry.');
+      } else if (code === 'auth/user-not-found') {
+        // Safe success behavior for account enumeration protection
+        setSubmittedEmail(cleanEmail);
+        setIsSuccess(true);
+        setCooldown(60);
+        toast.success('Password reset link sent to your email!');
       } else {
         // Generic safe user-facing message avoiding account enumeration
         setError('Unable to dispatch reset link. Please check your email or try again shortly.');
