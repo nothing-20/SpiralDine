@@ -15,3 +15,11 @@ build/
 .kotlin/
 **/.kotlin/
 local.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.bks
+signing.properties
+signing-*.properties
+release-signing.properties

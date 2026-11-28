@@ -1,3 +1,5 @@
 <resources>
     <!-- app_name is injected per build flavor (dev, staging, prod) in android/build.gradle.kts -->
+    <string name="device_admin_label">SpiralDine Waiter Kiosk Controller</string>
+    <string name="device_admin_description">Secures dedicated restaurant handheld terminals in single-app kiosk mode for floor staff.</string>
 </resources>

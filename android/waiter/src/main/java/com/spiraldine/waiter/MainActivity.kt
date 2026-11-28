@@ -94,6 +94,20 @@ class MainActivity : ComponentActivity() {
 
     fun startKioskMode(): Boolean {
         return try {
+            val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+            val adminComponent = android.content.ComponentName(
+                this,
+                com.spiraldine.waiter.receiver.WaiterDeviceAdminReceiver::class.java
+            )
+            if (dpm != null && dpm.isDeviceOwnerApp(packageName)) {
+                dpm.setLockTaskPackages(adminComponent, arrayOf(packageName))
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    dpm.setLockTaskFeatures(
+                        adminComponent,
+                        DevicePolicyManager.LOCK_TASK_FEATURE_NONE
+                    )
+                }
+            }
             startLockTask()
             Log.i("MainActivity", "LockTask mode initiated (permitted=${isLockTaskPermitted()})")
             true

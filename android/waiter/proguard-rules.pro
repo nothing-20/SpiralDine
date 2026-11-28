@@ -1,8 +1,10 @@
 # SpiralDine Waiter — Production ProGuard / R8 Rules
 
-# Keep Activities and Application entry points
+# Keep Activities, Application entry points and Device Admin
 -keep public class * extends android.app.Activity
 -keep public class * extends android.app.Application
+-keep public class * extends android.app.admin.DeviceAdminReceiver
+-keep class com.spiraldine.waiter.receiver.** { *; }
 
 # Domain, Data Transfer Models & Repositories
 -keepattributes *Annotation*,InnerClasses,Signature,EnclosingMethod

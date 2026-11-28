@@ -12,4 +12,12 @@ service-account.json
 android/**/google-services*.json
 android/config/*.properties
 !android/config/*.properties.example
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.bks
+signing.properties
+signing-*.properties
+release-signing.properties
 .vscode/

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
@@ -27,12 +29,31 @@ android {
 
     signingConfigs {
         create("release") {
-            val keystorePath = System.getenv("SPIRALDINE_KEYSTORE_PATH")
-            if (keystorePath != null && file(keystorePath).exists()) {
+            val envPath = System.getenv("SPIRALDINE_WAITER_KEYSTORE_PATH") ?: System.getenv("SPIRALDINE_KEYSTORE_PATH")
+            val signingPropsFile = rootProject.file("config/signing-waiter.properties").takeIf { it.exists() }
+                ?: rootProject.file("config/signing.properties").takeIf { it.exists() }
+
+            val props = Properties()
+            if (signingPropsFile != null) {
+                signingPropsFile.inputStream().use { stream -> props.load(stream) }
+            }
+
+            val keystorePath = envPath ?: props.getProperty("KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
                 storeFile = file(keystorePath)
-                storePassword = System.getenv("SPIRALDINE_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("SPIRALDINE_KEY_ALIAS")
-                keyPassword = System.getenv("SPIRALDINE_KEY_PASSWORD")
+                storePassword = System.getenv("SPIRALDINE_WAITER_KEYSTORE_PASSWORD")
+                    ?: System.getenv("SPIRALDINE_KEYSTORE_PASSWORD")
+                    ?: props.getProperty("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("SPIRALDINE_WAITER_KEY_ALIAS")
+                    ?: System.getenv("SPIRALDINE_KEY_ALIAS")
+                    ?: props.getProperty("KEY_ALIAS")
+                keyPassword = System.getenv("SPIRALDINE_WAITER_KEY_PASSWORD")
+                    ?: System.getenv("SPIRALDINE_KEY_PASSWORD")
+                    ?: props.getProperty("KEY_PASSWORD")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = true
             }
         }
     }
