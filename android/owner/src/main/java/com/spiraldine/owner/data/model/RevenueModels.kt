@@ -15,8 +15,13 @@ data class TransactionRecord(
     val orderStatus: String = "COMPLETED",
     val subtotal: Double = 0.0,
     val tax: Double = 0.0,
+    val serviceCharge: Double = 0.0,
+    val roundOff: Double = 0.0,
     val discount: Double = 0.0,
     val total: Double = 0.0,
+    val waiterName: String = "",
+    val processedByName: String = "",
+    val paymentBreakdown: Map<String, Double> = emptyMap(),
     val branchId: String = "main",
     val items: List<OrderItemRecord> = emptyList()
 )

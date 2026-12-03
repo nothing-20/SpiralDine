@@ -1658,6 +1658,411 @@ class OwnerModelAndLogicTest {
             ?: "U"
         assertEquals("U", fallbackInitial)
     }
+
+    @Test
+    fun testPurchaseOrderCalculatorTotals() {
+        val items = listOf(
+            PurchaseOrderItemRecord(
+                ingredientId = "ing-1",
+                ingredientName = "Basmati Rice",
+                unit = "kg",
+                quantity = 10.0,
+                unitPricePaise = 12000L, // ₹120/kg
+                taxRate = 5.0
+            ),
+            PurchaseOrderItemRecord(
+                ingredientId = "ing-2",
+                ingredientName = "Cooking Oil",
+                unit = "L",
+                quantity = 5.0,
+                unitPricePaise = 16000L, // ₹160/L
+                taxRate = 18.0
+            )
+        )
+        val totals = PurchaseOrderCalculator.calculateTotals(items, deliveryChargePaise = 5000L)
+        assertEquals(120000L, totals.normalizedItems[0].lineTotalPaise)
+        assertEquals(80000L, totals.normalizedItems[1].lineTotalPaise)
+        assertEquals(200000L, totals.subtotalPaise)
+        // 5% of 120000 = 6000; 18% of 80000 = 14400 -> 20400
+        assertEquals(20400L, totals.taxTotalPaise)
+        assertEquals(225400L, totals.grandTotalPaise)
+    }
+
+    @Test
+    fun testWalkInOrderCalculatorTotals() {
+        val items = listOf(
+            25000.0 to 2, // ₹250 x 2 = ₹500 (50000 paise)
+            15000.0 to 1  // ₹150 x 1 = ₹150 (15000 paise)
+        )
+        val totals = WalkInOrderCalculator.calculateTotals(items, taxRatePercent = 5.0)
+        assertEquals(65000.0, totals.subtotalPaise, 0.001)
+        assertEquals(3250.0, totals.taxPaise, 0.001)
+        assertEquals(68250.0, totals.totalPaise, 0.001)
+    }
+
+    @Test
+    fun testShiftClosingRequestRecordModel() {
+        val req = ShiftClosingRequestRecord(
+            id = "scr-101",
+            tenantId = "rest-1",
+            staffId = "emp-1",
+            staffName = "Ramesh Kumar",
+            role = "waiter",
+            status = "pending",
+            createdAt = "2026-12-03T18:30:00Z",
+            report = ShiftClosingReportRecord(
+                tablesServed = 12,
+                ordersDelivered = 15,
+                revenue = 1450000.0,
+                cashTotal = 550000.0,
+                cardTotal = 400000.0,
+                upiTotal = 500000.0,
+                tips = 45000.0
+            )
+        )
+        assertEquals("pending", req.status)
+        assertEquals(550000.0, req.report.cashTotal, 0.001)
+        assertEquals(15, req.report.ordersDelivered)
+        val approved = req.copy(status = "approved", reviewedBy = "Owner", reviewNotes = "Verified")
+        assertEquals("approved", approved.status)
+        assertEquals("Owner", approved.reviewedBy)
+    }
+
+    @Test
+    fun testInventoryAnalyticsCalculatorMatchesWebScreenshotMetrics() {
+        val ingredients = listOf(
+            InventoryIngredientRecord(
+                id = "ing-carrot",
+                name = "Carrot",
+                category = "Vegetables",
+                currentStock = 3.0,
+                minStock = 2.0,
+                reorderLevel = 5.0,
+                unit = "kg",
+                purchaseCost = 2000.0 // ₹20/kg in paise -> 3 * 2000 = ₹60.00
+            ),
+            InventoryIngredientRecord(
+                id = "ing-cabbage",
+                name = "Cabbage",
+                category = "Vegetables",
+                currentStock = 20.0,
+                minStock = 5.0,
+                reorderLevel = 10.0,
+                unit = "kg",
+                purchaseCost = 3000.0 // ₹30/kg in paise -> 20 * 3000 = ₹600.00
+            )
+        )
+        val wasteLogs = listOf(
+            WasteLogRecord(id = "w1", ingredientId = "ing-carrot", ingredientName = "Carrot", quantity = 2.0, cost = 4000.0),
+            WasteLogRecord(id = "w2", ingredientId = "ing-cabbage", ingredientName = "Cabbage", quantity = 5.0, cost = 15000.0)
+        )
+        val nowIso = "2026-12-03T10:00:00Z"
+        val nowMs = java.time.Instant.parse(nowIso).toEpochMilli()
+        val movements = listOf(
+            StockMovementRecord(
+                id = "m1",
+                ingredientId = "ing-carrot",
+                ingredientName = "Carrot",
+                change = 1.0,
+                type = "adjustment",
+                timestamp = "2026-12-02T10:00:00Z"
+            )
+        )
+        val receipts = listOf(
+            GoodsReceiptRecord(
+                id = "grn-1",
+                receiptNumber = "GRN-01",
+                totalReceivedValuePaise = 25000L,
+                receivedAt = nowIso
+            )
+        )
+
+        val summary = InventoryAnalyticsCalculator.calculateSummary(
+            ingredients = ingredients,
+            movements = movements,
+            wasteLogs = wasteLogs,
+            goodsReceipts = receipts,
+            selectedFyStartYear = 2026,
+            nowMillis = nowMs
+        )
+
+        assertEquals(66000L, summary.kitchenStockValuePaise) // ₹660.00
+        assertEquals(2, summary.valuedItemsCount)
+        assertEquals(1, summary.lowCount)
+        assertEquals(0, summary.criticalCount)
+        assertEquals(0, summary.outOfStockCount)
+        assertEquals(19000.0, summary.wasteCostPaise, 0.001) // ₹190.00
+        assertEquals(25000L, summary.monthlyPurchasesPaise)
+        assertEquals(1, summary.monthlyReceiptsCount)
+        assertEquals(25000L, summary.annualPurchasesPaise)
+        assertEquals("98%", summary.accuracyStatus)
+        assertEquals(1, summary.adjustmentsCount)
+        assertEquals(0.29, summary.turnoverRatio, 0.01) // 19000 / 66000 ≈ 0.29
+    }
+
+    @Test
+    fun testReservationManagementAllocationFields() {
+        val booking = ReservationRecord(
+            id = "RES-486314",
+            customerName = "Geetha Krishna Kumbha",
+            date = "2026-07-09",
+            time = "6:00 PM",
+            guests = 2,
+            assignedTableId = "T-4",
+            assignedTableNumber = "4",
+            assignedWaiterId = "staff-9",
+            assignedWaiterName = "Arjun",
+            seatingPreference = "VIP Table",
+            status = "Modified"
+        )
+        assertEquals("RES-486314", booking.id)
+        assertEquals("4", booking.assignedTableNumber)
+        assertEquals("Arjun", booking.assignedWaiterName)
+        assertEquals("VIP Table", booking.seatingPreference)
+        assertTrue(booking.status.equals("Modified", ignoreCase = true))
+    }
+
+    @Test
+    fun testReviewSummaryCalculatorMetricsAndPurgeDetection() {
+        val sampleReviews = listOf(
+            ReviewRecord(
+                id = "r1",
+                customerName = "Geetha Krishna Kumbha",
+                rating = 5,
+                foodQuality = 5,
+                serviceSpeed = 5,
+                cleanliness = 5,
+                ambience = 5,
+                revisitIntention = "Yes",
+                wouldRecommend = true,
+                orderId = "20261105-FOH33F",
+                tableNumber = "2"
+            ),
+            ReviewRecord(
+                id = "r2",
+                customerName = "Geetha Krishna Kumbha",
+                rating = 5,
+                foodQuality = 5,
+                serviceSpeed = 5,
+                cleanliness = 4,
+                ambience = 4,
+                revisitIntention = "Yes",
+                wouldRecommend = true,
+                orderId = "20261105-JHCS5B"
+            ),
+            ReviewRecord(
+                id = "REV-test-1",
+                customerName = "Tester",
+                rating = 5,
+                comments = "test",
+                foodQuality = 4,
+                serviceSpeed = 4,
+                cleanliness = 5,
+                ambience = 5,
+                revisitIntention = "No",
+                wouldRecommend = false
+            )
+        )
+        val metrics = ReviewSummaryCalculator.calculate(sampleReviews)
+        assertEquals(3, metrics.totalReviews)
+        assertEquals(5.0, metrics.averageRating, 0.01)
+        assertEquals(67, metrics.repeatRatePct) // 2 of 3 -> 67%
+        assertEquals(3, metrics.starCounts[5])
+        assertEquals(4.7, metrics.avgFood, 0.01)
+        assertEquals(4.7, metrics.avgService, 0.01)
+        assertEquals(4.7, metrics.avgCleanliness, 0.01)
+        assertEquals(4.7, metrics.avgAmbience, 0.01)
+        assertTrue(ReviewSummaryCalculator.isTestReview(sampleReviews[2]))
+        assertFalse(ReviewSummaryCalculator.isTestReview(sampleReviews[0]))
+    }
+
+    @Test
+    fun testFloorPlanLayoutRecordAndCoordinates() {
+        val entrance = FloorPlanElementRecord(
+            id = "el-ent-1",
+            type = "entrance",
+            label = "ENTRANCE",
+            subLabel = "MAIN DOOR",
+            xPct = 86.0,
+            yPct = 24.0
+        )
+        val fp = FloorPlanLayoutRecord(
+            floorKey = "first_floor",
+            canvasWidth = 1000.0,
+            canvasHeight = 700.0,
+            elements = listOf(entrance),
+            tablePctPositions = mapOf("T-1" to (70.0 to 55.0), "T-3" to (50.0 to 18.0))
+        )
+        assertEquals("first_floor", fp.floorKey)
+        assertEquals(1, fp.elements.size)
+        assertEquals("ENTRANCE", fp.elements.first().label)
+        assertEquals(70.0, fp.tablePctPositions["T-1"]?.first ?: 0.0, 0.001)
+    }
+
+    @Test
+    fun testStaffInviteHelperValidationTokenAndLink() {
+        assertEquals("Waiter / Service Staff", StaffInviteHelper.roleLabel("waiter"))
+        assertEquals("Kitchen / Chef Staff", StaffInviteHelper.roleLabel("kitchen"))
+        assertEquals("Branch Manager", StaffInviteHelper.roleLabel("manager"))
+
+        assertNotNull(StaffInviteHelper.validateInviteInput("A", "a@b.com", "9876543210", "waiter"))
+        assertNotNull(StaffInviteHelper.validateInviteInput("Arjun Kumar", "invalid-email", "9876543210", "waiter"))
+        assertNotNull(StaffInviteHelper.validateInviteInput("Arjun Kumar", "arjun@test.com", "", "waiter"))
+        assertNotNull(StaffInviteHelper.validateInviteInput("Arjun Kumar", "arjun@test.com", "9876543210", "invalid_role"))
+        assertNull(StaffInviteHelper.validateInviteInput("Arjun Kumar", "arjun@test.com", "9876543210", "waiter"))
+
+        assertEquals("Kitchen", StaffInviteHelper.resolveDepartment("kitchen", ""))
+        assertEquals("Service", StaffInviteHelper.resolveDepartment("waiter", ""))
+        assertEquals("Bar & Lounge", StaffInviteHelper.resolveDepartment("waiter", "Bar & Lounge"))
+
+        val token = StaffInviteHelper.generateSecureToken()
+        assertEquals(64, token.length)
+        assertTrue(token.all { it in '0'..'9' || it in 'a'..'f' })
+
+        val link = StaffInviteHelper.buildStaffActivationLink(
+            token = token,
+            email = "Arjun@Test.com",
+            employeeId = "emp-123"
+        )
+        assertTrue(link.startsWith("https://dine.spiralworld.in/staff/activate?"))
+        assertTrue(link.contains("token=$token"))
+        assertTrue(link.contains("email=arjun%40test.com"))
+        assertTrue(link.contains("id=emp-123"))
+    }
+
+    @Test
+    fun testSettlementQrHelperUrlAndRealQrMatrix() {
+        val url = SettlementQrHelper.buildVerificationUrl(
+            tenantId = "rest-paradise",
+            orderId = "ord-999",
+            invoiceNumber = "INV-20261203-1111"
+        )
+        assertTrue(url.startsWith("https://dine.spiralworld.in/verify-invoice?"))
+        assertTrue(url.contains("tenant=rest-paradise"))
+        assertTrue(url.contains("order=ord-999"))
+        assertTrue(url.contains("inv=INV-20261203-1111"))
+
+        val encoded = SettlementQrHelper.encodeQrPixels(url, 180)
+        assertNotNull(encoded)
+        val (width, pixels) = encoded!!
+        assertEquals(180, width)
+        assertEquals(180 * 180, pixels.size)
+        val darkCount = pixels.count { it == 0xFF18201D.toInt() }
+        val lightCount = pixels.count { it == 0xFFFFFFFF.toInt() }
+        assertTrue(darkCount > 1000)
+        assertTrue(lightCount > 1000)
+    }
+
+    @Test
+    fun testTransactionRecordMetadataAndSorting() {
+        val older = TransactionRecord(
+            id = "tx-1",
+            invoiceNumber = "INV-20261103-4127",
+            tableNumber = "1",
+            orderTime = "2026-11-03T10:00:00Z",
+            total = 19690.0,
+            waiterName = "Krishna Sai",
+            processedByName = "Krishna Sai",
+            paymentBreakdown = mapOf("cash" to 19690.0)
+        )
+        val newer = TransactionRecord(
+            id = "tx-2",
+            invoiceNumber = "INV-20261202-9014",
+            tableNumber = "1",
+            orderTime = "2026-12-02T15:19:00Z",
+            total = 537.0,
+            waiterName = "Ravi",
+            processedByName = "Krishna Sai",
+            paymentBreakdown = mapOf("cash" to 537.0)
+        )
+        val sorted = listOf(older, newer).sortedByDescending {
+            com.spiraldine.owner.data.util.RevenueCalculator.parseDate(it.orderTime)?.time ?: 0L
+        }
+        assertEquals("INV-20261202-9014", sorted.first().invoiceNumber)
+        assertEquals("Krishna Sai", sorted.first().processedByName)
+        assertEquals(537.0, sorted.first().paymentBreakdown["cash"] ?: 0.0, 0.001)
+    }
+
+    @Test
+    fun testShiftBalancesCalculatorAndVariance() {
+        val shift = ShiftRecord(
+            id = "sh-1",
+            shiftNumber = "SHIFT-101",
+            openedByName = "Geetha Krishna",
+            openedAt = "2026-12-03T09:00:00Z",
+            status = "OPEN",
+            openingCash = 50000.0 // ₹500.00
+        )
+        val txs = listOf(
+            TransactionRecord(
+                id = "t1",
+                orderTime = "2026-12-03T10:00:00Z",
+                paymentStatus = "paid",
+                total = 35000.0,
+                discount = 2000.0,
+                paymentBreakdown = mapOf("cash" to 20000.0, "upi" to 15000.0)
+            ),
+            TransactionRecord(
+                id = "t2",
+                orderTime = "2026-12-03T08:00:00Z", // before shift opened
+                paymentStatus = "paid",
+                total = 99900.0,
+                paymentBreakdown = mapOf("cash" to 99900.0)
+            )
+        )
+        val refunds = listOf(
+            RefundRecord(
+                id = "r1",
+                amount = 5000.0, // ₹50.00
+                createdAt = "2026-12-03T11:00:00Z"
+            )
+        )
+        val balances = ShiftBalancesCalculator.calculate(shift, txs, refunds)
+        assertEquals(20000.0, balances.cashSales, 0.001)
+        assertEquals(15000.0, balances.upiSales, 0.001)
+        assertEquals(5000.0, balances.totalRefunds, 0.001)
+        assertEquals(2000.0, balances.totalDiscounts, 0.001)
+        // 500.00 + 200.00 - 50.00 = 650.00 (65000 paise)
+        assertEquals(65000.0, balances.expectedClosingCash, 0.001)
+    }
+
+    @Test
+    fun testSalesSummaryCalculatorDistributionAndPeakSlots() {
+        val txs = listOf(
+            TransactionRecord(
+                id = "t1",
+                orderTime = "2026-12-03T10:00:00Z", // 15:30 IST -> 15:00 - 17:00
+                paymentBreakdown = mapOf("cash" to 10000.0, "upi" to 5000.0)
+            ),
+            TransactionRecord(
+                id = "t2",
+                orderTime = "2026-12-03T10:30:00Z", // 16:00 IST -> 15:00 - 17:00
+                paymentMethod = "card",
+                total = 3000.0
+            ),
+            TransactionRecord(
+                id = "t3",
+                orderTime = "2026-12-03T14:00:00Z", // 19:30 IST -> 19:00 - 21:00
+                paymentBreakdown = mapOf("wallet" to 2000.0)
+            )
+        )
+        val dist = SalesSummaryCalculator.calculate(txs, java.util.TimeZone.getTimeZone("Asia/Kolkata"))
+        assertEquals(10000.0, dist.cash, 0.001)
+        assertEquals(5000.0, dist.upi, 0.001)
+        assertEquals(3000.0, dist.card, 0.001)
+        assertEquals(2000.0, dist.wallet, 0.001)
+        assertEquals(20000.0, dist.total, 0.001)
+        assertEquals(8, dist.peakSlots.size)
+
+        val afternoonSlot = dist.peakSlots.first { it.hourLabel == "15:00 - 17:00" }
+        assertEquals(2, afternoonSlot.count)
+        assertTrue(afternoonSlot.isPeak)
+
+        val eveningSlot = dist.peakSlots.first { it.hourLabel == "19:00 - 21:00" }
+        assertEquals(1, eveningSlot.count)
+        assertFalse(eveningSlot.isPeak)
+        assertEquals("23:00 - 01:00", dist.peakSlots.last().hourLabel)
+    }
 }
 
 

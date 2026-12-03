@@ -25,6 +25,136 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).end();
   }
 
+  // Public Settlement Check QR Verification (GET /api/verify-invoice -> /api/payments/verify)
+  if (req.method === 'GET') {
+    if (
+      !enforceRateLimit(req, res, {
+        keyPrefix: 'invoice_verify_get',
+        maxRequests: 60,
+        windowMs: 60_000,
+      })
+    ) {
+      return;
+    }
+
+    try {
+      const tenant = typeof req.query.tenant === 'string' ? req.query.tenant.trim() : '';
+      const orderId = typeof req.query.order === 'string' ? req.query.order.trim() : '';
+      const invParam = typeof req.query.inv === 'string' ? req.query.inv.trim() : '';
+
+      if (!tenant || !orderId || !/^[A-Za-z0-9_-]{3,120}$/.test(tenant) || !/^[A-Za-z0-9_-]{3,120}$/.test(orderId)) {
+        return res.status(400).json({ verified: false, error: 'Invalid verification parameters.' });
+      }
+
+      const [directOrderSnap, directTxSnap, tenantSnap, restSnap] = await Promise.all([
+        adminDb.collection('restaurants').doc(tenant).collection('orders').doc(orderId).get(),
+        adminDb.collection('restaurants').doc(tenant).collection('transactions').doc(orderId).get(),
+        adminDb.collection('tenants').doc(tenant).get(),
+        adminDb.collection('restaurants').doc(tenant).get(),
+      ]);
+
+      const orderSnap = directOrderSnap.exists ? directOrderSnap : directTxSnap;
+
+      if (!orderSnap.exists) {
+        return res.status(404).json({ verified: false, error: 'Settlement record not found.' });
+      }
+
+      const data = orderSnap.data() || {};
+      const tData = tenantSnap.exists ? tenantSnap.data() || {} : {};
+      const rData = restSnap.exists ? restSnap.data() || {} : {};
+
+      const restaurantName =
+        String(tData.restaurantName || tData.name || rData.restaurantName || rData.name || 'SpiralDine Restaurant');
+      const rawAddr = tData.address ?? rData.address;
+      const restaurantAddress =
+        typeof rawAddr === 'string'
+          ? rawAddr.trim()
+          : rawAddr && typeof rawAddr === 'object'
+          ? [rawAddr.street || rawAddr.addressLine1, rawAddr.city, rawAddr.state]
+              .map((v) => (typeof v === 'string' ? v.trim() : ''))
+              .filter(Boolean)
+              .join(', ')
+          : '';
+
+      const gstNumber = String(tData.gstNumber || tData.gstin || rData.gstNumber || rData.gstin || '');
+      const fssaiNumber = String(tData.fssaiNumber || tData.fssai || rData.fssaiNumber || rData.fssai || '');
+      const rawItems = Array.isArray(data.items) ? data.items : [];
+      const rawTotal = Number(data.total || data.grandTotal || 0);
+      const items = rawItems.map((it: any) => {
+        const qty = Number(it.count ?? it.quantity ?? 1) || 1;
+        const hasCents = it.pricePerUnit !== undefined && it.pricePerUnit !== null;
+        const rawUnit = Number(hasCents ? it.pricePerUnit : (it.price ?? 0)) || 0;
+        const looksRupees = !hasCents && rawUnit > 0 && rawUnit < 1000 && (rawTotal === 0 || rawTotal < 15000);
+        const unitCents = looksRupees ? Math.round(rawUnit * 100) : rawUnit;
+        return {
+          name: String(it.name || 'Item'),
+          count: qty,
+          pricePerUnit: unitCents,
+          isComplimentary: Boolean(it.isComplimentary),
+        };
+      });
+
+      const fallbackSubtotal = items.reduce(
+        (sum: number, it: any) => sum + (it.isComplimentary ? 0 : it.pricePerUnit * it.count),
+        0
+      );
+      const subtotal = Number(data.subtotal || 0) > 0 ? Number(data.subtotal) : fallbackSubtotal;
+      const tax = Number(data.tax ?? data.taxAmount ?? 0);
+      const serviceCharge = Number(data.serviceCharge ?? 0);
+      const discount = Number(data.discount ?? data.discountAmount ?? 0);
+      const roundOff = Number(data.roundOff ?? 0);
+      const total =
+        rawTotal > 0 ? rawTotal : Math.max(0, subtotal - discount + tax + serviceCharge + roundOff);
+
+      const paymentStatus = String(data.paymentStatus || 'pending').toLowerCase();
+      const status = String(data.status || 'PENDING').toUpperCase();
+      const isSettled = paymentStatus === 'paid' || status === 'COMPLETED';
+      const storedInvoiceNumber = String(data.invoiceNumber || '');
+      const invoiceNumber =
+        storedInvoiceNumber || String(data.orderNumber || `INV-${orderId.slice(-6).toUpperCase()}`);
+      const invoiceMatch =
+        !invParam ||
+        !storedInvoiceNumber ||
+        storedInvoiceNumber.toUpperCase() === invParam.toUpperCase();
+
+      return res.status(200).json({
+        verified: true,
+        invoiceMatch,
+        isSettled,
+        tenantId: tenant,
+        orderId,
+        invoiceNumber,
+        orderNumber: String(data.orderNumber || `#${orderId.slice(-5).toUpperCase()}`),
+        restaurantName,
+        restaurantAddress,
+        gstNumber,
+        fssaiNumber,
+        tableNumber: String(data.tableNumber || 'Walk-In'),
+        customerName: String(data.customerName || 'Guest'),
+        paymentStatus,
+        status,
+        paidAt: data.paidAt || null,
+        createdAt: data.createdAt || null,
+        subtotal,
+        tax,
+        serviceCharge,
+        discount,
+        roundOff,
+        total,
+        paymentMethod: String(data.paymentMethod || ''),
+        paymentBreakdown: data.paymentMethods && typeof data.paymentMethods === 'object' ? data.paymentMethods : {},
+        reprintCount: Number(data.reprintCount || 0),
+        items,
+      });
+    } catch (err: unknown) {
+      if (err instanceof FirebaseAdminInitError) {
+        return handleAuthError(res, err);
+      }
+      console.error('[API /verify-invoice] Error:', err);
+      return res.status(500).json({ verified: false, error: 'Unable to verify settlement record.' });
+    }
+  }
+
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }

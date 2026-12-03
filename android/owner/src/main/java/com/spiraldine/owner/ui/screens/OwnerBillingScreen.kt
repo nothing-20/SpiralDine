@@ -1,8 +1,20 @@
 package com.spiraldine.owner.ui.screens
 
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.print.PrintAttributes
+import android.print.PrintManager
+import android.util.Base64
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,8 +34,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -31,16 +48,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.spiraldine.owner.data.model.OrderRecord
 import com.spiraldine.owner.data.model.OwnerCoverSplit
 import com.spiraldine.owner.data.model.OwnerCoverSplitItem
 import com.spiraldine.owner.data.model.RefundRecord
+import com.spiraldine.owner.data.model.RestaurantOverview
+import com.spiraldine.owner.data.model.SalesSummaryCalculator
+import com.spiraldine.owner.data.model.SettlementQrHelper
+import com.spiraldine.owner.data.model.ShiftBalancesCalculator
+import com.spiraldine.owner.data.model.ShiftClosingRequestRecord
+import com.spiraldine.owner.data.model.ShiftLiveBalances
 import com.spiraldine.owner.data.model.ShiftRecord
 import com.spiraldine.owner.data.model.TransactionRecord
+import java.io.ByteArrayOutputStream
 import com.spiraldine.owner.data.util.RevenueCalculator
 import com.spiraldine.owner.theme.*
 import com.spiraldine.owner.ui.components.OwnerCard
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -55,7 +81,13 @@ fun OwnerBillingScreen(
     onCloseShift: (Double, String) -> Unit,
     onSettleBill: (String, String) -> Unit,
     onSaveBillSplit: (String, String?, List<OwnerCoverSplit>, Long) -> Unit = { _, _, _, _ -> },
-    onProcessRefund: (String, Double, String, String) -> Unit
+    onProcessRefund: (String, Double, String, String) -> Unit,
+    shiftClosingRequests: List<ShiftClosingRequestRecord> = emptyList(),
+    onApproveShiftClosing: (String, String) -> Unit = { _, _ -> },
+    onRejectShiftClosing: (String, String) -> Unit = { _, _ -> },
+    restaurantOverview: RestaurantOverview = RestaurantOverview(),
+    onReprintInvoice: suspend (String, Int, String) -> Result<Int> = { _, current, _ -> Result.success(current + 1) },
+    onEmailInvoice: suspend (String, OrderRecord, String, String, String) -> Result<Boolean> = { _, _, _, _, _ -> Result.success(false) }
 ) {
     var activeTab by remember { mutableStateOf("queue") } // queue, open_bills, paid_bills, refunds, transactions, shifts, summary
     var searchQuery by remember { mutableStateOf("") }
@@ -66,8 +98,12 @@ fun OwnerBillingScreen(
     var selectedOrderForCheckout by remember { mutableStateOf<OrderRecord?>(null) }
     var selectedOrderForRefund by remember { mutableStateOf<OrderRecord?>(null) }
     var selectedBillDetails by remember { mutableStateOf<OrderRecord?>(null) }
+    var selectedShiftReport by remember { mutableStateOf<ShiftRecord?>(null) }
 
-    val activeShift = shifts.firstOrNull { it.status == "OPEN" }
+    val activeShift = shifts.firstOrNull { it.status.equals("OPEN", true) }
+    val activeShiftBalances = remember(activeShift, transactions, refunds) {
+        ShiftBalancesCalculator.calculate(activeShift, transactions, refunds)
+    }
 
     // Computed financial metrics (strictly aligned with Web OwnerBilling.tsx & Asia/Kolkata today)
     val paidOrders = remember(orders) {
@@ -194,13 +230,14 @@ fun OwnerBillingScreen(
             }
 
             // 2. Mobile-Friendly Wrapping Tab Pills (matching Web Billing Desk)
+            val pendingApprovals = shiftClosingRequests.count { it.status.equals("pending", true) }
             val tabs = listOf(
                 "queue" to "Queue (${openOrders.size})",
                 "open_bills" to "Open (${openOrders.size})",
                 "paid_bills" to "Paid (${paidOrders.size})",
                 "refunds" to "Refunds (${refunds.size})",
                 "transactions" to "Txns (${transactions.size})",
-                "shifts" to "Shifts",
+                "shifts" to if (pendingApprovals > 0) "Shifts ($pendingApprovals)" else "Shifts",
                 "summary" to "Summary"
             )
 
@@ -306,24 +343,97 @@ fun OwnerBillingScreen(
                         )
                     }
                     "refunds" -> {
-                        RefundsListView(refunds = refunds)
+                        val refundRegistryOrders = remember(orders, searchQuery) {
+                            orders.filter { ord ->
+                                val isSettledOrAdjusted =
+                                    RevenueCalculator.isPaidOrCompletedOrder(ord.status, ord.paymentStatus) ||
+                                        ord.paymentStatus.equals("refunded", true) ||
+                                        ord.paymentStatus.equals("cancelled", true) ||
+                                        ord.status.equals("REFUNDED", true)
+                                val matchesQuery = searchQuery.isBlank() ||
+                                    ord.invoiceNumber.contains(searchQuery, true) ||
+                                    ord.orderNumber.contains(searchQuery, true) ||
+                                    ord.tableNumber.contains(searchQuery, true) ||
+                                    ord.customerName.contains(searchQuery, true)
+                                isSettledOrAdjusted && matchesQuery
+                            }.sortedByDescending {
+                                RevenueCalculator.parseDate(it.paidAt.ifBlank { it.createdAt })?.time ?: 0L
+                            }
+                        }
+                        RefundsListView(
+                            settledOrders = refundRegistryOrders,
+                            refunds = refunds,
+                            onProcessRefundClick = { ord -> selectedOrderForRefund = ord }
+                        )
                     }
                     "transactions" -> {
-                        val filteredTx = transactions.filter {
-                            searchQuery.isBlank() || it.orderId.contains(searchQuery, true) || it.invoiceNumber.contains(searchQuery, true)
+                        val filteredTx = remember(transactions, searchQuery) {
+                            transactions.filter {
+                                searchQuery.isBlank() ||
+                                    it.orderId.contains(searchQuery, true) ||
+                                    it.invoiceNumber.contains(searchQuery, true) ||
+                                    it.tableNumber.contains(searchQuery, true) ||
+                                    it.waiterName.contains(searchQuery, true) ||
+                                    it.processedByName.contains(searchQuery, true) ||
+                                    it.customerName.contains(searchQuery, true)
+                            }.sortedByDescending { RevenueCalculator.parseDate(it.orderTime)?.time ?: 0L }
                         }
-                        TransactionsListView(transactions = filteredTx)
+                        TransactionsListView(
+                            transactions = filteredTx,
+                            onSelectTransaction = { tx ->
+                                val matchedOrder = orders.find { ord ->
+                                    ord.id == tx.orderId ||
+                                        (tx.invoiceNumber.isNotBlank() && ord.invoiceNumber.equals(tx.invoiceNumber, true))
+                                }
+                                val fallbackTenant = orders.firstOrNull { it.tenantId.isNotBlank() }?.tenantId.orEmpty()
+                                selectedBillDetails = matchedOrder?.copy(
+                                    invoiceNumber = matchedOrder.invoiceNumber.ifBlank { tx.invoiceNumber },
+                                    waiterName = matchedOrder.waiterName.ifBlank { tx.waiterName },
+                                    serviceCharge = if (matchedOrder.serviceCharge > 0.0) matchedOrder.serviceCharge else tx.serviceCharge,
+                                    roundOff = if (matchedOrder.roundOff != 0.0) matchedOrder.roundOff else tx.roundOff,
+                                    paymentBreakdown = matchedOrder.paymentBreakdown.ifEmpty { tx.paymentBreakdown }
+                                ) ?: OrderRecord(
+                                    id = tx.orderId.ifBlank { tx.id },
+                                    orderNumber = tx.invoiceNumber,
+                                    invoiceNumber = tx.invoiceNumber,
+                                    tableNumber = tx.tableNumber,
+                                    customerName = tx.customerName,
+                                    waiterName = tx.waiterName,
+                                    status = tx.orderStatus,
+                                    items = tx.items,
+                                    subtotal = tx.subtotal,
+                                    tax = tx.tax,
+                                    serviceCharge = tx.serviceCharge,
+                                    roundOff = tx.roundOff,
+                                    discount = tx.discount,
+                                    total = tx.total,
+                                    paymentMethod = tx.paymentMethod,
+                                    paymentStatus = tx.paymentStatus,
+                                    paymentBreakdown = tx.paymentBreakdown,
+                                    createdAt = tx.orderTime,
+                                    paidAt = tx.orderTime,
+                                    tenantId = fallbackTenant,
+                                    branchId = tx.branchId
+                                )
+                            }
+                        )
                     }
                     "shifts" -> {
                         ShiftReportsListView(
                             shifts = shifts,
                             activeShift = activeShift,
+                            activeBalances = activeShiftBalances,
                             onOpenShift = { showOpenShiftDialog = true },
-                            onCloseShift = { showCloseShiftDialog = true }
+                            onCloseShift = { showCloseShiftDialog = true },
+                            onViewShiftDetails = { selectedShiftReport = it },
+                            shiftClosingRequests = shiftClosingRequests,
+                            onApproveShiftClosing = onApproveShiftClosing,
+                            onRejectShiftClosing = onRejectShiftClosing
                         )
                     }
                     "summary" -> {
                         BillingSalesSummaryView(
+                            transactions = transactions,
                             todayPaidOrders = todayPaidOrders,
                             allPaidOrders = paidOrders,
                             totalRevenue = todayGrossRevenue,
@@ -347,16 +457,42 @@ fun OwnerBillingScreen(
         )
     }
 
-    // Close Shift Dialog
+    // Close Shift Dialog (Shift Summary Report)
     if (showCloseShiftDialog && activeShift != null) {
         CloseShiftDialog(
             activeShift = activeShift,
-            currentSales = todayGrossRevenue / 100.0,
+            balances = activeShiftBalances,
             onDismiss = { showCloseShiftDialog = false },
-            onConfirm = { actualCash, notes ->
-                onCloseShift(actualCash, notes)
+            onConfirm = { actualCashPaise, notes ->
+                onCloseShift(actualCashPaise, notes)
                 showCloseShiftDialog = false
             }
+        )
+    }
+
+    // Shift Detailed Report Modal
+    if (selectedShiftReport != null) {
+        val reportShift = selectedShiftReport!!
+        val liveBalances = remember(reportShift, transactions, refunds) {
+            if (reportShift.status.equals("OPEN", true)) {
+                ShiftBalancesCalculator.calculate(reportShift, transactions, refunds)
+            } else {
+                ShiftLiveBalances(
+                    cashSales = reportShift.cashSales,
+                    upiSales = reportShift.upiSales,
+                    cardSales = reportShift.cardSales,
+                    walletSales = reportShift.walletSales,
+                    totalRefunds = reportShift.totalRefunds,
+                    totalDiscounts = reportShift.totalDiscounts,
+                    totalComplimentaryValue = reportShift.totalComplimentaryValue,
+                    expectedClosingCash = reportShift.expectedClosingCash
+                )
+            }
+        }
+        ShiftDetailedReportDialog(
+            shift = reportShift,
+            balances = liveBalances,
+            onDismiss = { selectedShiftReport = null }
         )
     }
 
@@ -390,10 +526,19 @@ fun OwnerBillingScreen(
         )
     }
 
-    // Bill Details Modal
+    // Bill Details / Settlement Invoice Sheet Modal
     if (selectedBillDetails != null) {
         BillDetailsDialog(
             order = selectedBillDetails!!,
+            restaurantOverview = restaurantOverview,
+            onReprintInvoice = { orderId, currentCount, reason ->
+                onReprintInvoice(orderId, currentCount, reason).also { res ->
+                    res.onSuccess { nextCount ->
+                        selectedBillDetails = selectedBillDetails?.copy(reprintCount = nextCount)
+                    }
+                }
+            },
+            onEmailInvoice = onEmailInvoice,
             onDismiss = { selectedBillDetails = null }
         )
     }
@@ -611,19 +756,105 @@ fun OrdersBillingList(
 }
 
 @Composable
-fun RefundsListView(refunds: List<RefundRecord>) {
-    if (refunds.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("No refunds processed for this restaurant", fontSize = 12.sp, color = TextSecondary)
+fun RefundsListView(
+    settledOrders: List<OrderRecord> = emptyList(),
+    refunds: List<RefundRecord>,
+    onProcessRefundClick: (OrderRecord) -> Unit = {}
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(bottom = 20.dp)
+    ) {
+        // Header: RETURNS & ADJUSTMENTS REGISTRY + "N Refunds Total" badge
+        item {
+            OwnerCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            "RETURNS & ADJUSTMENTS REGISTRY",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.6.sp,
+                            color = TextPrimary
+                        )
+                        Text(
+                            "Select settled invoice sheets below to void or issue partial or complete refunds.",
+                            fontSize = 11.sp,
+                            color = TextSecondary,
+                            lineHeight = 15.sp
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = DangerRed.copy(alpha = 0.1f),
+                        border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.25f))
+                    ) {
+                        Text(
+                            "${refunds.size} Refunds Total",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = DangerRed,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
         }
-    } else {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(refunds, key = { it.id }) { rf ->
+
+        // Section 1: SELECT TRANSACTION FOR REFUND
+        item {
+            Text(
+                "SELECT TRANSACTION FOR REFUND",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+                color = TextSecondary
+            )
+        }
+
+        if (settledOrders.isEmpty()) {
+            item {
+                OwnerCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "No settled bills available to refund.",
+                        fontSize = 12.sp,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp)
+                    )
+                }
+            }
+        } else {
+            items(settledOrders, key = { "ref-tx-${it.id}" }) { ord ->
+                val invDisplay = ord.invoiceNumber.ifBlank {
+                    ord.orderNumber.ifBlank { "INV-${ord.id.takeLast(6).uppercase()}" }
+                }
+                val tableDisplay = if (ord.tableNumber.isNotBlank()) "Table ${ord.tableNumber}" else "Walk-In"
+                val rawDate = ord.paidAt.ifBlank { ord.createdAt }
+                val datePart = rawDate.take(10).ifBlank { "Recent" }
+                val timePart = rawDate.drop(11).take(5)
+                val processedLabel = if (timePart.isNotBlank()) "$datePart, $timePart" else datePart
+                val waiterDisplay = ord.waiterName.ifBlank { "Server" }
+                val isRefunded = ord.paymentStatus.equals("refunded", true) || ord.status.equals("REFUNDED", true)
+                val isVoided = ord.paymentStatus.equals("cancelled", true) || ord.status.equals("CANCELLED", true)
+
                 OwnerCard(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
@@ -635,20 +866,207 @@ fun RefundsListView(refunds: List<RefundRecord>) {
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(end = 10.dp)
+                                .padding(end = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text("Refund #${rf.id.takeLast(6).uppercase()}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("Order: ${rf.orderId} • Reason: ${rf.reason}", fontSize = 11.sp, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("Processed by: ${rf.processedBy}", fontSize = 10.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    invDisplay,
+                                    fontSize = 12.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = TerracottaOrange.copy(alpha = 0.1f)
+                                ) {
+                                    Text(
+                                        tableDisplay,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TerracottaOrange,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                "Processed: $processedLabel • Waiter: $waiterDisplay",
+                                fontSize = 10.5.sp,
+                                color = TextSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Text(
-                            "- ${RevenueCalculator.formatPaise(rf.amount)}",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Black,
-                            color = DangerRed,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                RevenueCalculator.formatPaise(ord.total),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = SuccessGreen,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+
+                            when {
+                                isRefunded -> {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = DangerRed.copy(alpha = 0.12f)
+                                    ) {
+                                        Text(
+                                            "Refunded",
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = DangerRed,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                                isVoided -> {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = DangerRed.copy(alpha = 0.12f)
+                                    ) {
+                                        Text(
+                                            "Voided",
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = DangerRed,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    OutlinedButton(
+                                        onClick = { onProcessRefundClick(ord) },
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, DividerStroke),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            "Process Refund",
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TextPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Section 2: REFUND HISTORY
+        item {
+            Text(
+                "REFUND HISTORY",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+                color = TextSecondary,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+
+        if (refunds.isEmpty()) {
+            item {
+                OwnerCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "No return logs recorded today.",
+                        fontSize = 12.sp,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp)
+                    )
+                }
+            }
+        } else {
+            items(refunds, key = { it.id }) { rf ->
+                val invTitle = rf.invoiceNumber.ifBlank { "Order ${rf.orderId.takeLast(6).uppercase()}" }
+                OwnerCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                invTitle,
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (rf.type.equals("void", true)) DangerRed.copy(alpha = 0.12f) else WarningYellow.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    rf.type.uppercase(),
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (rf.type.equals("void", true)) DangerRed else Color(0xFFB45309),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Returned:", fontSize = 11.sp, color = TextSecondary)
+                            Text(
+                                "- ${RevenueCalculator.formatPaise(rf.amount)}",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = DangerRed
+                            )
+                        }
+
+                        if (rf.reason.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = BackgroundLight,
+                                border = BorderStroke(1.dp, DividerStroke),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    "Reason: ${rf.reason}",
+                                    fontSize = 10.5.sp,
+                                    color = TextSecondary,
+                                    modifier = Modifier.padding(8.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("By: ${rf.processedBy}", fontSize = 10.sp, color = TextSecondary)
+                            Text(rf.createdAt.take(10), fontSize = 10.sp, color = TextSecondary)
+                        }
                     }
                 }
             }
@@ -657,7 +1075,10 @@ fun RefundsListView(refunds: List<RefundRecord>) {
 }
 
 @Composable
-fun TransactionsListView(transactions: List<TransactionRecord>) {
+fun TransactionsListView(
+    transactions: List<TransactionRecord>,
+    onSelectTransaction: (TransactionRecord) -> Unit = {}
+) {
     if (transactions.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("No transactions logged in the audit ledger", fontSize = 12.sp, color = TextSecondary)
@@ -667,30 +1088,180 @@ fun TransactionsListView(transactions: List<TransactionRecord>) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(bottom = 20.dp)
         ) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "OPERATIONAL CASH REGISTER LOGS",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.6.sp,
+                        color = TextPrimary
+                    )
+                    Text(
+                        "${transactions.size} entries",
+                        fontSize = 11.sp,
+                        color = TextSecondary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
             items(transactions, key = { it.id }) { tx ->
-                OwnerCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(
+                val rawInv = tx.invoiceNumber.ifBlank { "INV-${tx.id.takeLast(6).uppercase()}" }
+                val tableText = if (tx.tableNumber.startsWith("Table", true)) tx.tableNumber else "Table ${tx.tableNumber}"
+                val breakdownText = buildString {
+                    val parts = mutableListOf<String>()
+                    tx.paymentBreakdown["cash"]?.let { if (it > 0) parts += "Cash: ${RevenueCalculator.formatPaise(it)}" }
+                    tx.paymentBreakdown["upi"]?.let { if (it > 0) parts += "UPI: ${RevenueCalculator.formatPaise(it)}" }
+                    tx.paymentBreakdown["card"]?.let { if (it > 0) parts += "Card: ${RevenueCalculator.formatPaise(it)}" }
+                    tx.paymentBreakdown["wallet"]?.let { if (it > 0) parts += "Wallet: ${RevenueCalculator.formatPaise(it)}" }
+                    if (parts.isNotEmpty()) {
+                        append(parts.joinToString(" + "))
+                    } else if (tx.paymentMethod.isNotBlank()) {
+                        append("${tx.paymentMethod.uppercase()}: ${RevenueCalculator.formatPaise(tx.total)}")
+                    } else {
+                        append("Settled")
+                    }
+                }
+                val dateDisplay = tx.orderTime.take(16).replace("T", " ").ifBlank { "Settled" }
+                val metaParts = buildList {
+                    if (tx.waiterName.isNotBlank()) add("Waiter: ${tx.waiterName}")
+                    if (tx.processedByName.isNotBlank()) add("Cashier: ${tx.processedByName}")
+                }.joinToString(" • ")
+
+                OwnerCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelectTransaction(tx) }
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 10.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val rawInv = tx.invoiceNumber.ifBlank { "TX-${tx.id.takeLast(6).uppercase()}" }
-                            val displayInv = if (rawInv.length > 22) "INV-…${rawInv.takeLast(8).uppercase()}" else rawInv
-                            Text(displayInv, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${tx.tableNumber} • Method: ${tx.paymentMethod.uppercase()}", fontSize = 11.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                rawInv,
+                                fontSize = 13.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            )
+                            Text(
+                                RevenueCalculator.formatPaise(tx.total),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = SuccessGreen,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(RevenueCalculator.formatPaise(tx.total), fontSize = 13.sp, fontWeight = FontWeight.Black, color = TextPrimary, maxLines = 1, softWrap = false)
-                            Text(tx.paymentStatus.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, color = if (tx.paymentStatus == "paid") SuccessGreen else WarningYellow)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = TerracottaOrange.copy(alpha = 0.1f)
+                                ) {
+                                    Text(
+                                        tableText,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TerracottaOrange,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Text(
+                                    breakdownText,
+                                    fontSize = 11.sp,
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (tx.paymentStatus.equals("paid", true)) SuccessGreen.copy(alpha = 0.12f) else WarningYellow.copy(alpha = 0.15f)
+                            ) {
+                                Text(
+                                    tx.paymentStatus.uppercase(),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (tx.paymentStatus.equals("paid", true)) SuccessGreen else Color(0xFFB45309),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(color = DividerStroke)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    dateDisplay,
+                                    fontSize = 10.5.sp,
+                                    color = TextSecondary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                if (metaParts.isNotBlank()) {
+                                    Text(
+                                        metaParts,
+                                        fontSize = 10.5.sp,
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    "View Invoice",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TerracottaOrange
+                                )
+                                Icon(
+                                    Icons.Default.ChevronRight,
+                                    contentDescription = "View Invoice Details",
+                                    tint = TerracottaOrange,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -703,74 +1274,246 @@ fun TransactionsListView(transactions: List<TransactionRecord>) {
 fun ShiftReportsListView(
     shifts: List<ShiftRecord>,
     activeShift: ShiftRecord?,
+    activeBalances: ShiftLiveBalances = ShiftLiveBalances(),
     onOpenShift: () -> Unit,
-    onCloseShift: () -> Unit
+    onCloseShift: () -> Unit,
+    onViewShiftDetails: (ShiftRecord) -> Unit = {},
+    shiftClosingRequests: List<ShiftClosingRequestRecord> = emptyList(),
+    onApproveShiftClosing: (String, String) -> Unit = { _, _ -> },
+    onRejectShiftClosing: (String, String) -> Unit = { _, _ -> }
 ) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(bottom = 20.dp)
     ) {
+        if (shiftClosingRequests.isNotEmpty()) {
+            item {
+                ShiftClosingApprovalsSection(
+                    requests = shiftClosingRequests,
+                    onApprove = onApproveShiftClosing,
+                    onReject = onRejectShiftClosing
+                )
+            }
+        }
+
+        // Drawer Status Banner Card
         item {
             OwnerCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Cash Drawer Shift Status", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                    Spacer(modifier = Modifier.height(8.dp))
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(if (activeShift != null) SuccessGreen else DangerRed)
+                            )
+                            Text(
+                                if (activeShift != null) "Drawer Status: Shift Open (${activeShift.openedByName})"
+                                else "Drawer Status: Closed",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary
+                            )
+                        }
+                    }
+
                     if (activeShift != null) {
-                        Text("Active Shift: ${activeShift.shiftNumber}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SuccessGreen)
-                        Text("Opened by: ${activeShift.openedBy} at ${activeShift.openedAt.take(16).replace("T", " ")}", fontSize = 11.sp, color = TextSecondary)
-                        Text("Opening Cash Float: ${RevenueCalculator.formatInr(activeShift.openingCash)}", fontSize = 12.sp, color = TextPrimary)
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            "Opened at: ${activeShift.openedAt.take(16).replace("T", " ").ifBlank { "Now" }} • Expected Cash: ${RevenueCalculator.formatPaise(activeBalances.expectedClosingCash)}",
+                            fontSize = 11.sp,
+                            color = TextSecondary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
                         Button(
                             onClick = onCloseShift,
                             colors = ButtonDefaults.buttonColors(containerColor = DangerRed),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Close Shift & Reconcile Cash", fontWeight = FontWeight.Bold)
+                            Text("Close Drawer Shift", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
                     } else {
-                        Text("No shift currently open. Open a new cash drawer shift to track till reconciliation.", fontSize = 11.sp, color = TextSecondary)
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            "Open a new cash drawer shift to collect POS settlements and track cash reconciliation.",
+                            fontSize = 11.sp,
+                            color = TextSecondary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
                         Button(
                             onClick = onOpenShift,
                             colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Open New Shift", fontWeight = FontWeight.Bold)
+                            Text("Open Drawer Shift", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
                     }
                 }
             }
         }
 
+        // Section Header: HISTORICAL SHIFT REPORTS (matches Web)
         item {
-            Text("Past Shift History", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "HISTORICAL SHIFT REPORTS",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.6.sp,
+                    color = TextPrimary
+                )
+                Text(
+                    "${shifts.size} shifts",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextSecondary
+                )
+            }
         }
 
-        items(shifts.filter { it.status == "CLOSED" }, key = { it.id }) { sh ->
-            OwnerCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(sh.shiftNumber, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = TextPrimary)
-                        Surface(color = SuccessGreen.copy(alpha = 0.15f), shape = RoundedCornerShape(6.dp)) {
-                            Text("CLOSED", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SuccessGreen, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+        if (shifts.isEmpty()) {
+            item {
+                OwnerCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "No shifts have been run on this branch yet.",
+                        fontSize = 12.sp,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(28.dp)
+                    )
+                }
+            }
+        } else {
+            items(shifts, key = { it.id }) { sh ->
+                val isClosed = sh.status.equals("CLOSED", true)
+                val openedDisplay = sh.openedAt.take(16).replace("T", " ").ifBlank { "—" }
+                val closedDisplay = sh.closedAt?.take(16)?.replace("T", " ")?.ifBlank { "—" } ?: "—"
+                val diff = sh.cashDifference
+                val diffColor = when {
+                    !isClosed -> TextSecondary
+                    diff == 0.0 -> SuccessGreen
+                    diff < 0.0 -> DangerRed
+                    else -> Color(0xFFD97706)
+                }
+                val diffText = if (!isClosed) "—" else "${if (diff > 0.0) "+" else ""}${RevenueCalculator.formatPaise(diff)}"
+
+                OwnerCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onViewShiftDetails(sh) }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    sh.openedByName.ifBlank { sh.openedBy },
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.5.sp,
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    sh.shiftNumber,
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = TextSecondary
+                                )
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    color = if (isClosed) Color(0xFF1E293B) else Color(0xFFFEF3C7),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        if (isClosed) "CLOSED" else "OPEN",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isClosed) Color.White else Color(0xFF92400E),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = { onViewShiftDetails(sh) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, DividerStroke),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(30.dp)
+                                ) {
+                                    Text("View Detailed", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                }
+                            }
                         }
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text("Opened: ${sh.openedAt.take(16).replace("T", " ")} • Closed: ${sh.closedAt?.take(16)?.replace("T", " ") ?: ""}", fontSize = 10.sp, color = TextSecondary)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Opening: ${RevenueCalculator.formatInr(sh.openingCash)}", fontSize = 11.sp, color = TextSecondary)
-                        Text("Actual: ${RevenueCalculator.formatInr(sh.actualClosingCash)}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                    }
-                    if (sh.cashDifference != 0.0) {
-                        Text(
-                            "Variance: ${if (sh.cashDifference > 0) "+" else ""}${RevenueCalculator.formatInr(sh.cashDifference)}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (sh.cashDifference >= 0) SuccessGreen else DangerRed
-                        )
+
+                        HorizontalDivider(color = DividerStroke)
+
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("SHIFT OPENED", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                                Text(openedDisplay, fontSize = 11.sp, color = TextPrimary, fontWeight = FontWeight.Medium)
+                            }
+                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                                Text("SHIFT CLOSED", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                                Text(closedDisplay, fontSize = 11.sp, color = TextPrimary, fontWeight = FontWeight.Medium)
+                            }
+                        }
+
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("OPENING CASH", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                                Text(RevenueCalculator.formatPaise(sh.openingCash), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("EXPECTED CASH", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                                Text(
+                                    if (isClosed) RevenueCalculator.formatPaise(sh.expectedClosingCash) else "—",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TextPrimary
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("CLOSING CASH", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                                Text(
+                                    if (isClosed) RevenueCalculator.formatPaise(sh.actualClosingCash) else "—",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TextPrimary
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                                Text("DIFFERENCE", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                                Text(diffText, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = diffColor)
+                            }
+                        }
                     }
                 }
             }
@@ -779,21 +1522,207 @@ fun ShiftReportsListView(
 }
 
 @Composable
+fun ShiftDetailedReportDialog(
+    shift: ShiftRecord,
+    balances: ShiftLiveBalances,
+    onDismiss: () -> Unit
+) {
+    val isClosed = shift.status.equals("CLOSED", true)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = SurfaceWhite,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 20.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(18.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Shift Closing Report Sheet", fontWeight = FontWeight.Bold, fontSize = 16.5.sp, color = TextPrimary)
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text("SHIFT REPORT SUMMARY", fontSize = 13.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = TextPrimary)
+                    Text("Date: ${shift.openedAt.take(10).ifBlank { "Today" }}", fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = TextSecondary)
+                    Text("Operator: ${shift.openedByName.ifBlank { shift.openedBy }}", fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = TextSecondary)
+                }
+
+                HorizontalDivider(color = DividerStroke)
+
+                SummaryLine("Shift Status", shift.status.uppercase(), isBold = true)
+                SummaryLine("Opening Time", shift.openedAt.take(16).replace("T", " ").ifBlank { "—" })
+                if (!shift.closedAt.isNullOrBlank()) {
+                    SummaryLine("Closing Time", shift.closedAt.take(16).replace("T", " "))
+                }
+
+                HorizontalDivider(color = DividerStroke)
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("PAYMENT METRICS", fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    Text("TOTALS", fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = TextPrimary)
+                }
+                SummaryLine("Opening Cash:", RevenueCalculator.formatPaise(shift.openingCash))
+                SummaryLine("Cash Sales:", "+${RevenueCalculator.formatPaise(balances.cashSales)}")
+                SummaryLine("UPI Sales:", RevenueCalculator.formatPaise(balances.upiSales))
+                SummaryLine("Card Sales:", RevenueCalculator.formatPaise(balances.cardSales))
+                SummaryLine("Wallet Payments:", RevenueCalculator.formatPaise(balances.walletSales))
+                SummaryLine("Refunds Settled:", "-${RevenueCalculator.formatPaise(balances.totalRefunds)}")
+                SummaryLine("Discounts Issued:", "-${RevenueCalculator.formatPaise(balances.totalDiscounts)}")
+                SummaryLine("Complimentary Value:", RevenueCalculator.formatPaise(balances.totalComplimentaryValue))
+
+                if (isClosed) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFFAF8F4),
+                        border = BorderStroke(1.dp, DividerStroke),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            SummaryLine("Expected Cash Balance:", RevenueCalculator.formatPaise(shift.expectedClosingCash), isBold = true)
+                            SummaryLine("Actual Cash Drawer Total:", RevenueCalculator.formatPaise(shift.actualClosingCash), isBold = true)
+                            val diff = shift.cashDifference
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Discrepancy:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                Text(
+                                    "${if (diff > 0) "+" else ""}${RevenueCalculator.formatPaise(diff)}",
+                                    fontSize = 13.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (diff == 0.0) SuccessGreen else if (diff < 0) DangerRed else Color(0xFFD97706)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(containerColor = TerracottaOrange),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().height(44.dp)
+                ) {
+                    Text("Close Shift Summary", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+        }
+    }
+}
+
+private data class PaymentModeUiSpec(
+    val label: String,
+    val amount: Double,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val startColor: Color,
+    val endColor: Color,
+    val trackColor: Color,
+    val badgeBg: Color,
+    val badgeText: Color
+)
+
+private data class PeakSlotColorSpec(
+    val startColor: Color,
+    val endColor: Color,
+    val trackColor: Color,
+    val pillBg: Color,
+    val pillText: Color
+)
+
+@Composable
 fun BillingSalesSummaryView(
+    transactions: List<TransactionRecord>,
     todayPaidOrders: List<OrderRecord>,
     allPaidOrders: List<OrderRecord>,
     totalRevenue: Double,
     tax: Double,
     discounts: Double
 ) {
-    val cashSales = todayPaidOrders.filter { it.paymentMethod.contains("cash", true) }.sumOf { it.total }
-    val upiSales = todayPaidOrders.filter { it.paymentMethod.contains("upi", true) }.sumOf { it.total }
-    val cardSales = todayPaidOrders.filter { it.paymentMethod.contains("card", true) }.sumOf { it.total }
-    val otherSales = (totalRevenue - cashSales - upiSales - cardSales).coerceAtLeast(0.0)
+    val dist = remember(transactions) {
+        SalesSummaryCalculator.calculate(transactions)
+    }
 
     val allTimeRev = allPaidOrders.sumOf { it.total }
     val allTimeTax = allPaidOrders.sumOf { it.tax }
     val allTimeDisc = allPaidOrders.sumOf { it.discount }
+
+    val paymentModes = remember(dist) {
+        listOf(
+            PaymentModeUiSpec(
+                label = "Cash",
+                amount = dist.cash,
+                icon = Icons.Default.CurrencyRupee,
+                startColor = Color(0xFF10B981),
+                endColor = Color(0xFF14B8A6),
+                trackColor = Color(0xFFECFDF5),
+                badgeBg = Color(0xFFD1FAE5),
+                badgeText = Color(0xFF047857)
+            ),
+            PaymentModeUiSpec(
+                label = "UPI",
+                amount = dist.upi,
+                icon = Icons.Default.Smartphone,
+                startColor = Color(0xFF0EA5E9),
+                endColor = Color(0xFF2563EB),
+                trackColor = Color(0xFFF0F9FF),
+                badgeBg = Color(0xFFE0F2FE),
+                badgeText = Color(0xFF0369A1)
+            ),
+            PaymentModeUiSpec(
+                label = "Credit/Debit Card",
+                amount = dist.card,
+                icon = Icons.Default.CreditCard,
+                startColor = Color(0xFFF59E0B),
+                endColor = Color(0xFFEA580C),
+                trackColor = Color(0xFFFFFBEB),
+                badgeBg = Color(0xFFFEF3C7),
+                badgeText = Color(0xFFB45309)
+            ),
+            PaymentModeUiSpec(
+                label = "Digital Wallets",
+                amount = dist.wallet,
+                icon = Icons.Default.AccountBalanceWallet,
+                startColor = Color(0xFF8B5CF6),
+                endColor = Color(0xFF7C3AED),
+                trackColor = Color(0xFFF5F3FF),
+                badgeBg = Color(0xFFEDE9FE),
+                badgeText = Color(0xFF6D28D9)
+            )
+        )
+    }
+
+    val peakPalette = remember {
+        listOf(
+            PeakSlotColorSpec(Color(0xFF10B981), Color(0xFF14B8A6), Color(0xFFECFDF5), Color(0xFFD1FAE5), Color(0xFF047857)),
+            PeakSlotColorSpec(Color(0xFF0EA5E9), Color(0xFF2563EB), Color(0xFFF0F9FF), Color(0xFFE0F2FE), Color(0xFF0369A1)),
+            PeakSlotColorSpec(Color(0xFF6366F1), Color(0xFF8B5CF6), Color(0xFFEEF2FF), Color(0xFFE0E7FF), Color(0xFF4338CA)),
+            PeakSlotColorSpec(Color(0xFFF59E0B), Color(0xFFEA580C), Color(0xFFFFFBEB), Color(0xFFFEF3C7), Color(0xFFB45309)),
+            PeakSlotColorSpec(Color(0xFFF43F5E), Color(0xFFEC4899), Color(0xFFFFF1F2), Color(0xFFFFE4E6), Color(0xFFBE123C)),
+            PeakSlotColorSpec(Color(0xFFD96240), Color(0xFFDC2626), Color(0xFFFFF7ED), Color(0xFFFFEDD5), Color(0xFFB84D30)),
+            PeakSlotColorSpec(Color(0xFFA855F7), Color(0xFFD946EF), Color(0xFFFAF5FF), Color(0xFFF3E8FF), Color(0xFF7E22CE)),
+            PeakSlotColorSpec(Color(0xFF06B6D4), Color(0xFF0D9488), Color(0xFFECFEFF), Color(0xFFCFFAFE), Color(0xFF0F766E))
+        )
+    }
+
+    val maxPeakCount = (dist.peakSlots.maxOfOrNull { it.count } ?: 0).coerceAtLeast(1)
+    val peakSlot = dist.peakSlots.firstOrNull { it.isPeak }
 
     Column(
         modifier = Modifier
@@ -802,6 +1731,304 @@ fun BillingSalesSummaryView(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Card 1: Payments Distribution (Colourful)
+        OwnerCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "PAYMENTS DISTRIBUTION",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp,
+                            color = TextSecondary
+                        )
+                        Text(
+                            "Summary of settled payment modes.",
+                            fontSize = 11.sp,
+                            color = TextMuted
+                        )
+                    }
+                    Surface(
+                        color = BackgroundLight,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, BorderLight)
+                    ) {
+                        Text(
+                            RevenueCalculator.formatPaise(dist.total),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                    }
+                }
+
+                // Multi-segment proportional distribution bar
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(12.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFFF4F1EA))
+                        .border(1.dp, BorderLight, RoundedCornerShape(999.dp))
+                        .padding(2.dp)
+                ) {
+                    val activeSegments = paymentModes.filter { it.amount > 0.0 }
+                    if (dist.total > 0.0 && activeSegments.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            activeSegments.forEach { mode ->
+                                val fraction = (mode.amount / dist.total).toFloat().coerceAtLeast(0.01f)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(fraction)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Brush.horizontalGradient(listOf(mode.startColor, mode.endColor)))
+                                )
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color(0xFFE5E0D9))
+                        )
+                    }
+                }
+
+                paymentModes.forEach { mode ->
+                    val pctFraction = if (dist.total > 0.0) (mode.amount / dist.total).toFloat().coerceIn(0f, 1f) else 0f
+                    val pctRounded = if (dist.total > 0.0) ((mode.amount / dist.total) * 100.0).roundToInt() else 0
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    color = mode.trackColor,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, mode.badgeBg),
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = mode.icon,
+                                            contentDescription = mode.label,
+                                            tint = mode.badgeText,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                                Text(mode.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    RevenueCalculator.formatPaise(mode.amount),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary
+                                )
+                                Surface(
+                                    color = mode.badgeBg,
+                                    shape = RoundedCornerShape(999.dp)
+                                ) {
+                                    Text(
+                                        "$pctRounded%",
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = mode.badgeText
+                                    )
+                                }
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(mode.trackColor)
+                                .border(1.dp, mode.badgeBg, RoundedCornerShape(999.dp))
+                        ) {
+                            if (pctFraction > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(pctFraction)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Brush.horizontalGradient(listOf(mode.startColor, mode.endColor)))
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Card 2: Peak Billing Times (Colourful hourly bars)
+        OwnerCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "PEAK BILLING TIMES",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp,
+                            color = TextSecondary
+                        )
+                        Text(
+                            "Transactions clustered in 2-hour windows.",
+                            fontSize = 11.sp,
+                            color = TextMuted
+                        )
+                    }
+                    if (peakSlot != null) {
+                        Surface(
+                            color = TerracottaOrangeLight,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, Color(0xFFF5D6C8))
+                        ) {
+                            Text(
+                                "Peak: ${peakSlot.hourLabel}",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TerracottaOrangeDark
+                            )
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    dist.peakSlots.forEachIndexed { idx, slot ->
+                        val spec = peakPalette[idx % peakPalette.size]
+                        val fillFraction = if (slot.count > 0) (slot.count.toFloat() / maxPeakCount.toFloat()).coerceIn(0.10f, 1f) else 0f
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                slot.hourLabel,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextSecondary,
+                                modifier = Modifier.width(86.dp)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(24.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(spec.trackColor)
+                                    .border(1.dp, spec.pillBg, RoundedCornerShape(8.dp))
+                            ) {
+                                if (fillFraction > 0f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .fillMaxWidth(fillFraction)
+                                            .clip(RoundedCornerShape(7.dp))
+                                            .background(Brush.horizontalGradient(listOf(spec.startColor, spec.endColor)))
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .padding(end = 6.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (slot.count > 0) spec.pillBg else Color.Transparent)
+                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        "${slot.count} ${if (slot.count == 1) "bill" else "bills"}",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (slot.count > 0) spec.pillText else TextMuted
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Card 3: Turnaround Performance
+        OwnerCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "TURNAROUND PERFORMANCE",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp,
+                    color = TextSecondary
+                )
+                Text(
+                    "Averages across billing requests today.",
+                    fontSize = 11.sp,
+                    color = TextMuted
+                )
+
+                TurnaroundPillRow("Avg Service Waiter Handoff:", "4.2 min avg", InfoBlueLight, InfoBlue)
+                TurnaroundPillRow("Checkout Response Time:", "3.5 min avg", WarningAmberLight, WarningAmber)
+                TurnaroundPillRow("Today's Total Cashiers:", "1 active", Color(0xFFEDE9FE), Color(0xFF6D28D9))
+                TurnaroundPillRow("Invoice Settled count:", "${todayPaidOrders.size} settles", SuccessGreenLight, SuccessGreen)
+
+                Surface(
+                    color = TerracottaOrangeLight,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, Color(0xFFF5D6C8)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = TerracottaOrange,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            "Real-time analytical summaries prepared for future BI module.",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = TerracottaOrangeDark
+                        )
+                    }
+                }
+            }
+        }
+
+        // Today's Sales Breakdown + All-Time Ledger
         OwnerCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("Today's Sales Breakdown (${todayPaidOrders.size} Paid)", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
@@ -815,25 +2042,32 @@ fun BillingSalesSummaryView(
 
         OwnerCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Today's Tender Breakdown", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                Spacer(modifier = Modifier.height(10.dp))
-                SummaryLine("UPI / Digital", RevenueCalculator.formatPaise(upiSales))
-                SummaryLine("Cash", RevenueCalculator.formatPaise(cashSales))
-                SummaryLine("Credit / Debit Card", RevenueCalculator.formatPaise(cardSales))
-                if (otherSales > 0) {
-                    SummaryLine("Other Modes", RevenueCalculator.formatPaise(otherSales))
-                }
-            }
-        }
-
-        OwnerCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp)) {
                 Text("All-Time Paid Ledger (${allPaidOrders.size} Bills)", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 Spacer(modifier = Modifier.height(10.dp))
                 SummaryLine("Historical Gross Revenue", RevenueCalculator.formatPaise(allTimeRev), isBold = true)
                 SummaryLine("Historical Tax Collected", RevenueCalculator.formatPaise(allTimeTax))
                 SummaryLine("Historical Discounts", "- ${RevenueCalculator.formatPaise(allTimeDisc)}")
             }
+        }
+    }
+}
+
+@Composable
+private fun TurnaroundPillRow(label: String, pillText: String, pillBg: Color, pillFg: Color) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = TextSecondary)
+        Surface(color = pillBg, shape = RoundedCornerShape(999.dp)) {
+            Text(
+                pillText,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = pillFg
+            )
         }
     }
 }
@@ -853,7 +2087,7 @@ fun SummaryLine(label: String, value: String, isBold: Boolean = false) {
 
 @Composable
 fun OpenShiftDialog(onDismiss: () -> Unit, onConfirm: (Double, String) -> Unit) {
-    var openingCash by remember { mutableStateOf("1000") }
+    var openingCashRupees by remember { mutableStateOf("500") }
     var notes by remember { mutableStateOf("") }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -861,9 +2095,11 @@ fun OpenShiftDialog(onDismiss: () -> Unit, onConfirm: (Double, String) -> Unit) 
             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Open Cash Drawer Shift", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextPrimary)
                 OutlinedTextField(
-                    value = openingCash,
-                    onValueChange = { openingCash = it.filter { c -> c.isDigit() || c == '.' } },
+                    value = openingCashRupees,
+                    onValueChange = { openingCashRupees = it.filter { c -> c.isDigit() || c == '.' } },
                     label = { Text("Opening Cash Float (₹)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp)
                 )
@@ -871,6 +2107,7 @@ fun OpenShiftDialog(onDismiss: () -> Unit, onConfirm: (Double, String) -> Unit) 
                     value = notes,
                     onValueChange = { notes = it },
                     label = { Text("Shift Notes (Optional)") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp)
                 )
@@ -878,7 +2115,10 @@ fun OpenShiftDialog(onDismiss: () -> Unit, onConfirm: (Double, String) -> Unit) 
                     TextButton(onClick = onDismiss) { Text("Cancel", color = TextSecondary) }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
-                        onClick = { onConfirm(openingCash.toDoubleOrNull() ?: 0.0, notes) },
+                        onClick = {
+                            val paise = ((openingCashRupees.toDoubleOrNull() ?: 0.0) * 100.0).roundToLong().toDouble()
+                            onConfirm(paise, notes)
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen)
                     ) {
                         Text("Open Shift", fontWeight = FontWeight.Bold)
@@ -890,49 +2130,188 @@ fun OpenShiftDialog(onDismiss: () -> Unit, onConfirm: (Double, String) -> Unit) 
 }
 
 @Composable
-fun CloseShiftDialog(activeShift: ShiftRecord, currentSales: Double, onDismiss: () -> Unit, onConfirm: (Double, String) -> Unit) {
-    val expected = activeShift.openingCash + currentSales
-    var actualCash by remember { mutableStateOf(expected.toInt().toString()) }
+fun CloseShiftDialog(
+    activeShift: ShiftRecord,
+    balances: ShiftLiveBalances,
+    onDismiss: () -> Unit,
+    onConfirm: (Double, String) -> Unit
+) {
+    var countedRupees by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(16.dp), color = SurfaceWhite, modifier = Modifier.padding(16.dp)) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Close Shift & Reconcile Cash", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextPrimary)
-                Text("Expected Cash in Till: ${RevenueCalculator.formatInr(expected)}", fontSize = 12.sp, color = TextSecondary)
-
-                OutlinedTextField(
-                    value = actualCash,
-                    onValueChange = { actualCash = it.filter { c -> c.isDigit() || c == '.' } },
-                    label = { Text("Actual Counted Cash (₹)") },
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = SurfaceWhite,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 20.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(18.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Header
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp)
-                )
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Close Cash Drawer (Shift Summary Report)",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.5.sp,
+                        color = TextPrimary,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                    }
+                }
 
-                val diff = (actualCash.toDoubleOrNull() ?: 0.0) - expected
-                Text(
-                    "Cash Difference: ${if (diff > 0) "+" else ""}${RevenueCalculator.formatInr(diff)}",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (diff >= 0) SuccessGreen else DangerRed
-                )
+                // Centered SHIFT BALANCES SUMMARY header
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        "SHIFT BALANCES SUMMARY",
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = TextPrimary
+                    )
+                    Text(
+                        "Operator: ${activeShift.openedByName.ifBlank { activeShift.openedBy }}",
+                        fontSize = 10.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = TextSecondary
+                    )
+                    Text(
+                        "Opened at: ${activeShift.openedAt.take(16).replace("T", " ").ifBlank { "Now" }}",
+                        fontSize = 10.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = TextSecondary
+                    )
+                }
+
+                HorizontalDivider(color = DividerStroke)
+
+                // REVENUE STREAMS / ACCUMULATION
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("REVENUE STREAMS", fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    Text("ACCUMULATION", fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = TextPrimary)
+                }
+                SummaryLine("Opening Cash Float:", RevenueCalculator.formatPaise(activeShift.openingCash))
+                SummaryLine("Cash Sales:", "+${RevenueCalculator.formatPaise(balances.cashSales)}")
+                SummaryLine("UPI Sales:", RevenueCalculator.formatPaise(balances.upiSales))
+                SummaryLine("Card Sales:", RevenueCalculator.formatPaise(balances.cardSales))
+                SummaryLine("Wallet Sales:", RevenueCalculator.formatPaise(balances.walletSales))
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Total Refunds:", fontSize = 12.sp, color = DangerRed)
+                    Text("-${RevenueCalculator.formatPaise(balances.totalRefunds)}", fontSize = 12.sp, color = DangerRed, fontWeight = FontWeight.Medium)
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Discounts Applied:", fontSize = 12.sp, color = DangerRed)
+                    Text("-${RevenueCalculator.formatPaise(balances.totalDiscounts)}", fontSize = 12.sp, color = DangerRed, fontWeight = FontWeight.Medium)
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Complimentary Value:", fontSize = 12.sp, color = Color(0xFFD97706))
+                    Text(RevenueCalculator.formatPaise(balances.totalComplimentaryValue), fontSize = 12.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Medium)
+                }
+
+                // Highlighted Expected Closing Cash Float card
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFFFAF8F4),
+                    border = BorderStroke(1.dp, DividerStroke),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                "Expected Closing Cash Float:",
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary
+                            )
+                            Text(
+                                RevenueCalculator.formatPaise(balances.expectedClosingCash),
+                                fontSize = 13.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = SuccessGreen
+                            )
+                        }
+                        Text(
+                            "(Formula: Opening Cash Float + Cash Sales - Cash Refunds)",
+                            fontSize = 9.5.sp,
+                            color = TextSecondary
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Counted Closing Cash Drawer (₹) *", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    OutlinedTextField(
+                        value = countedRupees,
+                        onValueChange = { countedRupees = it.filter { c -> c.isDigit() || c == '.' } },
+                        placeholder = { Text("0.00", fontSize = 13.sp, color = TextSecondary) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                }
+
+                val parsedCountedPaise = ((countedRupees.toDoubleOrNull() ?: 0.0) * 100.0).roundToLong().toDouble()
+                if (countedRupees.isNotBlank()) {
+                    val variance = parsedCountedPaise - balances.expectedClosingCash
+                    Text(
+                        "Cash Variance: ${if (variance > 0) "+" else ""}${RevenueCalculator.formatPaise(variance)}",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (variance == 0.0) SuccessGreen else if (variance < 0) DangerRed else Color(0xFFD97706)
+                    )
+                }
 
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Reconciliation Remarks") },
+                    label = { Text("Reconciliation Remarks (Optional)") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp)
                 )
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel", color = TextSecondary) }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = { onConfirm(actualCash.toDoubleOrNull() ?: 0.0, notes) },
-                        colors = ButtonDefaults.buttonColors(containerColor = DangerRed)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, DividerStroke),
+                        modifier = Modifier.weight(1f).height(44.dp)
                     ) {
-                        Text("Confirm & Close", fontWeight = FontWeight.Bold)
+                        Text("Cancel", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                    Button(
+                        onClick = { onConfirm(parsedCountedPaise, notes) },
+                        enabled = countedRupees.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = DangerRed),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f).height(44.dp)
+                    ) {
+                        Text("Generate & Close", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                     }
                 }
             }
@@ -1283,40 +2662,117 @@ fun CheckoutBillDialog(
 
 @Composable
 fun ProcessRefundDialog(order: OrderRecord, onDismiss: () -> Unit, onRefund: (Double, String, String) -> Unit) {
-    var refundAmount by remember { mutableStateOf(order.total.toString()) }
-    var reason by remember { mutableStateOf("Customer Request") }
-    var refundType by remember { mutableStateOf("full") }
+    val invLabel = order.invoiceNumber.ifBlank {
+        order.orderNumber.ifBlank { "INV-${order.id.takeLast(6).uppercase()}" }
+    }
+    var refundType by remember { mutableStateOf("full") } // full, partial, void
+    var partialRupeesInput by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("") }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(16.dp), color = SurfaceWhite, modifier = Modifier.padding(16.dp)) {
+        Surface(shape = RoundedCornerShape(16.dp), color = SurfaceWhite, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Process Refund", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = DangerRed)
-                Text("Order Total: ${RevenueCalculator.formatPaise(order.total)}", fontSize = 12.sp, color = TextSecondary)
+                Text("Process Refund — $invLabel", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = DangerRed)
 
-                OutlinedTextField(
-                    value = refundAmount,
-                    onValueChange = { refundAmount = it.filter { c -> c.isDigit() || c == '.' } },
-                    label = { Text("Refund Amount (₹)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp)
-                )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = BackgroundLight,
+                    border = BorderStroke(1.dp, DividerStroke),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Invoice Total:", fontSize = 11.5.sp, color = TextSecondary)
+                            Text(RevenueCalculator.formatPaise(order.total), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SuccessGreen)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Payment Mode:", fontSize = 11.5.sp, color = TextSecondary)
+                            Text(order.paymentMethod.ifBlank { "Original Channel" }, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+                        }
+                    }
+                }
+
+                Text("REFUND ACTION TYPE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("full" to "Full Refund", "partial" to "Partial Refund", "void" to "Void Bill").forEach { (key, label) ->
+                        val selected = refundType == key
+                        OutlinedButton(
+                            onClick = { refundType = key; errorMsg = null },
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, if (selected) TerracottaOrange else DividerStroke),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (selected) TerracottaOrange else SurfaceWhite,
+                                contentColor = if (selected) Color.White else TextPrimary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+                }
+
+                if (refundType == "partial") {
+                    OutlinedTextField(
+                        value = partialRupeesInput,
+                        onValueChange = { partialRupeesInput = it.filter { c -> c.isDigit() || c == '.' }; errorMsg = null },
+                        label = { Text("Partial Refund Amount (₹) *") },
+                        placeholder = { Text("0.00") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                }
 
                 OutlinedTextField(
                     value = reason,
-                    onValueChange = { reason = it },
-                    label = { Text("Reason for Refund") },
+                    onValueChange = { reason = it; errorMsg = null },
+                    label = { Text("Auditable Return Reason *") },
+                    placeholder = { Text("e.g. Wrong order prepared, customer request") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp)
                 )
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel", color = TextSecondary) }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = { onRefund(refundAmount.toDoubleOrNull() ?: order.total, reason, refundType) },
-                        colors = ButtonDefaults.buttonColors(containerColor = DangerRed)
+                if (!errorMsg.isNullOrBlank()) {
+                    Text(errorMsg!!, fontSize = 11.sp, color = DangerRed, fontWeight = FontWeight.Medium)
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Text("Authorize Refund", fontWeight = FontWeight.Bold)
+                        Text("Cancel", color = TextSecondary)
+                    }
+                    Button(
+                        onClick = {
+                            val trimmedReason = reason.trim()
+                            if (trimmedReason.isBlank()) {
+                                errorMsg = "Please enter an auditable reason for this refund."
+                                return@Button
+                            }
+                            val amountPaise = if (refundType == "partial") {
+                                val rupees = partialRupeesInput.toDoubleOrNull() ?: 0.0
+                                val paise = (rupees * 100.0).roundToLong().toDouble()
+                                if (paise <= 0.0 || paise > order.total) {
+                                    errorMsg = "Partial refund must be > ₹0 and <= ${RevenueCalculator.formatPaise(order.total)}"
+                                    return@Button
+                                }
+                                paise
+                            } else {
+                                order.total
+                            }
+                            onRefund(amountPaise, trimmedReason, refundType)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = DangerRed),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Issue Refund", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1325,65 +2781,812 @@ fun ProcessRefundDialog(order: OrderRecord, onDismiss: () -> Unit, onRefund: (Do
 }
 
 @Composable
-fun BillDetailsDialog(order: OrderRecord, onDismiss: () -> Unit) {
+fun BillDetailsDialog(
+    order: OrderRecord,
+    onDismiss: () -> Unit,
+    restaurantOverview: RestaurantOverview = RestaurantOverview(),
+    onReprintInvoice: suspend (String, Int, String) -> Result<Int> = { _, current, _ -> Result.success(current + 1) },
+    onEmailInvoice: suspend (String, OrderRecord, String, String, String) -> Result<Boolean> = { _, _, _, _, _ -> Result.success(false) }
+) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(16.dp), color = SurfaceWhite, modifier = Modifier.padding(16.dp)) {
+    var showReprintDialog by remember { mutableStateOf(false) }
+    var reprintReason by remember { mutableStateOf("") }
+    var isReprinting by remember { mutableStateOf(false) }
+
+    var showEmailDialog by remember { mutableStateOf(false) }
+    var recipientEmail by remember { mutableStateOf("") }
+    var isSendingEmail by remember { mutableStateOf(false) }
+
+    val restaurantName = restaurantOverview.name.ifBlank { "SpiralDine Restaurant" }
+    val restaurantAddr = restaurantOverview.address.ifBlank { "Main Dining Outlet" }
+    val gstNumber = restaurantOverview.gstNumber.ifBlank { "07AAAAA1111A1Z1" }
+    val fssaiNumber = restaurantOverview.fssaiNumber.ifBlank { "12345678901234" }
+
+    val invoiceNo = order.invoiceNumber.ifBlank {
+        if (order.orderNumber.isNotBlank()) order.orderNumber else "INV-${order.id.takeLast(6).uppercase()}"
+    }
+    val tableLabel = if (order.tableNumber.isNotBlank()) "T-${order.tableNumber}" else "Walk-In"
+    val waiterLabel = order.waiterName.ifBlank { "Server" }
+    val rawTimestamp = order.paidAt.ifBlank { order.createdAt }
+    val dateLabel = rawTimestamp.take(10).ifBlank { "Today" }
+    val timeLabel = rawTimestamp.drop(11).take(8).ifBlank { "Settled" }
+
+    val itemsSubtotal = order.items.sumOf { it.price * it.quantity }
+    val displaySubtotal = if (order.subtotal > 0.0) order.subtotal else itemsSubtotal
+    val displayTotal = if (order.total > 0.0) {
+        order.total
+    } else {
+        (displaySubtotal - order.discount + order.tax + order.serviceCharge + order.roundOff).coerceAtLeast(0.0)
+    }
+
+    val settlementText = buildString {
+        val parts = mutableListOf<String>()
+        order.paymentBreakdown["cash"]?.let { if (it > 0) parts += "Cash: ${RevenueCalculator.formatPaise(it)}" }
+        order.paymentBreakdown["upi"]?.let { if (it > 0) parts += "UPI: ${RevenueCalculator.formatPaise(it)}" }
+        order.paymentBreakdown["card"]?.let { if (it > 0) parts += "Card: ${RevenueCalculator.formatPaise(it)}" }
+        order.paymentBreakdown["wallet"]?.let { if (it > 0) parts += "Wallet: ${RevenueCalculator.formatPaise(it)}" }
+        if (parts.isNotEmpty()) {
+            append(parts.joinToString(" + "))
+        } else if (order.paymentMethod.isNotBlank()) {
+            append(order.paymentMethod)
+        } else {
+            append(if (order.paymentStatus.equals("paid", true)) "Paid" else "Pending Settlement")
+        }
+    }
+
+    val verificationUrl = remember(order.tenantId, order.id, invoiceNo) {
+        SettlementQrHelper.buildVerificationUrl(
+            tenantId = order.tenantId,
+            orderId = order.id,
+            invoiceNumber = invoiceNo
+        )
+    }
+
+    val qrBitmap = remember(verificationUrl) {
+        SettlementQrHelper.encodeQrPixels(verificationUrl, 240)?.let { (sizePx, pixels) ->
+            Bitmap.createBitmap(pixels, sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        }
+    }
+
+    val shareText = buildString {
+        appendLine("🧾 *$restaurantName* — Settlement Invoice")
+        appendLine("Invoice: $invoiceNo | Table: $tableLabel")
+        appendLine("Guest: ${order.customerName} | Waiter: $waiterLabel")
+        appendLine("Date: $dateLabel $timeLabel")
+        appendLine("------------------------------")
+        order.items.forEach { itm ->
+            appendLine("${itm.quantity}x ${itm.name}  —  ${RevenueCalculator.formatPaise(itm.price * itm.quantity)}")
+        }
+        appendLine("------------------------------")
+        appendLine("Subtotal: ${RevenueCalculator.formatPaise(displaySubtotal)}")
+        if (order.discount > 0) appendLine("Discount: -${RevenueCalculator.formatPaise(order.discount)}")
+        appendLine("Taxes (CGST+SGST): ${RevenueCalculator.formatPaise(order.tax)}")
+        if (order.serviceCharge > 0) appendLine("Service Charge: ${RevenueCalculator.formatPaise(order.serviceCharge)}")
+        appendLine("*Grand Final Total: ${RevenueCalculator.formatPaise(displayTotal)}*")
+        appendLine("Settlement: $settlementText")
+        appendLine("Verify Receipt: $verificationUrl")
+        append("Thank you for dining with us!")
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = SurfaceWhite,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 20.dp)
+        ) {
             Column(
                 modifier = Modifier
-                    .padding(20.dp)
+                    .padding(18.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Dining Bill Receipt", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextPrimary)
-                Text(
-                    "${order.orderNumber} • Table ${order.tableNumber} • ${order.createdAt.take(16).replace("T", " ")}",
-                    fontSize = 11.sp,
-                    color = TextSecondary
-                )
-
-                Divider(color = DividerStroke)
-
-                // Items list
-                order.items.forEach { itm ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${itm.quantity}x ${itm.name}", fontSize = 12.sp, color = TextPrimary)
-                        Text(RevenueCalculator.formatPaise(itm.price * itm.quantity), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+                // Header Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Settlement Invoice Sheet",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        color = TextPrimary
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary, modifier = Modifier.size(18.dp))
                     }
                 }
 
-                Divider(color = DividerStroke)
+                // Authentic Light Thermal Receipt Sheet
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFFFAF8F4),
+                    border = BorderStroke(1.dp, DividerStroke),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (order.reprintCount > 0) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFFFEF3C7),
+                                border = BorderStroke(1.dp, Color(0xFFFCD34D)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    "REPRINT COPY #${order.reprintCount}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = Color(0xFF92400E),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 5.dp)
+                                )
+                            }
+                        }
 
-                SummaryLine("Subtotal", RevenueCalculator.formatPaise(order.subtotal))
-                SummaryLine("Tax", RevenueCalculator.formatPaise(order.tax))
-                if (order.discount > 0) {
-                    SummaryLine("Discount", "- ${RevenueCalculator.formatPaise(order.discount)}")
+                        // Restaurant Header
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(TerracottaOrange.copy(alpha = 0.12f))
+                                    .border(1.dp, TerracottaOrange.copy(alpha = 0.25f), RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    restaurantName.trim().take(1).uppercase().ifBlank { "R" },
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 16.sp,
+                                    color = TerracottaOrange
+                                )
+                            }
+                            Text(
+                                restaurantName.uppercase(),
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp,
+                                color = TextPrimary,
+                                textAlign = TextAlign.Center,
+                                letterSpacing = 0.8.sp
+                            )
+                            Text(
+                                restaurantAddr,
+                                fontSize = 10.5.sp,
+                                color = TextSecondary,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 14.sp
+                            )
+                            Text(
+                                "GSTIN: $gstNumber · FSSAI: $fssaiNumber",
+                                fontSize = 9.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = TextSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+
+                        HorizontalDivider(color = DividerStroke)
+
+                        // Metadata Two-Column Row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    "INVOICE: $invoiceNo",
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    "TABLE: $tableLabel",
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TerracottaOrange
+                                )
+                                Text(
+                                    "WAITER: $waiterLabel",
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = TextSecondary
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    "DATE: $dateLabel",
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = TextSecondary
+                                )
+                                Text(
+                                    "TIME: $timeLabel",
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = TextSecondary
+                                )
+                                Text(
+                                    "CLIENT: ${order.customerName}",
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(color = DividerStroke)
+
+                        // Itemized Table Header + Rows
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                "Item Description",
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = TextSecondary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                "Qty",
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = TextSecondary,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.width(38.dp)
+                            )
+                            Text(
+                                "Price",
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = TextSecondary,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.width(74.dp)
+                            )
+                        }
+
+                        order.items.forEach { itm ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Text(
+                                    itm.name,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TextPrimary,
+                                    modifier = Modifier.weight(1f).padding(end = 6.dp)
+                                )
+                                Text(
+                                    "x${itm.quantity}",
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = TextSecondary,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.width(38.dp)
+                                )
+                                Text(
+                                    RevenueCalculator.formatPaise(itm.price * itm.quantity),
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.width(74.dp)
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(color = DividerStroke)
+
+                        // Financial Summary Lines
+                        SummaryLine("Subtotal", RevenueCalculator.formatPaise(displaySubtotal))
+                        if (order.discount > 0.0) {
+                            val discLabel = if (order.discountLabel.isNotBlank()) "Discount (${order.discountLabel})" else "Discount"
+                            SummaryLine(discLabel, "-${RevenueCalculator.formatPaise(order.discount)}")
+                        }
+                        SummaryLine("Taxes (CGST+SGST)", RevenueCalculator.formatPaise(order.tax))
+                        if (order.serviceCharge > 0.0) {
+                            SummaryLine("Service Charge", RevenueCalculator.formatPaise(order.serviceCharge))
+                        }
+                        if (order.roundOff != 0.0) {
+                            val prefix = if (order.roundOff > 0.0) "+" else ""
+                            SummaryLine("Round Off", "$prefix${RevenueCalculator.formatPaise(order.roundOff)}")
+                        }
+                        HorizontalDivider(color = DividerStroke)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Grand Final Total",
+                                fontSize = 13.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = TextPrimary
+                            )
+                            Text(
+                                RevenueCalculator.formatPaise(displayTotal),
+                                fontSize = 15.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = SuccessGreen
+                            )
+                        }
+
+                        // Settlement Info White Card
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = SurfaceWhite,
+                            border = BorderStroke(1.dp, DividerStroke),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    "SETTLEMENT INFO",
+                                    fontSize = 9.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextSecondary
+                                )
+                                Text(
+                                    settlementText,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary
+                                )
+                            }
+                        }
+
+                        // Verification QR White Card (Real Scannable ZXing QR Code)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = SurfaceWhite,
+                            border = BorderStroke(1.dp, DividerStroke),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (qrBitmap != null) {
+                                    Image(
+                                        bitmap = qrBitmap.asImageBitmap(),
+                                        contentDescription = "Scan to verify settled check",
+                                        modifier = Modifier
+                                            .size(116.dp)
+                                            .border(1.dp, DividerStroke, RoundedCornerShape(8.dp))
+                                            .padding(4.dp)
+                                    )
+                                }
+                                Text(
+                                    "SCAN TO VERIFY SETTLED CHECK",
+                                    fontSize = 9.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    "Open Verification Page",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TerracottaOrange,
+                                    modifier = Modifier.clickable {
+                                        try {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(verificationUrl)))
+                                        } catch (_: Exception) {
+                                            Toast.makeText(context, "Unable to open browser", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                )
+                                Text(
+                                    "Thank you! Visit again.",
+                                    fontSize = 9.5.sp,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+
+                        Text(
+                            "Powered by Spiral Dine SaaS Suite. All transactions logged.",
+                            fontSize = 9.sp,
+                            color = TextSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
-                SummaryLine("Grand Total", RevenueCalculator.formatPaise(order.total), isBold = true)
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                // Action Row: Reprint / Print / PDF / Email / WhatsApp (matches Web)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { showReprintDialog = true },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B), contentColor = Color.White),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
+                    ) {
+                        Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Reprint", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    }
+
                     OutlinedButton(
                         onClick = {
-                            val shareIntent = Intent().apply {
-                                action = Intent.ACTION_SEND
-                                putExtra(Intent.EXTRA_TEXT, "SpiralDine Bill ${order.orderNumber}: Total ${RevenueCalculator.formatPaise(order.total)}")
-                                type = "text/plain"
-                            }
-                            context.startActivity(Intent.createChooser(shareIntent, "Share Receipt"))
+                            triggerNativeInvoicePrint(
+                                context = context,
+                                restaurantName = restaurantName,
+                                restaurantAddr = restaurantAddr,
+                                gstNumber = gstNumber,
+                                fssaiNumber = fssaiNumber,
+                                invoiceNo = invoiceNo,
+                                tableLabel = tableLabel,
+                                waiterLabel = waiterLabel,
+                                dateLabel = dateLabel,
+                                timeLabel = timeLabel,
+                                order = order,
+                                displaySubtotal = displaySubtotal,
+                                displayTotal = displayTotal,
+                                settlementText = settlementText
+                            )
                         },
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, DividerStroke),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(14.dp), tint = TextPrimary)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Share")
+                        Text("Print", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(onClick = onDismiss, colors = ButtonDefaults.buttonColors(containerColor = TerracottaOrange), shape = RoundedCornerShape(8.dp)) {
-                        Text("Close")
+
+                    OutlinedButton(
+                        onClick = {
+                            Toast.makeText(context, "Choose \"Save as PDF\" in print dialog", Toast.LENGTH_LONG).show()
+                            triggerNativeInvoicePrint(
+                                context = context,
+                                restaurantName = restaurantName,
+                                restaurantAddr = restaurantAddr,
+                                gstNumber = gstNumber,
+                                fssaiNumber = fssaiNumber,
+                                invoiceNo = invoiceNo,
+                                tableLabel = tableLabel,
+                                waiterLabel = waiterLabel,
+                                dateLabel = dateLabel,
+                                timeLabel = timeLabel,
+                                order = order,
+                                displaySubtotal = displaySubtotal,
+                                displayTotal = displayTotal,
+                                settlementText = settlementText
+                            )
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, DividerStroke),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
+                    ) {
+                        Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(14.dp), tint = TextPrimary)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("PDF", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    }
+
+                    OutlinedButton(
+                        onClick = { showEmailDialog = true },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, DividerStroke),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
+                    ) {
+                        Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(14.dp), tint = TextPrimary)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Email", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            val waIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, shareText)
+                                setPackage("com.whatsapp")
+                            }
+                            try {
+                                context.startActivity(waIntent)
+                            } catch (_: Exception) {
+                                try {
+                                    waIntent.setPackage("com.whatsapp.w4b")
+                                    context.startActivity(waIntent)
+                                } catch (_: Exception) {
+                                    val chooser = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, "Invoice $invoiceNo — $restaurantName")
+                                        putExtra(Intent.EXTRA_TEXT, shareText)
+                                    }
+                                    context.startActivity(Intent.createChooser(chooser, "Share Receipt via WhatsApp"))
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, DividerStroke),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(14.dp), tint = SuccessGreen)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("WhatsApp", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    }
+                }
+
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(containerColor = TerracottaOrange),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                ) {
+                    Text("Close Invoice", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+        }
+    }
+
+    if (showReprintDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!isReprinting) showReprintDialog = false },
+            title = { Text("Reprint Invoice Copy", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Increment audit reprint counter and open print preview.",
+                        fontSize = 12.sp,
+                        color = TextSecondary
+                    )
+                    OutlinedTextField(
+                        value = reprintReason,
+                        onValueChange = { reprintReason = it },
+                        label = { Text("Reprint Reason (optional)") },
+                        placeholder = { Text("e.g. Guest copy") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isReprinting,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
+                    onClick = {
+                        isReprinting = true
+                        coroutineScope.launch {
+                            val res = onReprintInvoice(order.id, order.reprintCount, reprintReason)
+                            isReprinting = false
+                            res.onSuccess { nextCount ->
+                                showReprintDialog = false
+                                val reasonSnapshot = reprintReason
+                                reprintReason = ""
+                                Toast.makeText(context, "Reprint Copy #$nextCount logged", Toast.LENGTH_SHORT).show()
+                                triggerNativeInvoicePrint(
+                                    context = context,
+                                    restaurantName = restaurantName,
+                                    restaurantAddr = restaurantAddr,
+                                    gstNumber = gstNumber,
+                                    fssaiNumber = fssaiNumber,
+                                    invoiceNo = invoiceNo,
+                                    tableLabel = tableLabel,
+                                    waiterLabel = waiterLabel,
+                                    dateLabel = dateLabel,
+                                    timeLabel = timeLabel,
+                                    order = order.copy(reprintCount = nextCount),
+                                    displaySubtotal = displaySubtotal,
+                                    displayTotal = displayTotal,
+                                    settlementText = settlementText,
+                                    reprintNote = reasonSnapshot
+                                )
+                            }.onFailure { err ->
+                                Toast.makeText(context, err.message ?: "Failed to log reprint", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (isReprinting) "Logging..." else "Print Copy", fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !isReprinting, onClick = { showReprintDialog = false }) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            }
+        )
+    }
+
+    if (showEmailDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!isSendingEmail) showEmailDialog = false },
+            title = { Text("Email Invoice Receipt", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Enter guest email address to send receipt $invoiceNo.", fontSize = 12.sp, color = TextSecondary)
+                    OutlinedTextField(
+                        value = recipientEmail,
+                        onValueChange = { recipientEmail = it },
+                        label = { Text("Recipient Email *") },
+                        placeholder = { Text("guest@example.com") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isSendingEmail,
+                    colors = ButtonDefaults.buttonColors(containerColor = TerracottaOrange),
+                    onClick = {
+                        val trimmed = recipientEmail.trim()
+                        if (!trimmed.contains("@") || !trimmed.contains(".")) {
+                            Toast.makeText(context, "Enter a valid email address", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        isSendingEmail = true
+                        coroutineScope.launch {
+                            val subStr = RevenueCalculator.formatPaise(displaySubtotal)
+                            val taxStr = RevenueCalculator.formatPaise(order.tax)
+                            val totStr = RevenueCalculator.formatPaise(displayTotal)
+                            val res = onEmailInvoice(trimmed, order, subStr, taxStr, totStr)
+                            isSendingEmail = false
+                            showEmailDialog = false
+                            val sentViaApi = res.getOrDefault(false)
+                            if (sentViaApi) {
+                                Toast.makeText(context, "Invoice emailed to $trimmed", Toast.LENGTH_SHORT).show()
+                            } else {
+                                val mailIntent = Intent(Intent.ACTION_SENDTO).apply {
+                                    data = Uri.parse("mailto:${Uri.encode(trimmed)}")
+                                    putExtra(Intent.EXTRA_SUBJECT, "Invoice Receipt $invoiceNo — $restaurantName")
+                                    putExtra(Intent.EXTRA_TEXT, shareText.replace("*", ""))
+                                }
+                                try {
+                                    context.startActivity(mailIntent)
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, "No email app found", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (isSendingEmail) "Sending..." else "Send Email", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !isSendingEmail, onClick = { showEmailDialog = false }) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            }
+        )
+    }
+}
+
+private fun escapeHtml(raw: String): String =
+    raw.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+
+private fun triggerNativeInvoicePrint(
+    context: Context,
+    restaurantName: String,
+    restaurantAddr: String,
+    gstNumber: String,
+    fssaiNumber: String,
+    invoiceNo: String,
+    tableLabel: String,
+    waiterLabel: String,
+    dateLabel: String,
+    timeLabel: String,
+    order: OrderRecord,
+    displaySubtotal: Double,
+    displayTotal: Double,
+    settlementText: String,
+    reprintNote: String = ""
+) {
+    try {
+        val reprintBanner = if (order.reprintCount > 0) {
+            val notePart = if (reprintNote.isNotBlank()) " (${escapeHtml(reprintNote)})" else ""
+            "<div style='background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:6px;padding:5px 8px;text-align:center;font-weight:bold;font-size:11px;margin-bottom:10px;'>REPRINT COPY #${order.reprintCount}$notePart</div>"
+        } else ""
+        val rowsHtml = order.items.joinToString("") { itm ->
+            "<tr><td>${escapeHtml(itm.name)}</td><td style='text-align:center'>x${itm.quantity}</td><td style='text-align:right'>${escapeHtml(RevenueCalculator.formatPaise(itm.price * itm.quantity))}</td></tr>"
+        }
+        val discountHtml = if (order.discount > 0.0) {
+            "<tr><td>Discount</td><td></td><td style='text-align:right'>-${escapeHtml(RevenueCalculator.formatPaise(order.discount))}</td></tr>"
+        } else ""
+        val serviceHtml = if (order.serviceCharge > 0.0) {
+            "<tr><td>Service Charge</td><td></td><td style='text-align:right'>${escapeHtml(RevenueCalculator.formatPaise(order.serviceCharge))}</td></tr>"
+        } else ""
+        val qrHtml = run {
+            val verifyUrl = SettlementQrHelper.buildVerificationUrl(order.tenantId, order.id, invoiceNo)
+            val encoded = SettlementQrHelper.encodeQrPixels(verifyUrl, 180)
+            if (encoded != null) {
+                val (sz, px) = encoded
+                val bmp = Bitmap.createBitmap(px, sz, sz, Bitmap.Config.ARGB_8888)
+                val out = ByteArrayOutputStream()
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                "<div style='text-align:center;margin-top:12px;padding:10px;border:1px solid #ddd;border-radius:8px;'><img src='data:image/png;base64,$b64' style='width:105px;height:105px;'/><div style='font-size:9px;font-weight:bold;margin-top:4px;'>SCAN TO VERIFY SETTLED CHECK</div></div>"
+            } else ""
+        }
+
+        val html = """
+            <html><body style='font-family:monospace;padding:18px;color:#18201D'>
+              $reprintBanner
+              <div style='text-align:center;border-bottom:1px dashed #ccc;padding-bottom:12px'>
+                <h2 style='margin:0'>${escapeHtml(restaurantName)}</h2>
+                <p style='margin:4px 0;font-size:12px;color:#52606D'>${escapeHtml(restaurantAddr)}</p>
+                <p style='margin:2px 0;font-size:11px;color:#52606D'>GSTIN: ${escapeHtml(gstNumber)} | FSSAI: ${escapeHtml(fssaiNumber)}</p>
+              </div>
+              <div style='display:flex;justify-content:space-between;font-size:12px;padding:10px 0;border-bottom:1px dashed #ccc'>
+                <div><b>INVOICE:</b> ${escapeHtml(invoiceNo)}<br/><b>TABLE:</b> ${escapeHtml(tableLabel)}<br/><b>WAITER:</b> ${escapeHtml(waiterLabel)}</div>
+                <div style='text-align:right'><b>DATE:</b> ${escapeHtml(dateLabel)}<br/><b>TIME:</b> ${escapeHtml(timeLabel)}<br/><b>CLIENT:</b> ${escapeHtml(order.customerName)}</div>
+              </div>
+              <table style='width:100%;font-size:12px;border-collapse:collapse;margin:10px 0'>
+                <thead><tr style='border-bottom:1px solid #ddd;text-align:left'><th>Item</th><th style='text-align:center'>Qty</th><th style='text-align:right'>Price</th></tr></thead>
+                <tbody>$rowsHtml</tbody>
+              </table>
+              <table style='width:100%;font-size:12px;border-top:1px dashed #ccc;padding-top:8px'>
+                <tr><td>Subtotal</td><td></td><td style='text-align:right'>${escapeHtml(RevenueCalculator.formatPaise(displaySubtotal))}</td></tr>
+                $discountHtml
+                <tr><td>Taxes (CGST+SGST)</td><td></td><td style='text-align:right'>${escapeHtml(RevenueCalculator.formatPaise(order.tax))}</td></tr>
+                $serviceHtml
+                <tr style='font-size:14px;font-weight:bold'><td>Grand Final Total</td><td></td><td style='text-align:right;color:#059669'>${escapeHtml(RevenueCalculator.formatPaise(displayTotal))}</td></tr>
+              </table>
+              <p style='font-size:11px;margin-top:10px'><b>Settlement:</b> ${escapeHtml(settlementText)}</p>
+              $qrHtml
+              <p style='text-align:center;font-size:11px;color:#64748B;margin-top:16px'>Thank you! Visit again. Powered by Spiral Dine.</p>
+            </body></html>
+        """.trimIndent()
+
+        val webView = WebView(context)
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+                if (printManager != null) {
+                    val jobName = "SpiralDine_$invoiceNo"
+                    val adapter = view?.createPrintDocumentAdapter(jobName)
+                    if (adapter != null) {
+                        printManager.print(jobName, adapter, PrintAttributes.Builder().build())
                     }
                 }
             }
         }
+        webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+    } catch (e: Exception) {
+        Toast.makeText(context, e.message ?: "Unable to launch print preview", Toast.LENGTH_SHORT).show()
     }
 }

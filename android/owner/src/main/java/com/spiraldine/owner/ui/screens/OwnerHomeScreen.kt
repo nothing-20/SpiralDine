@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spiraldine.owner.data.model.OrderRecord
 import com.spiraldine.owner.data.model.RestaurantOverview
+import com.spiraldine.owner.data.model.ShiftClosingRequestRecord
 import com.spiraldine.owner.data.model.UserProfile
 import com.spiraldine.owner.data.util.RevenueCalculator
 import com.spiraldine.owner.theme.*
@@ -45,7 +46,10 @@ fun OwnerHomeScreen(
     onQuickActionClick: (String) -> Unit,
     onNotificationsClick: () -> Unit,
     onProfileClick: () -> Unit,
-    userProfile: UserProfile? = null
+    userProfile: UserProfile? = null,
+    shiftClosingRequests: List<ShiftClosingRequestRecord> = emptyList(),
+    onApproveShiftClosing: (String, String) -> Unit = { _, _ -> },
+    onRejectShiftClosing: (String, String) -> Unit = { _, _ -> }
 ) {
     var showHealthDialog by remember { mutableStateOf(false) }
     var showAnnualDialog by remember { mutableStateOf(false) }
@@ -360,6 +364,15 @@ fun OwnerHomeScreen(
                         }
                     }
                 }
+            }
+
+            // Staff Shift Closing & Cash Handover Approvals (placed right above Live Orders, matching Web Dashboard)
+            item {
+                ShiftClosingApprovalsSection(
+                    requests = shiftClosingRequests,
+                    onApprove = onApproveShiftClosing,
+                    onReject = onRejectShiftClosing
+                )
             }
 
             // Live Orders Header

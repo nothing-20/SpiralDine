@@ -13,11 +13,13 @@ import {
 import { db } from '../../../config/firebase';
 import { useAuth } from '../../../context/AuthContext';
 import { IOrder, IOrderItem, ITable, IPaymentBreakdown, TPaymentStatus, IShiftReport } from '../../../types';
-import { formatPrice, formatTimestamp, getElapsedMinutes } from '../../../utils/format';
+import { formatPrice, formatTimestamp, getElapsedMinutes, formatAddress } from '../../../utils/format';
 import { useCurrency } from '../../../context/CurrencyContext';
 import { logEvent } from '../../../services/eventEngine';
 import { billingService } from '../../../shared/services/billingService';
+import { emailService } from '../../../services/email/emailService';
 import CanonicalBillModal from '../../../shared/ui/billing/CanonicalBillModal';
+import QRCode from 'qrcode';
 
 // UI Kit components
 import Card from '../../../components/ui/Card/Card';
@@ -92,6 +94,12 @@ export const OwnerBilling: React.FC = () => {
   // v1.1 Reprint modal state
   const [isReprintModalOpen, setIsReprintModalOpen] = useState(false);
   const [reprintReason, setReprintReason] = useState('');
+
+  // Email Invoice modal state
+  const [isEmailInvoiceOpen, setIsEmailInvoiceOpen] = useState(false);
+  const [invoiceEmailTarget, setInvoiceEmailTarget] = useState('');
+  const [isSendingInvoiceEmail, setIsSendingInvoiceEmail] = useState(false);
+  const [invoiceQrDataUrl, setInvoiceQrDataUrl] = useState('');
 
   // Selection states for drawers/workspaces
   const [selectedOrder, setSelectedOrder] = useState<IOrder | null>(null);
@@ -742,7 +750,8 @@ export const OwnerBilling: React.FC = () => {
       setIsReprintModalOpen(false);
       setReprintReason('');
       
-      toast.success(`Reprint counter incremented. Print instruction dispatched.`);
+      toast.success(`Reprint Copy #${nextCount} logged — opening print dialog.`);
+      openPrintableInvoice(updatedOrder, { isPdf: false });
       
       logEvent(user.tenantId, {
         eventType: 'Invoice Reprinted',
@@ -1084,8 +1093,414 @@ export const OwnerBilling: React.FC = () => {
     }
   };
 
-  const handleInvoiceAction = (actionName: string) => {
-    toast.success(`${actionName} action dispatched successfully!`);
+  const escapeHtmlStr = (val: string) =>
+    String(val)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const resolveOrderInvoiceSnapshot = (order: IOrder) => {
+    const restaurantDisplayName =
+      tenantSettings?.restaurantName ||
+      tenantSettings?.name ||
+      (order as any)?.restaurantName ||
+      'SpiralDine Restaurant';
+    const restaurantAddrText =
+      formatAddress(tenantSettings?.address) ||
+      [tenantSettings?.address?.street, tenantSettings?.address?.city].filter(Boolean).join(', ') ||
+      tenantSettings?.location ||
+      'Main Dining Outlet';
+    const gstText = tenantSettings?.gstNumber || tenantSettings?.gstin || '07AAAAA1111A1Z1';
+    const fssaiText = tenantSettings?.fssaiNumber || tenantSettings?.fssai || '12345678901234';
+    const invoiceNo =
+      order.invoiceNumber || `INV-${String(order.orderId || '').slice(-6).toUpperCase() || 'TEMP'}`;
+    const tableLabel = `T-${order.tableNumber || 'Walk-In'}`;
+    const waiterLabel = order.waiterName || 'Server';
+    const ts = new Date(order.paidAt || order.createdAt || Date.now());
+    const dateStr = ts.toLocaleDateString();
+    const timeStr = ts.toLocaleTimeString();
+    const customerName = order.customerName || 'Guest';
+    const customerEmail = ((order as any).customerEmail || '') as string;
+    const customerPhone = ((order as any).customerPhone || '') as string;
+
+    const rawTotalField = Number(order.total || 0);
+    const resolvedItems = (order.items || []).map((item: any) => {
+      const qty = Number(item.count ?? item.quantity ?? 1) || 1;
+      const hasCentsField = item.pricePerUnit !== undefined && item.pricePerUnit !== null;
+      const rawUnit = Number(hasCentsField ? item.pricePerUnit : (item.price ?? 0)) || 0;
+      const looksLikeRupees =
+        !hasCentsField && rawUnit > 0 && rawUnit < 1000 && (rawTotalField === 0 || rawTotalField < 15000);
+      const unitCents = looksLikeRupees ? Math.round(rawUnit * 100) : rawUnit;
+      const lineCents = item.isComplimentary ? 0 : unitCents * qty;
+      return {
+        ...item,
+        _qty: qty,
+        _unitCents: unitCents,
+        _lineCents: lineCents,
+      };
+    });
+
+    const fallbackItemsSubtotal = resolvedItems.reduce((acc, it) => acc + it._lineCents, 0);
+    const displaySubtotal = Number(order.subtotal || 0) > 0 ? Number(order.subtotal) : fallbackItemsSubtotal;
+    const displayTax = Number(order.tax || 0);
+    const displayService = Number(order.serviceCharge || 0);
+    const displayDiscount = Number(order.discount || 0);
+    const displayRoundOff = Number(order.roundOff || 0);
+    const displayTotal =
+      rawTotalField > 0
+        ? rawTotalField
+        : Math.max(0, displaySubtotal - displayDiscount + displayTax + displayService + displayRoundOff);
+
+    const m: Partial<IPaymentBreakdown> = order.paymentMethods || {};
+    const parts: string[] = [];
+    if (m.cash) parts.push(`Cash: ${formatVal(m.cash)}`);
+    if (m.upi) parts.push(`UPI: ${formatVal(m.upi)}`);
+    if (m.card) parts.push(`Card: ${formatVal(m.card)}`);
+    if (m.wallet) parts.push(`Wallet: ${formatVal(m.wallet)}`);
+    const settlementText =
+      parts.join(' + ') ||
+      (order.paymentMethod ? String(order.paymentMethod) : '') ||
+      (order.paymentStatus === 'paid' ? 'Paid' : 'Pending Settlement');
+
+    const tenantIdVal = user?.tenantId || (order as any)?.tenantId || '';
+    const orderIdVal = order.orderId || (order as any)?.id || '';
+    const origin =
+      typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'https://dine.spiralworld.in';
+    const verificationUrl =
+      tenantIdVal && orderIdVal
+        ? `${origin}/verify-invoice?tenant=${encodeURIComponent(tenantIdVal)}&order=${encodeURIComponent(
+            orderIdVal
+          )}&inv=${encodeURIComponent(invoiceNo)}`
+        : `${origin}/verify-invoice?inv=${encodeURIComponent(invoiceNo)}`;
+
+    return {
+      restaurantDisplayName,
+      restaurantAddrText,
+      gstText,
+      fssaiText,
+      invoiceNo,
+      verificationUrl,
+      tableLabel,
+      waiterLabel,
+      dateStr,
+      timeStr,
+      customerName,
+      customerEmail,
+      customerPhone,
+      resolvedItems,
+      displaySubtotal,
+      displayTax,
+      displayService,
+      displayDiscount,
+      displayRoundOff,
+      displayTotal,
+      settlementText,
+    };
+  };
+
+  useEffect(() => {
+    if (!isInvoicePreviewOpen || !selectedOrder) {
+      setInvoiceQrDataUrl('');
+      return;
+    }
+    let cancelled = false;
+    const snap = resolveOrderInvoiceSnapshot(selectedOrder);
+    QRCode.toDataURL(snap.verificationUrl, {
+      width: 240,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#18201D', light: '#FFFFFF' },
+    })
+      .then((url) => {
+        if (!cancelled) setInvoiceQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setInvoiceQrDataUrl('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isInvoicePreviewOpen, selectedOrder, user?.tenantId, tenantSettings]);
+
+  const openPrintableInvoice = async (order: IOrder, options: { isPdf?: boolean } = {}) => {
+    const snap = resolveOrderInvoiceSnapshot(order);
+    let qrSrc = invoiceQrDataUrl;
+    if (!qrSrc) {
+      try {
+        qrSrc = await QRCode.toDataURL(snap.verificationUrl, {
+          width: 220,
+          margin: 1,
+          errorCorrectionLevel: 'M',
+          color: { dark: '#18201D', light: '#FFFFFF' },
+        });
+      } catch {
+        qrSrc = '';
+      }
+    }
+    const qrPrintBlock = qrSrc
+      ? `<div style="margin-top:12px;padding:12px;background:#fff;border:1px solid #E5E0D9;border-radius:10px;text-align:center;">
+           <img src="${qrSrc}" alt="Verification QR" style="width:110px;height:110px;display:block;margin:0 auto;" />
+           <div style="font-size:9px;font-weight:700;margin-top:6px;letter-spacing:0.6px;">SCAN TO VERIFY SETTLED CHECK</div>
+         </div>`
+      : '';
+    const reprintBanner = order.reprintCount
+      ? `<div style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:8px;padding:6px 10px;text-align:center;font-weight:700;font-size:11px;letter-spacing:1.2px;margin-bottom:14px;text-transform:uppercase;">Reprint Copy #${order.reprintCount}</div>`
+      : '';
+    const rowsHtml = snap.resolvedItems
+      .map(
+        (it) => `
+        <tr>
+          <td style="padding:6px 6px 6px 0;font-weight:600;">${escapeHtmlStr(it.name)}${
+          it.isComplimentary
+            ? ' <span style="font-size:9px;background:#fef3c7;color:#92400e;padding:1px 4px;border-radius:4px;">COMP</span>'
+            : ''
+        }</td>
+          <td style="padding:6px 4px;text-align:center;color:#52606D;">x${it._qty}</td>
+          <td style="padding:6px 0 6px 6px;text-align:right;font-weight:700;">${escapeHtmlStr(formatVal(it._lineCents))}</td>
+        </tr>`
+      )
+      .join('');
+    const discountHtml =
+      snap.displayDiscount > 0
+        ? `<tr><td style="padding:3px 0;color:#059669;">Discount (${escapeHtmlStr(order.discountLabel || 'Offer')})</td><td style="text-align:right;color:#059669;">-${escapeHtmlStr(formatVal(snap.displayDiscount))}</td></tr>`
+        : '';
+    const roundOffHtml =
+      snap.displayRoundOff !== 0
+        ? `<tr><td style="padding:3px 0;color:#64748B;">Round Off</td><td style="text-align:right;color:#64748B;">${snap.displayRoundOff > 0 ? '+' : ''}${escapeHtmlStr(formatVal(snap.displayRoundOff))}</td></tr>`
+        : '';
+
+    const htmlDoc = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtmlStr(snap.invoiceNo)}</title>
+  <style>
+    @page { margin: 12mm; }
+    body { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; color: #18201D; margin: 0; padding: 16px; background: #fff; }
+    .receipt { max-width: 440px; margin: 0 auto; border: 1px solid #E5E0D9; border-radius: 14px; padding: 20px; background: #FAF8F4; }
+    .divider { border-top: 1px dashed #D8DDD6; margin: 12px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="receipt">
+    ${reprintBanner}
+    <div style="text-align:center;">
+      <div style="font-size:16px;font-weight:800;letter-spacing:1px;text-transform:uppercase;">${escapeHtmlStr(snap.restaurantDisplayName)}</div>
+      <div style="font-size:11px;color:#52606D;margin-top:4px;">${escapeHtmlStr(snap.restaurantAddrText)}</div>
+      <div style="font-size:10px;color:#52606D;font-weight:700;margin-top:4px;">GSTIN: ${escapeHtmlStr(snap.gstText)} · FSSAI: ${escapeHtmlStr(snap.fssaiText)}</div>
+    </div>
+    <div class="divider"></div>
+    <table style="font-size:11px;color:#52606D;">
+      <tr>
+        <td><b>INVOICE NO:</b> ${escapeHtmlStr(snap.invoiceNo)}</td>
+        <td style="text-align:right;"><b>DATE:</b> ${escapeHtmlStr(snap.dateStr)}</td>
+      </tr>
+      <tr>
+        <td><b>TABLE NO:</b> ${escapeHtmlStr(snap.tableLabel)}</td>
+        <td style="text-align:right;"><b>TIME:</b> ${escapeHtmlStr(snap.timeStr)}</td>
+      </tr>
+      <tr>
+        <td><b>WAITER:</b> ${escapeHtmlStr(snap.waiterLabel)}</td>
+        <td style="text-align:right;"><b>CLIENT:</b> ${escapeHtmlStr(snap.customerName)}</td>
+      </tr>
+    </table>
+    <div class="divider"></div>
+    <table>
+      <thead>
+        <tr style="font-size:10px;color:#64748B;text-transform:uppercase;border-bottom:1px solid #E5E0D9;">
+          <th style="text-align:left;padding-bottom:6px;">Item Description</th>
+          <th style="text-align:center;padding-bottom:6px;">Qty</th>
+          <th style="text-align:right;padding-bottom:6px;">Price</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+    <div class="divider"></div>
+    <table style="font-size:12px;">
+      <tr><td style="padding:3px 0;color:#52606D;">Subtotal</td><td style="text-align:right;font-weight:600;">${escapeHtmlStr(formatVal(snap.displaySubtotal))}</td></tr>
+      ${discountHtml}
+      <tr><td style="padding:3px 0;color:#52606D;">Taxes (CGST+SGST)</td><td style="text-align:right;font-weight:600;">${escapeHtmlStr(formatVal(snap.displayTax))}</td></tr>
+      <tr><td style="padding:3px 0;color:#52606D;">Service Charge</td><td style="text-align:right;font-weight:600;">${escapeHtmlStr(formatVal(snap.displayService))}</td></tr>
+      ${roundOffHtml}
+      <tr style="border-top:1px solid #E5E0D9;font-size:14px;font-weight:800;">
+        <td style="padding-top:8px;">Grand Final Total</td>
+        <td style="padding-top:8px;text-align:right;color:#059669;">${escapeHtmlStr(formatVal(snap.displayTotal))}</td>
+      </tr>
+    </table>
+    <div style="margin-top:12px;padding:10px;background:#fff;border:1px solid #E5E0D9;border-radius:10px;font-size:11px;">
+      <div style="font-weight:700;color:#52606D;text-transform:uppercase;font-size:9px;">Settlement Info</div>
+      <div style="font-weight:700;margin-top:2px;">${escapeHtmlStr(snap.settlementText)}</div>
+    </div>
+    ${qrPrintBlock}
+    <div style="text-align:center;font-size:10px;color:#64748B;margin-top:14px;">
+      Thank you! Visit again. · Powered by Spiral Dine
+    </div>
+  </div>
+</body>
+</html>`;
+
+    const prevTitle = document.title;
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.srcdoc = htmlDoc;
+
+    const cleanup = () => {
+      document.title = prevTitle;
+      setTimeout(() => {
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      }, 500);
+    };
+
+    iframe.onload = () => {
+      try {
+        document.title = snap.invoiceNo;
+        const win = iframe.contentWindow;
+        if (!win) {
+          cleanup();
+          toast.error('Unable to open print preview.');
+          return;
+        }
+        win.onafterprint = cleanup;
+        win.focus();
+        win.print();
+        if (options.isPdf) {
+          toast.success(`Select "Save as PDF" in the print dialog to save ${snap.invoiceNo}.pdf`);
+        }
+        setTimeout(cleanup, 60000);
+      } catch (err) {
+        cleanup();
+        console.error(err);
+        toast.error('Print preview failed to open.');
+      }
+    };
+
+    document.body.appendChild(iframe);
+  };
+
+  const buildWhatsAppShareText = (order: IOrder) => {
+    const s = resolveOrderInvoiceSnapshot(order);
+    const lines = [
+      `*${s.restaurantDisplayName}* — Settlement Invoice`,
+      `Invoice: *${s.invoiceNo}* | Table: ${s.tableLabel}`,
+      `Guest: ${s.customerName} | Waiter: ${s.waiterLabel}`,
+      `Date: ${s.dateStr} ${s.timeStr}`,
+      `--------------------------------`,
+      ...s.resolvedItems.map((it) => `${it._qty}x ${it.name} — ${formatVal(it._lineCents)}`),
+      `--------------------------------`,
+      `Subtotal: ${formatVal(s.displaySubtotal)}`,
+      ...(s.displayDiscount > 0 ? [`Discount: -${formatVal(s.displayDiscount)}`] : []),
+      `Taxes (CGST+SGST): ${formatVal(s.displayTax)}`,
+      ...(s.displayService > 0 ? [`Service Charge: ${formatVal(s.displayService)}`] : []),
+      `*Grand Final Total: ${formatVal(s.displayTotal)}*`,
+      `Settlement: ${s.settlementText}`,
+      `Verify Receipt: ${s.verificationUrl}`,
+      `Thank you for dining with us!`,
+    ];
+    return lines.join('\n');
+  };
+
+  const handleSendInvoiceEmailSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedOrder) return;
+    const recipient = invoiceEmailTarget.trim();
+    if (!recipient || !/\S+@\S+\.\S+/.test(recipient)) {
+      toast.error('Please enter a valid customer email address.');
+      return;
+    }
+
+    const snap = resolveOrderInvoiceSnapshot(selectedOrder);
+    setIsSendingInvoiceEmail(true);
+    try {
+      const resp = await emailService.sendInvoiceEmail({
+        email: recipient,
+        customerName: snap.customerName,
+        invoiceId: snap.invoiceNo,
+        items: snap.resolvedItems.map((it) => ({
+          name: it.name,
+          quantity: it._qty,
+          price: formatVal(it._lineCents),
+        })),
+        subtotal: formatVal(snap.displaySubtotal),
+        tax: formatVal(snap.displayTax),
+        total: formatVal(snap.displayTotal),
+      });
+
+      if ((resp as any)?.emailSent === false || (resp as any)?.warning) {
+        const subject = encodeURIComponent(`Invoice Receipt #${snap.invoiceNo} — ${snap.restaurantDisplayName}`);
+        const body = encodeURIComponent(buildWhatsAppShareText(selectedOrder).replace(/\*/g, ''));
+        window.location.href = `mailto:${encodeURIComponent(recipient)}?subject=${subject}&body=${body}`;
+        toast.success(`Opened your email app to send ${snap.invoiceNo} to ${recipient}.`);
+      } else {
+        toast.success(`Invoice #${snap.invoiceNo} emailed to ${recipient}!`);
+      }
+
+      if (user?.tenantId) {
+        logEvent(user.tenantId, {
+          eventType: 'Invoice Emailed',
+          eventCategory: 'Billing',
+          performedBy: user.displayName || user.email || 'Owner',
+          performedByRole: user.role || 'owner',
+          orderId: selectedOrder.orderId,
+          tableNumber: selectedOrder.tableNumber,
+          title: 'Invoice Emailed',
+          description: `Invoice ${snap.invoiceNo} dispatched to ${recipient}.`,
+        });
+      }
+      setIsEmailInvoiceOpen(false);
+    } catch (err: any) {
+      console.warn('Email API failed, opening mailto fallback:', err);
+      const subject = encodeURIComponent(`Invoice Receipt #${snap.invoiceNo} — ${snap.restaurantDisplayName}`);
+      const body = encodeURIComponent(buildWhatsAppShareText(selectedOrder).replace(/\*/g, ''));
+      window.location.href = `mailto:${encodeURIComponent(recipient)}?subject=${subject}&body=${body}`;
+      toast.success(`Opened default mail client for ${recipient}.`);
+      setIsEmailInvoiceOpen(false);
+    } finally {
+      setIsSendingInvoiceEmail(false);
+    }
+  };
+
+  const handleInvoiceAction = async (actionName: 'Print' | 'PDF' | 'Email' | 'WhatsApp') => {
+    if (!selectedOrder) return;
+    if (actionName === 'Print') {
+      openPrintableInvoice(selectedOrder, { isPdf: false });
+      return;
+    }
+    if (actionName === 'PDF') {
+      openPrintableInvoice(selectedOrder, { isPdf: true });
+      return;
+    }
+    if (actionName === 'Email') {
+      setInvoiceEmailTarget(((selectedOrder as any).customerEmail || '').trim());
+      setIsEmailInvoiceOpen(true);
+      return;
+    }
+    if (actionName === 'WhatsApp') {
+      const text = buildWhatsAppShareText(selectedOrder);
+      const rawPhone = String((selectedOrder as any).customerPhone || '').replace(/\D/g, '');
+      const waUrl = rawPhone.length >= 10
+        ? `https://wa.me/${rawPhone}?text=${encodeURIComponent(text)}`
+        : `https://wa.me/?text=${encodeURIComponent(text)}`;
+      const opened = window.open(waUrl, '_blank', 'noopener,noreferrer');
+      if (!opened) {
+        try {
+          await navigator.clipboard.writeText(text);
+          toast.success('Invoice receipt copied to clipboard for WhatsApp!');
+        } catch {
+          toast.error('Allow pop-ups to open WhatsApp Web.');
+        }
+      } else {
+        toast.success('Opening WhatsApp with formatted invoice receipt.');
+      }
+    }
   };
 
   const filteredPaidBills = useMemo(() => {
@@ -1680,132 +2095,249 @@ export const OwnerBilling: React.FC = () => {
           {activeTab === 'sales_summary' && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <Card className="p-5 border-slate-850 bg-slate-900/40 space-y-4">
-                  <div>
-                    <h3 className="font-display font-bold text-xs text-slate-455 uppercase tracking-widest">Payments Distribution</h3>
-                    <p className="text-[10px] text-slate-500 mt-0.5">Summary of settled payment modes today.</p>
-                  </div>
-                  
+                <Card className="p-5 border-[#E5E0D9] bg-white shadow-sm space-y-4">
                   {(() => {
                     let cash = 0, upi = 0, card = 0, wallet = 0;
                     transactions.forEach(t => {
                       const m = t.paymentMethods || {};
-                      cash += m.cash || 0;
-                      upi += m.upi || 0;
-                      card += m.card || 0;
-                      wallet += m.wallet || 0;
+                      const mTotal = (m.cash || 0) + (m.upi || 0) + (m.card || 0) + (m.wallet || 0);
+                      if (mTotal > 0) {
+                        cash += m.cash || 0;
+                        upi += m.upi || 0;
+                        card += m.card || 0;
+                        wallet += m.wallet || 0;
+                      } else {
+                        const amt = Number(t.total || t.amount || 0);
+                        const pm = String(t.paymentMethod || '').toLowerCase();
+                        if (pm.includes('upi')) upi += amt;
+                        else if (pm.includes('card')) card += amt;
+                        else if (pm.includes('wallet')) wallet += amt;
+                        else cash += amt;
+                      }
                     });
-                    const total = cash + upi + card + wallet || 1;
+                    const rawTotal = cash + upi + card + wallet;
+                    const total = rawTotal || 1;
+                    const paymentModes = [
+                      {
+                        key: 'cash',
+                        label: 'Cash',
+                        amount: cash,
+                        icon: DollarSign,
+                        iconClass: 'text-emerald-600',
+                        iconBg: 'bg-emerald-50 border-emerald-200',
+                        trackBg: 'bg-emerald-50 border border-emerald-200/70',
+                        barBg: 'bg-gradient-to-r from-emerald-500 to-teal-500',
+                        badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      },
+                      {
+                        key: 'upi',
+                        label: 'UPI',
+                        amount: upi,
+                        icon: Smartphone,
+                        iconClass: 'text-sky-600',
+                        iconBg: 'bg-sky-50 border-sky-200',
+                        trackBg: 'bg-sky-50 border border-sky-200/70',
+                        barBg: 'bg-gradient-to-r from-sky-500 to-blue-500',
+                        badgeClass: 'bg-sky-50 text-sky-700 border-sky-200'
+                      },
+                      {
+                        key: 'card',
+                        label: 'Credit/Debit Card',
+                        amount: card,
+                        icon: CreditCard,
+                        iconClass: 'text-amber-600',
+                        iconBg: 'bg-amber-50 border-amber-200',
+                        trackBg: 'bg-amber-50 border border-amber-200/70',
+                        barBg: 'bg-gradient-to-r from-amber-400 to-orange-500',
+                        badgeClass: 'bg-amber-50 text-amber-700 border-amber-200'
+                      },
+                      {
+                        key: 'wallet',
+                        label: 'Digital Wallets',
+                        amount: wallet,
+                        icon: Wallet,
+                        iconClass: 'text-violet-600',
+                        iconBg: 'bg-violet-50 border-violet-200',
+                        trackBg: 'bg-violet-50 border border-violet-200/70',
+                        barBg: 'bg-gradient-to-r from-violet-500 to-purple-500',
+                        badgeClass: 'bg-violet-50 text-violet-700 border-violet-200'
+                      }
+                    ];
 
                     return (
-                      <div className="space-y-3.5 text-xs">
-                        <div className="space-y-1">
-                          <div className="flex justify-between font-semibold text-slate-350">
-                            <span className="flex items-center gap-1.5"><DollarSign className="w-3.5 h-3.5 text-emerald-400" /> Cash</span>
-                            <span>{formatVal(cash)} ({Math.round(cash / total * 100)}%)</span>
+                      <>
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h3 className="font-display font-bold text-xs text-[#6B726E] uppercase tracking-widest">Payments Distribution</h3>
+                            <p className="text-[11px] text-[#848C88] mt-0.5">Summary of settled payment modes.</p>
                           </div>
-                          <div className="w-full bg-slate-950 h-1.5 rounded-full overflow-hidden">
-                            <div className="bg-emerald-455 h-full rounded-full" style={{ width: `${(cash / total * 100)}%` }} />
-                          </div>
+                          <span className="px-2.5 py-1 rounded-full bg-[#FAF8F4] border border-[#E5E0D9] text-[11px] font-bold text-[#18201D] shrink-0">
+                            {formatVal(rawTotal)}
+                          </span>
                         </div>
 
-                        <div className="space-y-1">
-                          <div className="flex justify-between font-semibold text-slate-350">
-                            <span className="flex items-center gap-1.5"><Smartphone className="w-3.5 h-3.5 text-sky-400" /> UPI</span>
-                            <span>{formatVal(upi)} ({Math.round(upi / total * 100)}%)</span>
-                          </div>
-                          <div className="w-full bg-slate-950 h-1.5 rounded-full overflow-hidden">
-                            <div className="bg-sky-500 h-full rounded-full" style={{ width: `${(upi / total * 100)}%` }} />
-                          </div>
+                        <div className="w-full h-3 rounded-full bg-[#F4F1EA] border border-[#E5E0D9] p-0.5 flex gap-0.5 overflow-hidden">
+                          {rawTotal > 0 ? (
+                            paymentModes.map((mode) => {
+                              const pct = (mode.amount / total) * 100;
+                              if (pct <= 0) return null;
+                              return (
+                                <div
+                                  key={mode.key}
+                                  className={`${mode.barBg} h-full rounded-full transition-all duration-500`}
+                                  style={{ width: `${pct}%` }}
+                                  title={`${mode.label}: ${formatVal(mode.amount)} (${Math.round(pct)}%)`}
+                                />
+                              );
+                            })
+                          ) : (
+                            <div className="w-full h-full rounded-full bg-[#E5E0D9]/60" />
+                          )}
                         </div>
 
-                        <div className="space-y-1">
-                          <div className="flex justify-between font-semibold text-slate-350">
-                            <span className="flex items-center gap-1.5"><CreditCard className="w-3.5 h-3.5 text-amber-400" /> Credit/Debit Card</span>
-                            <span>{formatVal(card)} ({Math.round(card / total * 100)}%)</span>
-                          </div>
-                          <div className="w-full bg-slate-950 h-1.5 rounded-full overflow-hidden">
-                            <div className="bg-amber-500 h-full rounded-full" style={{ width: `${(card / total * 100)}%` }} />
-                          </div>
+                        <div className="space-y-3.5 text-xs">
+                          {paymentModes.map((mode) => {
+                            const Icon = mode.icon;
+                            const pctExact = rawTotal > 0 ? (mode.amount / total) * 100 : 0;
+                            const pctRounded = Math.round(pctExact);
+                            return (
+                              <div key={mode.key} className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-2 font-semibold text-[#18201D]">
+                                  <span className="flex items-center gap-2">
+                                    <span className={`w-6 h-6 rounded-lg border flex items-center justify-center ${mode.iconBg}`}>
+                                      <Icon className={`w-3.5 h-3.5 ${mode.iconClass}`} />
+                                    </span>
+                                    <span>{mode.label}</span>
+                                  </span>
+                                  <span className="flex items-center gap-1.5">
+                                    <span className="font-bold text-[#18201D]">{formatVal(mode.amount)}</span>
+                                    <span className={`px-1.5 py-0.5 rounded-full border text-[10px] font-bold ${mode.badgeClass}`}>
+                                      {pctRounded}%
+                                    </span>
+                                  </span>
+                                </div>
+                                <div className={`w-full h-2 rounded-full overflow-hidden ${mode.trackBg}`}>
+                                  <div
+                                    className={`${mode.barBg} h-full rounded-full transition-all duration-500`}
+                                    style={{ width: `${pctExact}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
-
-                        <div className="space-y-1">
-                          <div className="flex justify-between font-semibold text-slate-355">
-                            <span className="flex items-center gap-1.5"><Wallet className="w-3.5 h-3.5 text-purple-400" /> Digital Wallets</span>
-                            <span>{formatVal(wallet)} ({Math.round(wallet / total * 100)}%)</span>
-                          </div>
-                          <div className="w-full bg-slate-950 h-1.5 rounded-full overflow-hidden">
-                            <div className="bg-purple-500 h-full rounded-full" style={{ width: `${(wallet / total * 100)}%` }} />
-                          </div>
-                        </div>
-                      </div>
+                      </>
                     );
                   })()}
                 </Card>
 
-                <Card className="p-5 border-slate-855 bg-slate-900/40 space-y-4">
-                  <div>
-                    <h3 className="font-display font-bold text-xs text-slate-455 uppercase tracking-widest">Peak Billing Times</h3>
-                    <p className="text-[10px] text-slate-500 mt-0.5">Transactions clustered hourly today.</p>
-                  </div>
-
+                <Card className="p-5 border-[#E5E0D9] bg-white shadow-sm space-y-4">
                   {(() => {
+                    const slotPalette = [
+                      { bar: 'bg-gradient-to-r from-emerald-400 to-teal-500', track: 'bg-emerald-50/80 border-emerald-200/70', pill: 'text-emerald-700 bg-emerald-100/80' },
+                      { bar: 'bg-gradient-to-r from-sky-400 to-blue-500', track: 'bg-sky-50/80 border-sky-200/70', pill: 'text-sky-700 bg-sky-100/80' },
+                      { bar: 'bg-gradient-to-r from-indigo-400 to-violet-500', track: 'bg-indigo-50/80 border-indigo-200/70', pill: 'text-indigo-700 bg-indigo-100/80' },
+                      { bar: 'bg-gradient-to-r from-amber-400 to-orange-500', track: 'bg-amber-50/80 border-amber-200/70', pill: 'text-amber-700 bg-amber-100/80' },
+                      { bar: 'bg-gradient-to-r from-rose-400 to-pink-500', track: 'bg-rose-50/80 border-rose-200/70', pill: 'text-rose-700 bg-rose-100/80' },
+                      { bar: 'bg-gradient-to-r from-[#D96240] to-red-500', track: 'bg-orange-50/80 border-orange-200/70', pill: 'text-[#B84D30] bg-orange-100/80' },
+                      { bar: 'bg-gradient-to-r from-purple-500 to-fuchsia-500', track: 'bg-purple-50/80 border-purple-200/70', pill: 'text-purple-700 bg-purple-100/80' },
+                      { bar: 'bg-gradient-to-r from-cyan-500 to-teal-500', track: 'bg-cyan-50/80 border-cyan-200/70', pill: 'text-cyan-700 bg-cyan-100/80' }
+                    ];
                     const hoursArray = Array.from({ length: 8 }, (_, i) => 9 + i * 2);
-                    const counts = hoursArray.map(h => {
+                    const counts = hoursArray.map((h, idx) => {
+                      const endHour = (h + 2) % 24;
                       const matchCount = transactions.filter(t => {
-                        const date = new Date(t.createdAt);
+                        const rawCreated = t.createdAt;
+                        const date = typeof rawCreated?.toDate === 'function' ? rawCreated.toDate() : new Date(rawCreated);
+                        if (!date || isNaN(date.getTime())) return false;
                         const hour = date.getHours();
+                        if (h === 23) return hour === 23 || hour === 0;
                         return hour >= h && hour < h + 2;
                       }).length;
-                      return { hourLabel: `${h}:00 - ${h+2}:00`, count: matchCount };
+                      const endLabel = endHour === 1 ? '01:00' : `${endHour}:00`;
+                      return {
+                        hourLabel: `${h}:00 - ${endLabel}`,
+                        count: matchCount,
+                        palette: slotPalette[idx % slotPalette.length]
+                      };
                     });
-                    const maxCount = Math.max(...counts.map(c => c.count), 1);
+                    const maxRaw = Math.max(...counts.map(c => c.count), 0);
+                    const maxCount = Math.max(maxRaw, 1);
+                    const peakSlot = maxRaw > 0 ? counts.find(c => c.count === maxRaw) : null;
 
                     return (
-                      <div className="space-y-2.5 text-xs">
-                        {counts.map((c, i) => (
-                          <div key={i} className="flex items-center gap-3">
-                            <span className="text-[10px] text-slate-500 font-semibold w-24 shrink-0">{c.hourLabel}</span>
-                            <div className="flex-1 bg-slate-950 h-3 rounded-md overflow-hidden relative flex items-center px-1">
-                              <div className="bg-primary/20 h-full rounded-md absolute left-0 top-0 transition-all duration-300" style={{ width: `${(c.count / maxCount * 100)}%` }} />
-                              <span className="text-[9px] font-bold text-slate-300 z-10">{c.count} bills</span>
-                            </div>
+                      <>
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h3 className="font-display font-bold text-xs text-[#6B726E] uppercase tracking-widest">Peak Billing Times</h3>
+                            <p className="text-[11px] text-[#848C88] mt-0.5">Transactions clustered in 2-hour windows.</p>
                           </div>
-                        ))}
-                      </div>
+                          {peakSlot && (
+                            <span className="px-2.5 py-1 rounded-full bg-[#FDF3EE] border border-[#F5D6C8] text-[10px] font-bold text-[#D96240] shrink-0">
+                              Peak: {peakSlot.hourLabel}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="space-y-2.5 text-xs">
+                          {counts.map((c, i) => {
+                            const widthPct = c.count > 0 ? Math.max((c.count / maxCount) * 100, 10) : 0;
+                            return (
+                              <div key={i} className="flex items-center gap-2.5">
+                                <span className="text-[11px] text-[#5C6460] font-semibold w-24 shrink-0 tabular-nums">{c.hourLabel}</span>
+                                <div className={`flex-1 h-6 rounded-lg border overflow-hidden relative flex items-center ${c.palette.track}`}>
+                                  {widthPct > 0 && (
+                                    <div
+                                      className={`${c.palette.bar} h-full rounded-md transition-all duration-500`}
+                                      style={{ width: `${widthPct}%` }}
+                                    />
+                                  )}
+                                  <span
+                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-md absolute right-1.5 ${
+                                      c.count > 0 ? c.palette.pill : 'text-[#848C88]'
+                                    }`}
+                                  >
+                                    {c.count} {c.count === 1 ? 'bill' : 'bills'}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </>
                     );
                   })()}
                 </Card>
 
-                <Card className="p-5 border-slate-855 bg-slate-900/40 flex flex-col justify-between">
+                <Card className="p-5 border-[#E5E0D9] bg-white shadow-sm flex flex-col justify-between">
                   <div className="space-y-4">
                     <div>
-                      <h3 className="font-display font-bold text-xs text-slate-455 uppercase tracking-widest">Turnaround Performance</h3>
-                      <p className="text-[10px] text-slate-500 mt-0.5">Averages across billing requests today.</p>
+                      <h3 className="font-display font-bold text-xs text-[#6B726E] uppercase tracking-widest">Turnaround Performance</h3>
+                      <p className="text-[11px] text-[#848C88] mt-0.5">Averages across billing requests today.</p>
                     </div>
 
-                    <div className="space-y-3.5 text-xs font-semibold text-slate-450">
-                      <div className="flex justify-between">
-                        <span>Avg Service Waiter Handoff:</span>
-                        <span className="text-textPearl">4.2 min avg</span>
+                    <div className="space-y-3 text-xs font-semibold">
+                      <div className="flex items-center justify-between py-1.5 border-b border-[#F2EFEA]">
+                        <span className="text-[#5C6460]">Avg Service Waiter Handoff:</span>
+                        <span className="px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-700 font-bold">4.2 min avg</span>
                       </div>
-                      <div className="flex justify-between">
-                        <span>Checkout Response Time:</span>
-                        <span className="text-textPearl">3.5 min avg</span>
+                      <div className="flex items-center justify-between py-1.5 border-b border-[#F2EFEA]">
+                        <span className="text-[#5C6460]">Checkout Response Time:</span>
+                        <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 font-bold">3.5 min avg</span>
                       </div>
-                      <div className="flex justify-between">
-                        <span>Today's Total Cashiers:</span>
-                        <span className="text-textPearl">1 active</span>
+                      <div className="flex items-center justify-between py-1.5 border-b border-[#F2EFEA]">
+                        <span className="text-[#5C6460]">Today's Total Cashiers:</span>
+                        <span className="px-2 py-0.5 rounded-full bg-violet-50 border border-violet-200 text-violet-700 font-bold">1 active</span>
                       </div>
-                      <div className="flex justify-between">
-                        <span>Invoice Settled count:</span>
-                        <span className="text-emerald-455 font-bold">{stats.paidCount} settles</span>
+                      <div className="flex items-center justify-between py-1.5">
+                        <span className="text-[#5C6460]">Invoice Settled count:</span>
+                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold">{stats.paidCount} settles</span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="p-3 bg-primary/5 border border-primary/10 rounded-xl mt-4 flex items-center space-x-2 text-[10px] text-primary">
-                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <div className="p-3 bg-[#FDF3EE] border border-[#F5D6C8] rounded-xl mt-4 flex items-center space-x-2 text-[11px] font-medium text-[#B84D30]">
+                    <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#D96240]" />
                     <span>Real-time analytical summaries prepared for future BI module.</span>
                   </div>
                 </Card>
@@ -1824,32 +2356,32 @@ export const OwnerBilling: React.FC = () => {
         size="md"
       >
         {selectedShiftReport && (
-          <div className="space-y-4 text-left text-xs font-mono">
-            <div className="border-b border-slate-800 pb-3 text-center">
-              <h3 className="font-bold text-textPearl text-sm">SHIFT REPORT SUMMARY</h3>
-              <p className="text-[10px] text-slate-500 mt-1">Date: {new Date(selectedShiftReport.openingTime).toLocaleDateString()}</p>
-              <p className="text-[10px] text-slate-500">Operator: {selectedShiftReport.operator}</p>
+          <div className="space-y-4 text-left text-xs font-mono text-[#18201D]">
+            <div className="border-b border-[#E5E0D9] pb-3 text-center">
+              <h3 className="font-bold text-[#18201D] text-sm">SHIFT REPORT SUMMARY</h3>
+              <p className="text-[10px] text-[#52606D] mt-1">Date: {new Date(selectedShiftReport.openingTime).toLocaleDateString()}</p>
+              <p className="text-[10px] text-[#52606D]">Operator: {selectedShiftReport.operator}</p>
             </div>
 
-            <div className="space-y-2 border-b border-slate-850 pb-3">
+            <div className="space-y-2 border-b border-[#E5E0D9] pb-3 text-[#52606D]">
               <div className="flex justify-between">
                 <span>Shift Status:</span>
-                <span className="font-bold uppercase text-primary">{selectedShiftReport.status}</span>
+                <span className="font-bold uppercase text-[#C9533B]">{selectedShiftReport.status}</span>
               </div>
               <div className="flex justify-between">
                 <span>Opening Time:</span>
-                <span>{formatTimestamp(selectedShiftReport.openingTime)}</span>
+                <span className="text-[#18201D]">{formatTimestamp(selectedShiftReport.openingTime)}</span>
               </div>
               {selectedShiftReport.closingTime && (
                 <div className="flex justify-between">
                   <span>Closing Time:</span>
-                  <span>{formatTimestamp(selectedShiftReport.closingTime)}</span>
+                  <span className="text-[#18201D]">{formatTimestamp(selectedShiftReport.closingTime)}</span>
                 </div>
               )}
             </div>
 
-            <div className="space-y-1.5 border-b border-slate-850 pb-3">
-              <div className="flex justify-between font-bold text-textPearl mb-1">
+            <div className="space-y-1.5 border-b border-[#E5E0D9] pb-3">
+              <div className="flex justify-between font-bold text-[#18201D] mb-1">
                 <span>PAYMENT METRICS</span>
                 <span>TOTALS</span>
               </div>
@@ -1857,7 +2389,7 @@ export const OwnerBilling: React.FC = () => {
                 <span>Opening Cash:</span>
                 <span>{formatVal(selectedShiftReport.openingCash)}</span>
               </div>
-              <div className="flex justify-between text-slate-350">
+              <div className="flex justify-between text-[#18201D]">
                 <span>Cash Sales:</span>
                 <span>+{formatVal(selectedShiftReport.cashSales)}</span>
               </div>
@@ -1873,34 +2405,34 @@ export const OwnerBilling: React.FC = () => {
                 <span>Wallet Payments:</span>
                 <span>{formatVal(selectedShiftReport.walletSales)}</span>
               </div>
-              <div className="flex justify-between text-red-400">
+              <div className="flex justify-between text-red-600">
                 <span>Refunds Settled:</span>
                 <span>-{formatVal(selectedShiftReport.totalRefunds)}</span>
               </div>
-              <div className="flex justify-between text-red-400">
+              <div className="flex justify-between text-red-600">
                 <span>Discounts Issued:</span>
                 <span>-{formatVal(selectedShiftReport.totalDiscounts)}</span>
               </div>
-              <div className="flex justify-between text-amber-400">
+              <div className="flex justify-between text-amber-700">
                 <span>Complimentary Value:</span>
                 <span>{formatVal(selectedShiftReport.totalComplimentaryValue)}</span>
               </div>
             </div>
 
             {selectedShiftReport.status === 'closed' && (
-              <div className="space-y-1.5 border-b border-slate-850 pb-3 font-bold">
-                <div className="flex justify-between text-slate-450">
+              <div className="p-3 bg-[#FAF8F4] border border-[#E5E0D9] rounded-xl space-y-1.5 font-bold">
+                <div className="flex justify-between text-[#52606D]">
                   <span>Expected Cash Balance:</span>
                   <span>{formatVal(selectedShiftReport.expectedClosingCash)}</span>
                 </div>
-                <div className="flex justify-between text-textPearl">
+                <div className="flex justify-between text-[#18201D]">
                   <span>Actual Cash Drawer Total:</span>
                   <span>{formatVal(selectedShiftReport.actualClosingCash || 0)}</span>
                 </div>
                 {selectedShiftReport.difference !== undefined && (
                   <div className="flex justify-between text-sm">
                     <span>Discrepancy:</span>
-                    <span className={selectedShiftReport.difference === 0 ? 'text-emerald-455' : selectedShiftReport.difference < 0 ? 'text-red-400' : 'text-amber-400'}>
+                    <span className={selectedShiftReport.difference === 0 ? 'text-[#059669]' : selectedShiftReport.difference < 0 ? 'text-red-600' : 'text-amber-700'}>
                       {selectedShiftReport.difference > 0 ? '+' : ''}{formatVal(selectedShiftReport.difference)}
                     </span>
                   </div>
@@ -1910,7 +2442,7 @@ export const OwnerBilling: React.FC = () => {
 
             <Button 
               onClick={() => setSelectedShiftReport(null)}
-              className="w-full py-2 font-bold"
+              className="w-full py-2.5 font-bold bg-[#C9533B] hover:bg-[#A94332] text-white"
             >
               Close Shift Summary
             </Button>
@@ -1975,111 +2507,127 @@ export const OwnerBilling: React.FC = () => {
         isOpen={isCheckoutOpen}
         onClose={() => setIsCheckoutOpen(false)}
         title={`Checkout Desk — Table ${selectedOrder?.tableNumber || ''}`}
-        size="lg"
+        size="4xl"
       >
         {selectedOrder && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-left text-xs max-h-[80vh] overflow-y-auto">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 text-left text-xs">
             
-            <div className="space-y-4">
+            {/* Left Column: Ordered Items Checklist */}
+            <div className="lg:col-span-7 space-y-4 min-w-0">
               <div className="flex justify-between items-center">
-                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Ordered Items checklist</span>
+                <span className="text-[11px] text-[#52606D] font-bold uppercase tracking-wider">Ordered Items Checklist</span>
                 <Badge variant="primary">{selectedOrder.items.length} items</Badge>
               </div>
 
-              <div className="border border-slate-850 bg-slate-950/20 rounded-xl divide-y divide-slate-850 max-h-64 overflow-y-auto">
+              <div className="border border-[#E5E0D9] bg-[#FAF8F4] rounded-2xl divide-y divide-[#E5E0D9] max-h-[380px] overflow-y-auto overflow-x-hidden">
                 {selectedOrder.items.map((item) => (
-                  <div key={item.itemId} className="p-3 flex justify-between items-center gap-3">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-textPearl truncate block">{item.name}</span>
+                  <div key={item.itemId} className="p-3.5 space-y-2.5 bg-white/70 hover:bg-white transition-colors">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-bold text-sm text-[#18201D] leading-snug break-words">{item.name}</span>
+                          {item.isComplimentary && (
+                            <Badge variant="warning" className="text-[9px] tracking-wider uppercase font-bold py-0.5">COMPLIMENTARY</Badge>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-[#64748B] block mt-0.5">{formatVal(item.pricePerUnit)} each</span>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <span className={`font-bold text-sm tabular-nums ${item.isComplimentary ? 'line-through text-[#94A3B8] text-xs' : 'text-[#18201D]'}`}>
+                          {formatVal(item.pricePerUnit * item.count)}
+                        </span>
                         {item.isComplimentary && (
-                          <Badge variant="warning" className="text-[8px] tracking-wider uppercase font-bold py-0.5">COMPLIMENTARY</Badge>
+                          <span className="block text-[11px] font-bold text-[#059669] tabular-nums">{formatVal(0)}</span>
                         )}
                       </div>
-                      <span className="text-[10px] text-slate-500">{formatVal(item.pricePerUnit)} each</span>
-                    </div>
-                    
-                    <div className="flex items-center space-x-2">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleModifyQuantity(item, -1)}
-                        className="p-1 border border-slate-800 text-slate-400 hover:text-red-500"
-                        disabled={item.isComplimentary}
-                      >
-                        <Minus className="w-3 h-3" />
-                      </Button>
-                      <span className="font-mono font-bold text-textPearl w-6 text-center">{item.count}</span>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleModifyQuantity(item, 1)}
-                        className="p-1 border border-slate-800 text-slate-400 hover:text-emerald-500"
-                        disabled={item.isComplimentary}
-                      >
-                        <Plus className="w-3 h-3" />
-                      </Button>
                     </div>
 
-                    <div className="text-right w-20">
-                      <span className={`font-semibold ${item.isComplimentary ? 'line-through text-slate-600 text-[10px]' : 'text-slate-350'}`}>
-                        {formatVal(item.pricePerUnit * item.count)}
-                      </span>
-                      {item.isComplimentary && (
-                        <span className="block text-[10px] font-bold text-emerald-450">{formatVal(0)}</span>
-                      )}
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <div className="inline-flex items-center gap-1.5 bg-[#FAF8F4] border border-[#E5E0D9] rounded-xl px-1.5 py-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleModifyQuantity(item, -1)}
+                          className="h-7 w-7 p-0 rounded-lg text-[#52606D] hover:text-red-600 hover:bg-red-50"
+                          disabled={item.isComplimentary}
+                          title="Decrease quantity"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </Button>
+                        <span className="font-mono font-bold text-xs text-[#18201D] w-7 text-center tabular-nums">{item.count}</span>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleModifyQuantity(item, 1)}
+                          className="h-7 w-7 p-0 rounded-lg text-[#52606D] hover:text-emerald-600 hover:bg-emerald-50"
+                          disabled={item.isComplimentary}
+                          title="Increase quantity"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        {isAuthorizedOwner && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              if (item.isComplimentary) {
+                                toast.error('Item is already complimentary.');
+                                return;
+                              }
+                              setComplimentaryItemTarget(item);
+                              setComplimentaryReason('');
+                              setIsComplimentaryModalOpen(true);
+                            }}
+                            className={`h-8 px-2.5 rounded-lg border text-[11px] font-semibold ${
+                              item.isComplimentary
+                                ? 'border-amber-300 bg-amber-50 text-amber-700'
+                                : 'border-[#E5E0D9] bg-white text-[#52606D] hover:text-amber-700 hover:bg-amber-50'
+                            }`}
+                            title="Mark complimentary"
+                            disabled={item.isComplimentary}
+                          >
+                            <Gift className="w-3.5 h-3.5 mr-1" />
+                            <span>Comp</span>
+                          </Button>
+                        )}
+
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleRemoveItem(item)}
+                          className="h-8 w-8 p-0 rounded-lg border border-[#E5E0D9] bg-white text-[#64748B] hover:text-red-600 hover:bg-red-50"
+                          disabled={item.isComplimentary}
+                          title="Remove item"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
                     </div>
-
-                    {isAuthorizedOwner && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          if (item.isComplimentary) {
-                            toast.error('Item is already complimentary.');
-                            return;
-                          }
-                          setComplimentaryItemTarget(item);
-                          setComplimentaryReason('');
-                          setIsComplimentaryModalOpen(true);
-                        }}
-                        className={`p-1 ${item.isComplimentary ? 'text-amber-500' : 'text-slate-500 hover:text-amber-400'}`}
-                        title="Mark complimentary"
-                        disabled={item.isComplimentary}
-                      >
-                        <Gift className="w-4 h-4" />
-                      </Button>
-                    )}
-
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleRemoveItem(item)}
-                      className="p-1 text-slate-500 hover:text-red-400"
-                      disabled={item.isComplimentary}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
                   </div>
                 ))}
               </div>
 
-              <div className="p-3 bg-slate-900/30 border border-slate-850 rounded-xl flex justify-between items-center text-[10px] text-slate-455 italic">
-                <span>Add Item to active order (POS)</span>
-                <Badge variant="muted">Future Ready</Badge>
+              <div className="px-3.5 py-2.5 bg-[#FAF8F4] border border-[#E5E0D9] rounded-xl flex justify-between items-center text-[11px] text-[#52606D]">
+                <span>Add item to active order (POS)</span>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#1E293B] text-white text-[10px] font-bold">Future Ready</span>
               </div>
             </div>
 
-            <div className="space-y-4 border-l border-slate-850 pl-0 lg:pl-6">
+            {/* Right Column: Discounts, Totals, Settlement */}
+            <div className="lg:col-span-5 space-y-4 lg:border-l lg:border-[#E5E0D9] lg:pl-6 min-w-0">
               
-              <div className="space-y-2">
-                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Apply Discount Offer</span>
+              <div className="space-y-2.5">
+                <span className="text-[11px] text-[#52606D] font-bold uppercase tracking-wider block">Apply Discount Offer</span>
                 <div className="grid grid-cols-3 gap-2">
                   <Button 
                     variant={discountType === 'percentage' && discountPercent === 10 ? 'primary' : 'outline'}
                     size="sm"
                     onClick={() => handleDiscountChange('percentage', 10)}
-                    className="text-[10px] py-1 border-slate-800"
+                    className="text-xs py-2 border-[#E5E0D9] whitespace-nowrap font-semibold"
                   >
                     10% Off
                   </Button>
@@ -2087,7 +2635,7 @@ export const OwnerBilling: React.FC = () => {
                     variant={discountType === 'percentage' && discountPercent === 20 ? 'primary' : 'outline'}
                     size="sm"
                     onClick={() => handleDiscountChange('percentage', 20)}
-                    className="text-[10px] py-1 border-slate-800"
+                    className="text-xs py-2 border-[#E5E0D9] whitespace-nowrap font-semibold"
                   >
                     20% Off
                   </Button>
@@ -2095,107 +2643,108 @@ export const OwnerBilling: React.FC = () => {
                     variant={discountType === 'staff' ? 'primary' : 'outline'}
                     size="sm"
                     onClick={() => handleDiscountChange('staff', 15)}
-                    className="text-[10px] py-1 border-slate-800"
+                    className="text-xs py-2 border-[#E5E0D9] whitespace-nowrap font-semibold"
                   >
                     Staff (15%)
                   </Button>
                 </div>
                 
-                <div className="flex gap-2">
-                  <div className="flex-1">
-                    <Select
-                      options={[
-                        { value: 'none', label: 'Custom Discount...' },
-                        { value: 'percentage-custom', label: 'Custom Percent' },
-                        { value: 'fixed', label: 'Fixed Cash Amount' },
-                        { value: 'manager', label: 'Manager Special' }
-                      ]}
-                      value={discountType === 'percentage' && discountPercent !== 10 && discountPercent !== 20 ? 'percentage-custom' : discountType}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (val === 'percentage-custom') {
-                          const customPct = parseFloat(prompt('Enter discount percentage (1-100):') || '0');
-                          if (customPct > 0) handleDiscountChange('percentage', customPct);
-                        } else if (val === 'fixed') {
-                          const customCash = parseFloat(prompt(`Enter discount value (${currencySymbol}):`) || '0');
-                          if (customCash > 0) handleDiscountChange('fixed', customCash);
-                        } else if (val === 'manager') {
-                          handleDiscountChange('manager', 25);
-                        } else if (val === 'none') {
-                          setDiscountType('percentage');
-                          setDiscountPercent(0);
-                        }
-                      }}
-                      className="py-1.5"
-                    />
-                  </div>
-                  <div className="w-32">
-                    <Input 
-                      placeholder="Coupon Code" 
-                      value={couponCode}
-                      onChange={(e) => {
-                        setCouponCode(e.target.value.toUpperCase());
-                        setDiscountType('coupon');
-                      }}
-                      className="py-1.5"
-                    />
-                  </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <Select
+                    options={[
+                      { value: 'none', label: 'Custom Discount...' },
+                      { value: 'percentage-custom', label: 'Custom Percent' },
+                      { value: 'fixed', label: 'Fixed Cash Amount' },
+                      { value: 'manager', label: 'Manager Special' }
+                    ]}
+                    value={
+                      discountType === 'percentage' && discountPercent > 0 && discountPercent !== 10 && discountPercent !== 20
+                        ? 'percentage-custom'
+                        : (discountType === 'percentage' && discountPercent === 0 ? 'none' : discountType)
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === 'percentage-custom') {
+                        const customPct = parseFloat(prompt('Enter discount percentage (1-100):') || '0');
+                        if (customPct > 0) handleDiscountChange('percentage', customPct);
+                      } else if (val === 'fixed') {
+                        const customCash = parseFloat(prompt(`Enter discount value (${currencySymbol}):`) || '0');
+                        if (customCash > 0) handleDiscountChange('fixed', customCash);
+                      } else if (val === 'manager') {
+                        handleDiscountChange('manager', 25);
+                      } else if (val === 'none') {
+                        setDiscountType('percentage');
+                        setDiscountPercent(0);
+                        setDiscountFixed(0);
+                      }
+                    }}
+                    className="px-3 py-2 text-xs border-[#E5E0D9]"
+                  />
+                  <Input 
+                    placeholder="Coupon Code" 
+                    value={couponCode}
+                    onChange={(e) => {
+                      setCouponCode(e.target.value.toUpperCase());
+                      setDiscountType('coupon');
+                    }}
+                    className="px-3 py-2 text-xs"
+                  />
                 </div>
               </div>
 
-              <div className="bg-slate-950/40 border border-slate-850 rounded-xl p-3.5 space-y-2.5 font-medium">
-                <div className="flex justify-between text-slate-450">
+              <div className="bg-[#FAF8F4] border border-[#E5E0D9] rounded-2xl p-4 space-y-2 font-medium">
+                <div className="flex justify-between text-xs text-[#52606D]">
                   <span>Subtotal:</span>
-                  <span className="text-slate-300 font-bold">{formatVal(orderSubtotal)}</span>
+                  <span className="text-[#18201D] font-bold tabular-nums">{formatVal(orderSubtotal)}</span>
                 </div>
                 
                 {complimentaryValueTotal > 0 && (
-                  <div className="flex justify-between text-amber-400 text-[10px]">
+                  <div className="flex justify-between text-amber-700 text-[11px]">
                     <span>Complimentary Value (Audited):</span>
-                    <span>-{formatVal(complimentaryValueTotal)}</span>
+                    <span className="tabular-nums font-semibold">-{formatVal(complimentaryValueTotal)}</span>
                   </div>
                 )}
 
                 {discountAmount > 0 && (
-                  <div className="flex justify-between text-red-400">
+                  <div className="flex justify-between text-red-600 text-xs">
                     <span>Discount ({discountType === 'percentage' ? `${discountPercent}%` : discountType}):</span>
-                    <span>-{formatVal(discountAmount)}</span>
+                    <span className="tabular-nums font-semibold">-{formatVal(discountAmount)}</span>
                   </div>
                 )}
 
-                <div className="flex justify-between text-slate-450">
+                <div className="flex justify-between text-xs text-[#52606D]">
                   <span>GST ({taxRate}%):</span>
-                  <span>{formatVal(finalTax)}</span>
+                  <span className="tabular-nums font-semibold text-[#18201D]">{formatVal(finalTax)}</span>
                 </div>
 
-                <div className="flex justify-between text-slate-450">
+                <div className="flex justify-between text-xs text-[#52606D]">
                   <span>Service Charge ({serviceChargeRate}%):</span>
-                  <span>{formatVal(finalServiceCharge)}</span>
+                  <span className="tabular-nums font-semibold text-[#18201D]">{formatVal(finalServiceCharge)}</span>
                 </div>
 
                 {roundOffAmount !== 0 && (
-                  <div className="flex justify-between text-slate-550 text-[10px]">
+                  <div className="flex justify-between text-[#64748B] text-[11px]">
                     <span>Round Off adjustment:</span>
-                    <span>{roundOffAmount > 0 ? '+' : ''}{formatVal(roundOffAmount)}</span>
+                    <span className="tabular-nums">{roundOffAmount > 0 ? '+' : ''}{formatVal(roundOffAmount)}</span>
                   </div>
                 )}
 
-                <div className="flex justify-between text-sm text-textPearl font-bold border-t border-slate-850/60 pt-2">
-                  <span>Grand Total (Payable):</span>
-                  <span className="text-emerald-455 font-extrabold text-base">{formatVal(roundedTotal)}</span>
+                <div className="flex justify-between items-center text-sm text-[#18201D] font-bold border-t border-[#E5E0D9] pt-2.5 mt-1 gap-2">
+                  <span className="whitespace-nowrap">Grand Total (Payable):</span>
+                  <span className="text-[#059669] font-extrabold text-lg tabular-nums whitespace-nowrap">{formatVal(roundedTotal)}</span>
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Select Settlement Mode</span>
-                <div className="grid grid-cols-3 gap-2">
+              <div className="space-y-2.5">
+                <span className="text-[11px] text-[#52606D] font-bold uppercase tracking-wider block">Select Settlement Mode</span>
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
                   {(['cash', 'upi', 'card', 'wallet', 'mixed'] as const).map((mode) => (
                     <Button 
                       key={mode}
                       variant={paymentMode === mode ? 'primary' : 'outline'}
                       size="sm"
                       onClick={() => setPaymentMode(mode)}
-                      className="text-[10px] py-1 border-slate-800 uppercase tracking-wider font-extrabold"
+                      className="text-[11px] py-2 px-2 border-[#E5E0D9] uppercase tracking-wider font-bold whitespace-nowrap"
                     >
                       {mode}
                     </Button>
@@ -2203,16 +2752,16 @@ export const OwnerBilling: React.FC = () => {
                 </div>
 
                 {paymentMode === 'mixed' && (
-                  <Card className="p-3 border-slate-850 bg-slate-900/35 space-y-3">
-                    <span className="text-[9px] text-slate-450 uppercase font-bold tracking-wider">Breakdown payments</span>
-                    <div className="grid grid-cols-2 gap-2">
+                  <Card className="p-3.5 border-[#E5E0D9] bg-[#FAF8F4] space-y-3">
+                    <span className="text-[10px] text-[#52606D] uppercase font-bold tracking-wider">Breakdown Payments</span>
+                    <div className="grid grid-cols-2 gap-2.5">
                       <Input 
                         label="Cash Settlement" 
                         type="number" 
                         placeholder="0.00" 
                         value={cashAmount} 
                         onChange={(e) => setCashAmount(e.target.value)} 
-                        className="py-1 text-xs" 
+                        className="py-1.5 text-xs" 
                       />
                       <Input 
                         label="UPI Settlement" 
@@ -2220,7 +2769,7 @@ export const OwnerBilling: React.FC = () => {
                         placeholder="0.00" 
                         value={upiAmount} 
                         onChange={(e) => setUpiAmount(e.target.value)} 
-                        className="py-1 text-xs" 
+                        className="py-1.5 text-xs" 
                       />
                       <Input 
                         label="Card Settlement" 
@@ -2228,7 +2777,7 @@ export const OwnerBilling: React.FC = () => {
                         placeholder="0.00" 
                         value={cardAmount} 
                         onChange={(e) => setCardAmount(e.target.value)} 
-                        className="py-1 text-xs" 
+                        className="py-1.5 text-xs" 
                       />
                       <Input 
                         label="Wallets Settlement" 
@@ -2236,13 +2785,13 @@ export const OwnerBilling: React.FC = () => {
                         placeholder="0.00" 
                         value={walletAmount} 
                         onChange={(e) => setWalletAmount(e.target.value)} 
-                        className="py-1 text-xs" 
+                        className="py-1.5 text-xs" 
                       />
                     </div>
 
-                    <div className="flex justify-between items-center text-[10px] pt-1.5 border-t border-slate-850">
-                      <span className="text-slate-500 font-bold">Sum entered: {formatVal(totalPaidInMixed)}</span>
-                      <span className={Math.abs(totalPaidInMixed - roundedTotal) <= 2 ? 'text-emerald-455 font-bold' : 'text-red-400 font-bold'}>
+                    <div className="flex justify-between items-center text-[11px] pt-1.5 border-t border-[#E5E0D9]">
+                      <span className="text-[#52606D] font-bold">Sum entered: {formatVal(totalPaidInMixed)}</span>
+                      <span className={Math.abs(totalPaidInMixed - roundedTotal) <= 2 ? 'text-[#059669] font-bold' : 'text-red-600 font-bold'}>
                         Remaining: {formatVal(roundedTotal - totalPaidInMixed)}
                       </span>
                     </div>
@@ -2250,18 +2799,24 @@ export const OwnerBilling: React.FC = () => {
                 )}
               </div>
 
-              <div className="flex gap-2 mt-4">
+              {!activeShift && (
+                <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium">
+                  Open a cash shift drawer from Shift Controls to enable invoice settlement.
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
                 <Button 
                   variant="outline" 
                   onClick={() => setIsHoldBillOpen(true)}
-                  className="flex-1 py-2 border-slate-800 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 font-semibold"
+                  className="py-2.5 border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold whitespace-nowrap text-xs"
                 >
-                  Hold Bill check
+                  Hold Bill Check
                 </Button>
                 <Button 
                   variant="primary" 
                   onClick={handleCompletePayment}
-                  className="flex-1 py-2 font-bold"
+                  className="py-2.5 font-bold whitespace-nowrap text-xs bg-[#C9533B] hover:bg-[#A94332] text-white"
                   disabled={(paymentMode === 'mixed' && Math.abs(totalPaidInMixed - roundedTotal) > 2) || !activeShift}
                   title={!activeShift ? 'Open shift drawer to collect payments' : ''}
                 >
@@ -2279,106 +2834,194 @@ export const OwnerBilling: React.FC = () => {
         isOpen={isInvoicePreviewOpen}
         onClose={() => setIsInvoicePreviewOpen(false)}
         title="Settlement Invoice Sheet"
-        size="md"
+        size="xl"
       >
-        {selectedOrder && (
-          <div className="space-y-6 text-left text-[11px] text-slate-355">
-            <div id="invoice-sheet" className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 font-mono select-text relative overflow-hidden">
+        {selectedOrder && (() => {
+          const restaurantDisplayName =
+            tenantSettings?.restaurantName ||
+            tenantSettings?.name ||
+            (selectedOrder as any)?.restaurantName ||
+            'SpiralDine Restaurant';
+          const restaurantAddrText =
+            formatAddress(tenantSettings?.address) ||
+            [tenantSettings?.address?.street, tenantSettings?.address?.city].filter(Boolean).join(', ') ||
+            tenantSettings?.location ||
+            'Main Dining Outlet';
+          const gstText = tenantSettings?.gstNumber || tenantSettings?.gstin || '07AAAAA1111A1Z1';
+          const fssaiText = tenantSettings?.fssaiNumber || tenantSettings?.fssai || '12345678901234';
+          const rawTotalField = Number(selectedOrder.total || 0);
+          const resolvedItems = (selectedOrder.items || []).map((item: any) => {
+            const qty = Number(item.count ?? item.quantity ?? 1) || 1;
+            const hasCentsField = item.pricePerUnit !== undefined && item.pricePerUnit !== null;
+            const rawUnit = Number(hasCentsField ? item.pricePerUnit : (item.price ?? 0)) || 0;
+            const looksLikeRupees =
+              !hasCentsField && rawUnit > 0 && rawUnit < 1000 && (rawTotalField === 0 || rawTotalField < 15000);
+            const unitCents = looksLikeRupees ? Math.round(rawUnit * 100) : rawUnit;
+            const lineCents = item.isComplimentary ? 0 : unitCents * qty;
+            return {
+              ...item,
+              _qty: qty,
+              _unitCents: unitCents,
+              _lineCents: lineCents,
+            };
+          });
+          const fallbackItemsSubtotal = resolvedItems.reduce((acc, it) => acc + it._lineCents, 0);
+          const displaySubtotal = Number(selectedOrder.subtotal || 0) > 0 ? Number(selectedOrder.subtotal) : fallbackItemsSubtotal;
+          const displayTax = Number(selectedOrder.tax || 0);
+          const displayService = Number(selectedOrder.serviceCharge || 0);
+          const displayDiscount = Number(selectedOrder.discount || 0);
+          const displayRoundOff = Number(selectedOrder.roundOff || 0);
+          const displayTotal =
+            rawTotalField > 0
+              ? rawTotalField
+              : Math.max(0, displaySubtotal - displayDiscount + displayTax + displayService + displayRoundOff);
+
+          return (
+          <div className="space-y-4 text-left text-xs text-[#18201D]">
+            <div
+              id="invoice-sheet"
+              className="bg-[#FAF8F4] border border-[#E5E0D9] rounded-2xl p-4 sm:p-6 space-y-4 font-mono select-text relative overflow-hidden"
+            >
               {selectedOrder.reprintCount ? (
-                <div className="absolute top-12 left-[-20%] rotate-[-30deg] w-full bg-amber-500/10 text-amber-500 border-y border-amber-500/20 py-2.5 text-center font-bold tracking-widest text-lg uppercase select-none pointer-events-none">
+                <div className="bg-amber-100/90 text-amber-900 border border-amber-300 rounded-xl py-1.5 px-3 text-center font-bold tracking-widest text-[11px] uppercase select-none">
                   Reprint Copy #{selectedOrder.reprintCount}
                 </div>
               ) : null}
 
-              <div className="text-center space-y-1 pb-4 border-b border-dashed border-slate-800">
-                <div className="w-10 h-10 bg-primary/10 border border-primary/20 rounded-xl flex items-center justify-center mx-auto mb-1">
-                  <span className="text-primary font-display font-extrabold text-base">R</span>
+              <div className="text-center space-y-1.5 pb-4 border-b border-dashed border-[#D8DDD6]">
+                <div className="w-10 h-10 bg-[#C9533B]/10 border border-[#C9533B]/20 rounded-xl flex items-center justify-center mx-auto mb-1">
+                  <span className="text-[#C9533B] font-display font-extrabold text-base">
+                    {restaurantDisplayName.trim().charAt(0).toUpperCase() || 'R'}
+                  </span>
                 </div>
-                <h3 className="font-display font-extrabold text-sm text-textPearl uppercase tracking-widest">{tenantSettings?.restaurantName || 'Gourmet Restaurant'}</h3>
-                <p className="text-[10px] text-slate-500">{tenantSettings?.address?.street || '101 Culinary Blvd'}, {tenantSettings?.address?.city || 'New Delhi'}</p>
-                <p className="text-[10px] text-slate-500 font-bold">GSTIN: {tenantSettings?.gstNumber || '07AAAAA1111A1Z1'} · FSSAI: {tenantSettings?.fssaiNumber || '12345678901234'}</p>
+                <h3 className="font-display font-extrabold text-sm sm:text-base text-[#18201D] uppercase tracking-wider">
+                  {restaurantDisplayName}
+                </h3>
+                <p className="text-[11px] text-[#52606D] leading-relaxed break-words px-2">
+                  {restaurantAddrText}
+                </p>
+                <p className="text-[10px] text-[#52606D] font-bold break-words">
+                  GSTIN: {gstText} · FSSAI: {fssaiText}
+                </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-450 border-b border-dashed border-slate-800 pb-3">
-                <div>
-                  <p>INVOICE NO: <span className="font-bold text-textPearl">{selectedOrder.invoiceNumber || 'INV-TEMP'}</span></p>
-                  <p className="mt-1">TABLE NO: <span className="font-bold text-primary">T-{selectedOrder.tableNumber}</span></p>
-                  <p className="mt-1">WAITER: <span>{selectedOrder.waiterName || 'Server'}</span></p>
-                </div>
-                <div className="text-right">
-                  <p>DATE: <span>{new Date(selectedOrder.paidAt || selectedOrder.createdAt).toLocaleDateString()}</span></p>
-                  <p className="mt-1">TIME: <span>{new Date(selectedOrder.paidAt || selectedOrder.createdAt).toLocaleTimeString()}</span></p>
-                  <p className="mt-1">CLIENT: <span>{selectedOrder.customerName || 'Guest'}</span></p>
-                </div>
-              </div>
-
-              <div className="space-y-1.5 border-b border-dashed border-slate-800 pb-3">
-                <div className="flex justify-between text-[10px] text-slate-500 font-bold">
-                  <span className="w-1/2">Item Description</span>
-                  <span className="w-16 text-center">Qty</span>
-                  <span className="w-20 text-right">Price</span>
-                </div>
-                
-                {selectedOrder.items.map((item, idx) => (
-                  <div key={idx} className="flex justify-between text-[10px]">
-                    <span className="w-1/2 text-slate-300 font-medium truncate">
-                      {item.name}
-                      {item.isComplimentary && <span className="ml-1 text-[8px] text-amber-400 font-bold">(COMPLIMENTARY)</span>}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px] text-[#52606D] border-b border-dashed border-[#D8DDD6] pb-3.5">
+                <div className="space-y-1 min-w-0">
+                  <p className="truncate">
+                    INVOICE NO:{' '}
+                    <span className="font-bold text-[#18201D]">
+                      {selectedOrder.invoiceNumber || `INV-${String(selectedOrder.orderId || '').slice(-6).toUpperCase() || 'TEMP'}`}
                     </span>
-                    <span className="w-16 text-center text-slate-355">x{item.count}</span>
-                    <span className={`w-20 text-right ${item.isComplimentary ? 'text-emerald-450 font-bold' : 'text-slate-355'}`}>
-                      {item.isComplimentary ? formatVal(0) : formatVal(item.pricePerUnit * item.count)}
+                  </p>
+                  <p>
+                    TABLE NO:{' '}
+                    <span className="font-bold text-[#C9533B]">T-{selectedOrder.tableNumber || 'Walk-In'}</span>
+                  </p>
+                  <p className="truncate">
+                    WAITER: <span className="text-[#18201D] font-semibold">{selectedOrder.waiterName || 'Server'}</span>
+                  </p>
+                </div>
+                <div className="space-y-1 sm:text-right min-w-0">
+                  <p>
+                    DATE:{' '}
+                    <span className="text-[#18201D] font-semibold">
+                      {new Date(selectedOrder.paidAt || selectedOrder.createdAt || Date.now()).toLocaleDateString()}
+                    </span>
+                  </p>
+                  <p>
+                    TIME:{' '}
+                    <span className="text-[#18201D] font-semibold">
+                      {new Date(selectedOrder.paidAt || selectedOrder.createdAt || Date.now()).toLocaleTimeString()}
+                    </span>
+                  </p>
+                  <p className="truncate">
+                    CLIENT: <span className="text-[#18201D] font-semibold">{selectedOrder.customerName || 'Guest'}</span>
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2 border-b border-dashed border-[#D8DDD6] pb-3.5">
+                <div className="flex items-center justify-between text-[10px] text-[#64748B] font-bold uppercase tracking-wider">
+                  <span className="flex-1 min-w-0 pr-2">Item Description</span>
+                  <span className="w-12 text-center shrink-0">Qty</span>
+                  <span className="w-24 text-right shrink-0">Price</span>
+                </div>
+
+                {resolvedItems.map((item, idx) => (
+                  <div key={idx} className="flex items-start justify-between text-[11px] gap-2">
+                    <span className="flex-1 min-w-0 text-[#18201D] font-semibold break-words leading-snug">
+                      {item.name}
+                      {item.isComplimentary && (
+                        <span className="ml-1.5 text-[9px] text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded font-bold">
+                          COMPLIMENTARY
+                        </span>
+                      )}
+                    </span>
+                    <span className="w-12 text-center text-[#52606D] shrink-0 tabular-nums">x{item._qty}</span>
+                    <span
+                      className={`w-24 text-right shrink-0 tabular-nums font-bold ${
+                        item.isComplimentary ? 'text-[#059669]' : 'text-[#18201D]'
+                      }`}
+                    >
+                      {formatVal(item._lineCents)}
                     </span>
                   </div>
                 ))}
               </div>
 
-              <div className="space-y-1 border-b border-dashed border-slate-800 pb-3 text-[10px] text-slate-455">
-                <div className="flex justify-between">
+              <div className="space-y-1.5 border-b border-dashed border-[#D8DDD6] pb-3.5 text-[11px] text-[#52606D]">
+                <div className="flex justify-between gap-2">
                   <span>Subtotal:</span>
-                  <span>{formatVal(selectedOrder.subtotal)}</span>
+                  <span className="font-semibold text-[#18201D] tabular-nums">{formatVal(displaySubtotal)}</span>
                 </div>
-                {selectedOrder.discount ? (
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-emerald-400">
+                {displayDiscount > 0 ? (
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between gap-2 text-[#059669] font-semibold">
                       <span>Discount ({selectedOrder.discountLabel || 'Offer'}):</span>
-                      <span>-{formatVal(selectedOrder.discount)}</span>
+                      <span className="tabular-nums">-{formatVal(displayDiscount)}</span>
                     </div>
-                    {((selectedOrder as any).discountFunding === 'platform' || (selectedOrder.discountLabel && selectedOrder.discountLabel.toLowerCase().includes('special member'))) && (
-                      <div className="p-2 bg-amber-500/10 border border-amber-500/30 rounded-lg text-[10px] space-y-0.5 text-left">
-                        <div className="flex items-center justify-between text-amber-300 font-bold">
-                          <span>⭐ Special Member (50% Platform Subsidized)</span>
-                          <span className="bg-amber-500/20 text-amber-200 px-1 py-0.5 rounded text-[9px]">100% Reimbursed</span>
+                    {((selectedOrder as any).discountFunding === 'platform' ||
+                      (selectedOrder.discountLabel && selectedOrder.discountLabel.toLowerCase().includes('special member'))) && (
+                      <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[10px] space-y-1 text-left">
+                        <div className="flex items-center justify-between text-amber-900 font-bold gap-2">
+                          <span>Special Member (50% Platform Subsidized)</span>
+                          <span className="bg-amber-200/70 text-amber-900 px-1.5 py-0.5 rounded text-[9px] shrink-0">
+                            100% Reimbursed
+                          </span>
                         </div>
-                        <p className="text-slate-300 text-[9px] leading-tight">
-                          This discount is covered 100% by SpiralDine. Restaurant receives full bill amount: <strong className="text-white">{formatVal((selectedOrder.subtotal || 0) + (selectedOrder.tax || 0) + (selectedOrder.serviceCharge || 0))}</strong>
+                        <p className="text-amber-800 text-[10px] leading-snug">
+                          This discount is covered 100% by SpiralDine. Restaurant receives full bill amount:{' '}
+                          <strong className="text-[#18201D]">{formatVal(displaySubtotal + displayTax + displayService)}</strong>
                         </p>
                       </div>
                     )}
                   </div>
                 ) : null}
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-2">
                   <span>Taxes (CGST+SGST):</span>
-                  <span>{formatVal(selectedOrder.tax || 0)}</span>
+                  <span className="font-semibold text-[#18201D] tabular-nums">{formatVal(displayTax)}</span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-2">
                   <span>Service Charge:</span>
-                  <span>{formatVal(selectedOrder.serviceCharge || 0)}</span>
+                  <span className="font-semibold text-[#18201D] tabular-nums">{formatVal(displayService)}</span>
                 </div>
-                {selectedOrder.roundOff ? (
-                  <div className="flex justify-between text-[9px] text-slate-500">
+                {displayRoundOff !== 0 ? (
+                  <div className="flex justify-between gap-2 text-[10px] text-[#64748B]">
                     <span>Round Off:</span>
-                    <span>{selectedOrder.roundOff > 0 ? '+' : ''}{formatVal(selectedOrder.roundOff)}</span>
+                    <span className="tabular-nums">
+                      {displayRoundOff > 0 ? '+' : ''}
+                      {formatVal(displayRoundOff)}
+                    </span>
                   </div>
                 ) : null}
-                <div className="flex justify-between font-bold text-textPearl text-[11px] pt-1">
+                <div className="flex justify-between items-center font-extrabold text-[#18201D] text-xs sm:text-sm pt-2 border-t border-[#E5E0D9]">
                   <span>Grand Final Total:</span>
-                  <span className="text-emerald-450">{formatVal(selectedOrder.total || 0)}</span>
+                  <span className="text-[#059669] text-sm sm:text-base tabular-nums">{formatVal(displayTotal)}</span>
                 </div>
               </div>
 
-              <div className="text-[10px] space-y-1">
-                <p className="font-bold text-slate-455">Settlement Info:</p>
+              <div className="bg-white border border-[#E5E0D9] rounded-xl p-3 text-[11px] space-y-1">
+                <p className="font-bold text-[#52606D] uppercase tracking-wider text-[10px]">Settlement Info</p>
                 {(() => {
                   const m: Partial<IPaymentBreakdown> = selectedOrder.paymentMethods || {};
                   const parts = [];
@@ -2386,50 +3029,66 @@ export const OwnerBilling: React.FC = () => {
                   if (m.upi) parts.push(`UPI: ${formatVal(m.upi)}`);
                   if (m.card) parts.push(`Card: ${formatVal(m.card)}`);
                   if (m.wallet) parts.push(`Wallet: ${formatVal(m.wallet)}`);
-                  return <p className="text-slate-350">{parts.join(' + ') || 'Paid'}</p>;
+                  const fallbackMode =
+                    parts.join(' + ') ||
+                    (selectedOrder.paymentMethod ? `${selectedOrder.paymentMethod}` : '') ||
+                    (selectedOrder.paymentStatus === 'paid' ? 'Paid' : 'Pending Settlement');
+                  return <p className="text-[#18201D] font-bold">{fallbackMode}</p>;
                 })()}
               </div>
 
-              <div className="flex flex-col items-center justify-center p-3 border border-slate-800 rounded-xl bg-slate-950/40 text-center gap-1.5">
-                <svg className="w-20 h-20 text-slate-300" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M5 5H35V35H5V5ZM10 10V30H30V10H10Z" fill="currentColor"/>
-                  <path d="M15 15H25V25H15V15Z" fill="currentColor"/>
-                  <path d="M65 5H95V35H65V5ZM70 10V30H90V10H70Z" fill="currentColor"/>
-                  <path d="M75 15H85V25H75V15Z" fill="currentColor"/>
-                  <path d="M5 65H35V95H5V65ZM10 70V90H30V70H10Z" fill="currentColor"/>
-                  <path d="M15 75H25V85H15V75Z" fill="currentColor"/>
-                  <path d="M45 5H55V25H45V5Z" fill="currentColor"/>
-                  <path d="M45 35H55V45H45V35Z" fill="currentColor"/>
-                  <path d="M45 55H55V65H45V55Z" fill="currentColor"/>
-                  <path d="M45 75H55V95H45V75Z" fill="currentColor"/>
-                  <path d="M55 45H65V55H55V45Z" fill="currentColor"/>
-                  <path d="M75 45H85V55H75V45Z" fill="currentColor"/>
-                  <path d="M65 65H75V75H65V65Z" fill="currentColor"/>
-                  <path d="M85 75H95V85H85V75Z" fill="currentColor"/>
-                  <path d="M75 85H95V95H75V85Z" fill="currentColor"/>
-                </svg>
-                <div className="space-y-0.5">
-                  <span className="text-[8px] font-bold uppercase tracking-wider text-slate-400 block">Scan to Verify Settled Check</span>
-                  <span className="text-[7px] text-slate-500 font-semibold block">Thank you! Visit again.</span>
+              <div className="flex flex-col items-center justify-center p-4 border border-[#E5E0D9] rounded-xl bg-white text-center gap-2">
+                {invoiceQrDataUrl ? (
+                  <img
+                    src={invoiceQrDataUrl}
+                    alt={`Verify receipt ${selectedOrder.invoiceNumber || selectedOrder.orderId}`}
+                    className="w-28 h-28 rounded-lg border border-[#E5E0D9] bg-white p-1"
+                  />
+                ) : (
+                  <div className="w-28 h-28 rounded-lg border border-dashed border-[#D8DDD6] flex items-center justify-center text-[10px] text-[#64748B]">
+                    Generating QR...
+                  </div>
+                )}
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#18201D] block">
+                    Scan to Verify Settled Check
+                  </span>
+                  <a
+                    href={`/verify-invoice?tenant=${encodeURIComponent(
+                      user?.tenantId || (selectedOrder as any)?.tenantId || ''
+                    )}&order=${encodeURIComponent(selectedOrder.orderId)}&inv=${encodeURIComponent(
+                      selectedOrder.invoiceNumber || ''
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[10px] text-[#C9533B] hover:underline font-semibold inline-block"
+                  >
+                    Open Verification Link
+                  </a>
+                  <span className="text-[10px] text-[#52606D] font-medium block">Thank you! Visit again.</span>
                 </div>
               </div>
 
               {selectedOrder.reprintsLog && selectedOrder.reprintsLog.length > 0 && (
-                <div className="text-[8px] text-slate-500 border-t border-slate-850 pt-2 space-y-0.5">
-                  <p className="font-bold">Reprint Audit Timeline Logs:</p>
+                <div className="text-[10px] text-[#52606D] border-t border-dashed border-[#D8DDD6] pt-2.5 space-y-0.5">
+                  <p className="font-bold text-[#18201D]">Reprint Audit Timeline Logs:</p>
                   {selectedOrder.reprintsLog.map((l, i) => (
-                    <p key={i}>Copy #{i+1} at {new Date(l.timestamp).toLocaleTimeString()} by {l.reprintedByName} ({l.reason})</p>
+                    <p key={i}>
+                      Copy #{i + 1} at {new Date(l.timestamp).toLocaleTimeString()} by {l.reprintedByName} ({l.reason})
+                    </p>
                   ))}
                 </div>
               )}
 
-              <p className="text-[8px] text-slate-600 text-center font-semibold pt-2">Powered by Spiral Dine SaaS Suite v1.1. All transactions logged in auditing servers.</p>
+              <p className="text-[10px] text-[#64748B] text-center font-medium pt-1">
+                Powered by Spiral Dine SaaS Suite. All transactions logged in auditing servers.
+              </p>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-2 pt-2">
-              <Button 
-                variant="primary" 
-                size="sm" 
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={() => {
                   if (!isAuthorizedOwner) {
                     toast.error('Only Owners may trigger reprints.');
@@ -2437,53 +3096,54 @@ export const OwnerBilling: React.FC = () => {
                   }
                   setIsReprintModalOpen(true);
                 }}
-                className="text-[10px] bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold"
+                className="text-xs py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold whitespace-nowrap"
               >
                 <Printer className="w-3.5 h-3.5 mr-1" /> Reprint
               </Button>
-              <Button 
-                variant="outline" 
-                size="sm" 
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => handleInvoiceAction('Print')}
-                className="text-[10px] border-slate-800"
+                className="text-xs py-2 border-[#E5E0D9] bg-white text-[#18201D] hover:bg-[#FAF8F4] font-semibold whitespace-nowrap"
               >
                 Print
               </Button>
-              <Button 
-                variant="outline" 
-                size="sm" 
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => handleInvoiceAction('PDF')}
-                className="text-[10px] border-slate-800"
+                className="text-xs py-2 border-[#E5E0D9] bg-white text-[#18201D] hover:bg-[#FAF8F4] font-semibold whitespace-nowrap"
               >
                 PDF
               </Button>
-              <Button 
-                variant="outline" 
-                size="sm" 
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => handleInvoiceAction('Email')}
-                className="text-[10px] border-slate-800"
+                className="text-xs py-2 border-[#E5E0D9] bg-white text-[#18201D] hover:bg-[#FAF8F4] font-semibold whitespace-nowrap"
               >
                 Email
               </Button>
-              <Button 
-                variant="outline" 
-                size="sm" 
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => handleInvoiceAction('WhatsApp')}
-                className="text-[10px] border-slate-800"
+                className="text-xs py-2 border-[#E5E0D9] bg-white text-[#18201D] hover:bg-[#FAF8F4] font-semibold whitespace-nowrap col-span-2 sm:col-span-1"
               >
                 WhatsApp
               </Button>
             </div>
 
-            <Button 
-              variant="primary" 
+            <Button
+              variant="primary"
               onClick={() => setIsInvoicePreviewOpen(false)}
-              className="w-full mt-2 py-2"
+              className="w-full py-2.5 font-bold bg-[#C9533B] hover:bg-[#A94332] text-white"
             >
               Close Invoice
             </Button>
           </div>
-        )}
+          );
+        })()}
       </Modal>
 
       {/* MODAL 4: SUPERVISOR/OWNER OVERRIDE PIN */}
@@ -2712,12 +3372,12 @@ export const OwnerBilling: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-3 bg-slate-950 border border-slate-850 rounded-xl space-y-1.5">
-              <div className="flex justify-between font-bold text-textPearl">
+            <div className="p-3.5 bg-[#FAF8F4] border border-[#E5E0D9] rounded-xl space-y-1.5">
+              <div className="flex justify-between font-bold text-[#18201D]">
                 <span>Expected Closing Cash Float:</span>
-                <span>{formatVal(shiftCalculations.expectedClosingCash)}</span>
+                <span className="text-[#059669]">{formatVal(shiftCalculations.expectedClosingCash)}</span>
               </div>
-              <p className="text-[9px] text-slate-500 font-semibold">(Formula: Opening Cash Float + Cash Sales - Cash Refunds)</p>
+              <p className="text-[10px] text-[#52606D] font-semibold">(Formula: Opening Cash Float + Cash Sales - Cash Refunds)</p>
             </div>
 
             <Input
@@ -2794,6 +3454,55 @@ export const OwnerBilling: React.FC = () => {
         )}
       </Modal>
 
+      {/* EMAIL INVOICE MODAL */}
+      <Modal
+        isOpen={isEmailInvoiceOpen}
+        onClose={() => {
+          if (!isSendingInvoiceEmail) setIsEmailInvoiceOpen(false);
+        }}
+        title="Send Invoice via Email"
+        size="md"
+      >
+        <form onSubmit={handleSendInvoiceEmailSubmit} className="space-y-4 text-left">
+          <p className="text-xs text-[#52606D]">
+            Send the itemized settlement receipt for{' '}
+            <strong className="text-[#18201D]">
+              {selectedOrder?.invoiceNumber || `#${selectedOrder?.orderId?.slice(-6).toUpperCase() || ''}`}
+            </strong>{' '}
+            to the guest.
+          </p>
+          <Input
+            label="Recipient Email Address *"
+            type="email"
+            placeholder="guest@example.com"
+            value={invoiceEmailTarget}
+            onChange={(e) => setInvoiceEmailTarget(e.target.value)}
+            disabled={isSendingInvoiceEmail}
+            required
+          />
+
+          <div className="flex gap-3 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              className="flex-1"
+              onClick={() => setIsEmailInvoiceOpen(false)}
+              disabled={isSendingInvoiceEmail}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              className="flex-1 font-bold bg-[#C9533B] hover:bg-[#A94332] text-white"
+              isLoading={isSendingInvoiceEmail}
+            >
+              Send Email
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
       {/* v1.1 REPRINT INVOICE MODAL REASON CAPTURE */}
       <Modal
         isOpen={isReprintModalOpen}
@@ -2804,10 +3513,11 @@ export const OwnerBilling: React.FC = () => {
         title="Reprint Invoice Authorization"
       >
         <div className="space-y-4 text-left">
-          <p className="text-xs text-slate-400">Specify reason to reprint invoice for audit logging tracking files.</p>
+          <p className="text-xs text-[#52606D]">Specify reason to reprint invoice for audit logging tracking files.</p>
           <Input 
             label="Reprint Reason (Optional)" 
             type="text"
+            placeholder="e.g. Guest copy, smudged thermal print"
             value={reprintReason}
             onChange={(e) => setReprintReason(e.target.value)}
             className="py-2"
@@ -2826,7 +3536,7 @@ export const OwnerBilling: React.FC = () => {
             </Button>
             <Button 
               variant="primary" 
-              className="flex-1 font-bold bg-amber-500 hover:bg-amber-600 text-slate-950" 
+              className="flex-1 font-bold bg-amber-500 hover:bg-amber-600 text-white" 
               onClick={handleReprintInvoice}
             >
               Print Invoice Copy

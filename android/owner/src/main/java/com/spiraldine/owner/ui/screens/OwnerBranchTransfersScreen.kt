@@ -3,9 +3,10 @@ package com.spiraldine.owner.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -18,14 +19,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spiraldine.owner.data.model.BranchRecord
 import com.spiraldine.owner.data.model.BranchTransferRecord
+import com.spiraldine.owner.data.model.InventoryIngredientRecord
 import com.spiraldine.owner.theme.*
 import com.spiraldine.owner.ui.components.OwnerCard
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun OwnerBranchTransfersScreen(
     transfers: List<BranchTransferRecord>,
     branches: List<BranchRecord>,
+    ingredients: List<InventoryIngredientRecord> = emptyList(),
     onBack: () -> Unit,
     onCreateTransfer: (BranchTransferRecord) -> Unit,
     onUpdateStatus: (String, String) -> Unit
@@ -34,6 +37,7 @@ fun OwnerBranchTransfersScreen(
     val filterTabs = listOf("All", "Requested", "Approved", "Dispatched", "Received", "Rejected")
 
     var showCreateDialog by remember { mutableStateOf(false) }
+    var selectedIngredientId by remember { mutableStateOf("") }
     var itemName by remember { mutableStateOf("") }
     var quantityText by remember { mutableStateOf("10") }
     var unit by remember { mutableStateOf("kg") }
@@ -49,7 +53,12 @@ fun OwnerBranchTransfersScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Branch Transfers", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextPrimary) },
+                title = {
+                    Column {
+                        Text("Inter-Branch Stock Transfers", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextPrimary)
+                        Text("${transfers.size} transfer records", fontSize = 11.sp, color = TextSecondary)
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
@@ -70,20 +79,21 @@ fun OwnerBranchTransfersScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // Filter Row
-            LazyRow(
+            // Wrapping Filter Chips (no horizontal scroll cut-off)
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(SurfaceWhite)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                items(filterTabs) { tab ->
+                filterTabs.forEach { tab ->
                     val isSelected = selectedFilter == tab
                     FilterChip(
                         selected = isSelected,
                         onClick = { selectedFilter = tab },
-                        label = { Text(tab, fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
+                        label = { Text(tab, fontSize = 11.5.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = TerracottaOrangeLight,
                             selectedLabelColor = TerracottaOrange
@@ -127,17 +137,46 @@ fun OwnerBranchTransfersScreen(
                 onDismissRequest = { showCreateDialog = false },
                 title = { Text("Request Branch Stock Transfer", fontWeight = FontWeight.Bold) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (ingredients.isNotEmpty()) {
+                            Text("Quick Pick Stock Ingredient", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                ingredients.take(12).forEach { ing ->
+                                    FilterChip(
+                                        selected = selectedIngredientId == ing.id,
+                                        onClick = {
+                                            selectedIngredientId = ing.id
+                                            itemName = ing.name
+                                            unit = ing.unit
+                                        },
+                                        label = { Text("${ing.name} (${ing.currentStock.toInt()} ${ing.unit})", fontSize = 10.5.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = TerracottaOrange,
+                                            selectedLabelColor = Color.White
+                                        )
+                                    )
+                                }
+                            }
+                        }
                         OutlinedTextField(
                             value = itemName,
-                            onValueChange = { itemName = it },
+                            onValueChange = {
+                                itemName = it
+                                selectedIngredientId = ""
+                            },
                             label = { Text("Item / Ingredient Name") },
                             modifier = Modifier.fillMaxWidth()
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = quantityText,
-                                onValueChange = { quantityText = it },
+                                onValueChange = { quantityText = it.filter { ch -> ch.isDigit() || ch == '.' } },
                                 label = { Text("Quantity") },
                                 modifier = Modifier.weight(1f)
                             )
@@ -196,6 +235,7 @@ fun OwnerBranchTransfersScreen(
                                     sourceRestaurantName = sName,
                                     destRestaurantId = destBranchId,
                                     destRestaurantName = dName,
+                                    itemId = selectedIngredientId,
                                     itemName = itemName.trim(),
                                     quantity = quantityText.toDoubleOrNull() ?: 1.0,
                                     unit = unit.trim(),

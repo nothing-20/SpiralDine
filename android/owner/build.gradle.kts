@@ -68,8 +68,9 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.extended)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
-    // Image loading
+    // Image loading & QR Code generation
     implementation(libs.coil.compose)
+    implementation(libs.zxing.core)
 
     // Firebase (Auth & Firestore)
     val firebaseBom = platform(libs.firebase.bom)

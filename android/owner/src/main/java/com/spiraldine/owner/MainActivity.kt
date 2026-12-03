@@ -63,14 +63,18 @@ fun OwnerApp(repository: OwnerRepository) {
     val tables by repository.tables.collectAsState()
     val floors by repository.floors.collectAsState()
     val sections by repository.sections.collectAsState()
+    val floorPlans by repository.floorPlans.collectAsState()
     val staff by repository.staff.collectAsState()
     val shifts by repository.shifts.collectAsState()
+    val shiftClosingRequests by repository.shiftClosingRequests.collectAsState()
     val refunds by repository.refunds.collectAsState()
     val transactions by repository.transactions.collectAsState()
     val inventory by repository.inventory.collectAsState()
     val recipes by repository.recipes.collectAsState()
     val stockMovements by repository.stockMovements.collectAsState()
     val suppliers by repository.suppliers.collectAsState()
+    val purchaseOrders by repository.purchaseOrders.collectAsState()
+    val goodsReceipts by repository.goodsReceipts.collectAsState()
     val wasteLogs by repository.wasteLogs.collectAsState()
     val promotions by repository.promotions.collectAsState()
     val reservations by repository.reservations.collectAsState()
@@ -337,7 +341,10 @@ fun OwnerApp(repository: OwnerRepository) {
                     OwnerNavDestination.Home -> {
                         OwnerHomeScreen(
                             overview = overview,
-                            liveOrders = orders.filter { it.status == "PENDING" || it.status == "NEW" || it.status == "PREPARING" },
+                            liveOrders = orders.filter {
+                                val st = it.status.uppercase()
+                                st == "PENDING" || st == "NEW" || st == "PLACED" || st == "PREPARING"
+                            },
                             reservationsCount = todayBookingsCount,
                             reviewsCount = reviews.size,
                             avgRating = if (reviews.isNotEmpty()) reviews.map { it.rating }.average() else 5.0,
@@ -378,7 +385,22 @@ fun OwnerApp(repository: OwnerRepository) {
                             onProfileClick = {
                                 navigateTo(OwnerNavDestination.Settings)
                             },
-                            userProfile = currentUserProfile
+                            userProfile = currentUserProfile,
+                            shiftClosingRequests = shiftClosingRequests,
+                            onApproveShiftClosing = { reqId, notes ->
+                                repository.approveShiftClosing(reqId, notes) { ok ->
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(if (ok) "Shift handover approved" else "Approval failed")
+                                    }
+                                }
+                            },
+                            onRejectShiftClosing = { reqId, reason ->
+                                repository.rejectShiftClosing(reqId, reason) { ok ->
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(if (ok) "Revision request sent to staff" else "Unable to send revision")
+                                    }
+                                }
+                            }
                         )
                     }
 
@@ -393,6 +415,18 @@ fun OwnerApp(repository: OwnerRepository) {
                             repository.updateOrderStatus(orderId, nextStatus) { success ->
                                 if (success) {
                                     coroutineScope.launch { snackbarHostState.showSnackbar("Order updated to $nextStatus") }
+                                }
+                            }
+                        },
+                        tables = tables,
+                        menuItems = menuItems,
+                        onCreateWalkInOrder = { table, guest, type, itemsWithQty, notes ->
+                            repository.createWalkInOrder(table, guest, type, itemsWithQty, notes) { ok, info ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Walk-in order #${info?.takeLast(8) ?: ""} sent to kitchen"
+                                        else (info ?: "Unable to create order")
+                                    )
                                 }
                             }
                         }
@@ -632,6 +666,8 @@ fun OwnerApp(repository: OwnerRepository) {
                         tables = tables,
                         floors = floors,
                         sections = sections,
+                        floorPlans = floorPlans,
+                        orders = orders,
                         onBack = { navigateBack() },
                         onSaveTable = { table ->
                             repository.saveTableDetails(table) {
@@ -645,6 +681,20 @@ fun OwnerApp(repository: OwnerRepository) {
                         },
                         onToggleStatus = { tableId, currentStatus ->
                             repository.toggleTableStatus(tableId, currentStatus)
+                        },
+                        onReleaseTable = { tableId, nextStatus ->
+                            repository.releaseTable(tableId, nextStatus) { ok ->
+                                if (ok) {
+                                    coroutineScope.launch { snackbarHostState.showSnackbar("Table marked $nextStatus") }
+                                }
+                            }
+                        },
+                        onSettleOrder = { orderId, method ->
+                            repository.settleBill(orderId, method) { ok ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(if (ok) "Bill marked paid via $method" else "Unable to settle bill")
+                                }
+                            }
                         },
                         onUpdatePosition = { tableId, x, y ->
                             repository.updateTablePosition(tableId, x, y)
@@ -676,6 +726,7 @@ fun OwnerApp(repository: OwnerRepository) {
                     OwnerReservationsScreen(
                         reservations = reservations,
                         tables = tables,
+                        staffList = staff,
                         onBack = { navigateBack() },
                         onUpdateStatus = { resId, newStatus, tableId ->
                             repository.updateReservationStatus(resId, newStatus, tableId) { success ->
@@ -690,6 +741,27 @@ fun OwnerApp(repository: OwnerRepository) {
                                     coroutineScope.launch { snackbarHostState.showSnackbar("Reservation confirmed for $name") }
                                 }
                             }
+                        },
+                        onAssignTable = { resId, table ->
+                            repository.assignReservationTable(resId, table) { ok ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(if (ok) "Assigned ${table.tableName.ifBlank { "Table ${table.tableNumber}" }}" else "Unable to assign table")
+                                }
+                            }
+                        },
+                        onAssignWaiter = { resId, staffMember ->
+                            repository.assignReservationWaiter(resId, staffMember) { ok ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(if (ok) "Assigned waiter ${staffMember.name}" else "Unable to assign waiter")
+                                }
+                            }
+                        },
+                        onModifyReservation = { resId, date, time, guests, zone, notes ->
+                            repository.modifyReservationDetails(resId, date, time, guests, zone, notes) { ok ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(if (ok) "Booking details updated" else "Failed to update booking")
+                                }
+                            }
                         }
                     )
                 }
@@ -699,11 +771,14 @@ fun OwnerApp(repository: OwnerRepository) {
                         staffList = staff,
                         onBack = { navigateBack() },
                         onInviteStaff = { name, email, phone, role, dept ->
-                            coroutineScope.launch {
-                                val result = repository.inviteStaffMember(name, role, email, phone)
-                                val msg = result.getOrElse { it.message ?: "Failed to dispatch invitation" }
-                                snackbarHostState.showSnackbar(msg)
+                            repository.inviteStaffMember(name, role, email, phone, dept).also { res ->
+                                res.onSuccess {
+                                    snackbarHostState.showSnackbar("Invitation created for $name!")
+                                }
                             }
+                        },
+                        onRequestActivationLink = { staffMember ->
+                            repository.getOrGenerateActivationLink(staffMember)
                         },
                         onUpdateStaff = { id, name, role, dept, phone ->
                             repository.updateStaffMember(id, name, role, dept, phone) {
@@ -716,6 +791,21 @@ fun OwnerApp(repository: OwnerRepository) {
                         onArchiveStaff = { staffId ->
                             repository.archiveStaffMember(staffId) {
                                 coroutineScope.launch { snackbarHostState.showSnackbar("Staff member archived") }
+                            }
+                        },
+                        shiftClosingRequests = shiftClosingRequests,
+                        onApproveShiftClosing = { reqId, notes ->
+                            repository.approveShiftClosing(reqId, notes) { ok ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(if (ok) "Shift handover approved" else "Approval failed")
+                                }
+                            }
+                        },
+                        onRejectShiftClosing = { reqId, reason ->
+                            repository.rejectShiftClosing(reqId, reason) { ok ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(if (ok) "Revision request sent to staff" else "Unable to send revision")
+                                }
                             }
                         }
                     )
@@ -730,7 +820,7 @@ fun OwnerApp(repository: OwnerRepository) {
                         onBack = { navigateBack() },
                         onOpenShift = { cash, notes ->
                             repository.openShift(cash, notes) {
-                                coroutineScope.launch { snackbarHostState.showSnackbar("Shift drawer opened with ${RevenueCalculator.formatInr(cash)}") }
+                                coroutineScope.launch { snackbarHostState.showSnackbar("Shift drawer opened with ${RevenueCalculator.formatPaise(cash)}") }
                             }
                         },
                         onCloseShift = { actualCash, notes ->
@@ -756,6 +846,41 @@ fun OwnerApp(repository: OwnerRepository) {
                             repository.processRefund(orderId, amount, reason, type) {
                                 coroutineScope.launch { snackbarHostState.showSnackbar("Refund authorized") }
                             }
+                        },
+                        shiftClosingRequests = shiftClosingRequests,
+                        onApproveShiftClosing = { reqId, notes ->
+                            repository.approveShiftClosing(reqId, notes) { ok ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(if (ok) "Shift handover approved" else "Approval failed")
+                                }
+                            }
+                        },
+                        onRejectShiftClosing = { reqId, reason ->
+                            repository.rejectShiftClosing(reqId, reason) { ok ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(if (ok) "Revision request sent to staff" else "Unable to send revision")
+                                }
+                            }
+                        },
+                        restaurantOverview = overview,
+                        onReprintInvoice = { orderId, currentCount, reason ->
+                            repository.reprintInvoice(orderId, currentCount, reason)
+                        },
+                        onEmailInvoice = { recipientEmail, ord, subStr, taxStr, totStr ->
+                            val invNo = ord.invoiceNumber.ifBlank {
+                                ord.orderNumber.ifBlank { "INV-${ord.id.takeLast(6).uppercase()}" }
+                            }
+                            repository.sendInvoiceEmail(
+                                recipientEmail = recipientEmail,
+                                customerName = ord.customerName,
+                                invoiceId = invNo,
+                                itemsFormatted = ord.items.map {
+                                    Triple(it.name, it.quantity, RevenueCalculator.formatPaise(it.price * it.quantity))
+                                },
+                                subtotalFormatted = subStr,
+                                taxFormatted = taxStr,
+                                totalFormatted = totStr
+                            )
                         }
                     )
                 }
@@ -801,6 +926,45 @@ fun OwnerApp(repository: OwnerRepository) {
                         onSaveRecipe = { recipe ->
                             repository.saveRecipe(recipe) {
                                 coroutineScope.launch { snackbarHostState.showSnackbar("Recipe for ${recipe.menuItemName} saved") }
+                            }
+                        },
+                        purchaseOrders = purchaseOrders,
+                        goodsReceipts = goodsReceipts,
+                        onOpenBranchTransfers = { navigateTo(OwnerNavDestination.BranchTransfers) },
+                        onCreatePurchaseOrder = { supplier, items, eta, notes, sendNow, deliveryChargePaise, deliveryAddr, instr ->
+                            repository.createPurchaseOrder(
+                                supplier = supplier,
+                                items = items,
+                                expectedDeliveryDate = eta,
+                                internalNotes = notes,
+                                sendImmediately = sendNow,
+                                deliveryChargePaise = deliveryChargePaise,
+                                deliveryAddress = deliveryAddr,
+                                supplierInstructions = instr
+                            ) { ok, info ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "PO ${info ?: ""} ${if (sendNow) "sent" else "saved as draft"}"
+                                        else (info ?: "Unable to save PO")
+                                    )
+                                }
+                            }
+                        },
+                        onUpdatePurchaseOrderStatus = { poId, status ->
+                            repository.updatePurchaseOrderStatus(poId, status) { ok ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(if (ok) "PO marked $status" else "Failed to update PO status")
+                                }
+                            }
+                        },
+                        onReceivePurchaseOrder = { po, invoice, notes, qtyMap, batchNo, expiryDt ->
+                            repository.receivePurchaseOrder(po, invoice, notes, qtyMap, batchNo, expiryDt) { ok, grn ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Received ${po.poNumber} ($grn) & updated stock"
+                                        else (grn ?: "Failed to receive stock")
+                                    )
+                                }
                             }
                         }
                     )
@@ -934,6 +1098,7 @@ fun OwnerApp(repository: OwnerRepository) {
                     OwnerBranchTransfersScreen(
                         transfers = branchTransfers,
                         branches = branches,
+                        ingredients = inventory,
                         onBack = { navigateBack() },
                         onCreateTransfer = { transfer ->
                             repository.saveBranchTransfer(transfer) {
@@ -976,7 +1141,24 @@ fun OwnerApp(repository: OwnerRepository) {
                 OwnerNavDestination.Reviews -> {
                     OwnerReviewsScreen(
                         reviews = reviews,
-                        onBack = { navigateBack() }
+                        onBack = { navigateBack() },
+                        onDeleteReview = { reviewId ->
+                            repository.deleteReview(reviewId) { ok ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(if (ok) "Review deleted" else "Failed to delete review")
+                                }
+                            }
+                        },
+                        onPurgeTestReviews = {
+                            repository.purgeTestReviews { ok, count ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Removed $count test review${if (count == 1) "" else "s"}"
+                                        else "Failed to purge test reviews"
+                                    )
+                                }
+                            }
+                        }
                     )
                 }
 

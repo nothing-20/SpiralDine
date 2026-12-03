@@ -69,8 +69,19 @@ class OwnerRepository(initialTenantId: String = "") {
     private val _sections = MutableStateFlow<List<SectionRecord>>(emptyList())
     val sections: StateFlow<List<SectionRecord>> = _sections.asStateFlow()
 
+    private val _floorPlans = MutableStateFlow<Map<String, FloorPlanLayoutRecord>>(emptyMap())
+    val floorPlans: StateFlow<Map<String, FloorPlanLayoutRecord>> = _floorPlans.asStateFlow()
+
+    private var rawLayoutFloors: List<FloorRecord> = emptyList()
+    private var rawSubFloors: List<FloorRecord> = emptyList()
+    private var rawLayoutSections: List<SectionRecord> = emptyList()
+    private var rawSubSections: List<SectionRecord> = emptyList()
+
     private val _shifts = MutableStateFlow<List<ShiftRecord>>(emptyList())
     val shifts: StateFlow<List<ShiftRecord>> = _shifts.asStateFlow()
+
+    private val _shiftClosingRequests = MutableStateFlow<List<ShiftClosingRequestRecord>>(emptyList())
+    val shiftClosingRequests: StateFlow<List<ShiftClosingRequestRecord>> = _shiftClosingRequests.asStateFlow()
 
     private val _refunds = MutableStateFlow<List<RefundRecord>>(emptyList())
     val refunds: StateFlow<List<RefundRecord>> = _refunds.asStateFlow()
@@ -86,6 +97,12 @@ class OwnerRepository(initialTenantId: String = "") {
 
     private val _suppliers = MutableStateFlow<List<SupplierRecord>>(emptyList())
     val suppliers: StateFlow<List<SupplierRecord>> = _suppliers.asStateFlow()
+
+    private val _purchaseOrders = MutableStateFlow<List<PurchaseOrderRecord>>(emptyList())
+    val purchaseOrders: StateFlow<List<PurchaseOrderRecord>> = _purchaseOrders.asStateFlow()
+
+    private val _goodsReceipts = MutableStateFlow<List<GoodsReceiptRecord>>(emptyList())
+    val goodsReceipts: StateFlow<List<GoodsReceiptRecord>> = _goodsReceipts.asStateFlow()
 
     private val _wasteLogs = MutableStateFlow<List<WasteLogRecord>>(emptyList())
     val wasteLogs: StateFlow<List<WasteLogRecord>> = _wasteLogs.asStateFlow()
@@ -166,12 +183,17 @@ class OwnerRepository(initialTenantId: String = "") {
     private var reservationsListener: ListenerRegistration? = null
     private var floorsListener: ListenerRegistration? = null
     private var sectionsListener: ListenerRegistration? = null
+    private var layoutSettingsListener: ListenerRegistration? = null
+    private var floorPlansListener: ListenerRegistration? = null
     private var shiftsListener: ListenerRegistration? = null
+    private var shiftClosingRequestsListener: ListenerRegistration? = null
     private var refundsListener: ListenerRegistration? = null
     private var inventoryListener: ListenerRegistration? = null
     private var recipesListener: ListenerRegistration? = null
     private var stockMovementsListener: ListenerRegistration? = null
     private var suppliersListener: ListenerRegistration? = null
+    private var purchaseOrdersListener: ListenerRegistration? = null
+    private var goodsReceiptsListener: ListenerRegistration? = null
     private var wasteLogsListener: ListenerRegistration? = null
     private var branchTransfersListener: ListenerRegistration? = null
     private var customersListener: ListenerRegistration? = null
@@ -420,13 +442,61 @@ class OwnerRepository(initialTenantId: String = "") {
                             val rName = d["name"] as? String ?: d["restaurantName"] as? String ?: _overview.value.name
                             val rEmail = d["email"] as? String ?: _overview.value.email
                             val rLogo = d["logo"] as? String ?: d["logoUrl"] as? String ?: _overview.value.logoUrl
+                            val rawAddr = d["address"]
+                            val rAddress = when (rawAddr) {
+                                is String -> rawAddr.trim()
+                                is Map<*, *> -> listOfNotNull(
+                                    (rawAddr["street"] ?: rawAddr["addressLine1"]) as? String,
+                                    rawAddr["city"] as? String,
+                                    rawAddr["state"] as? String
+                                ).map { it.trim() }.filter { it.isNotBlank() }.joinToString(", ")
+                                else -> ""
+                            }.ifBlank { (d["location"] as? String).orEmpty().ifBlank { _overview.value.address } }
+                            val rGst = (d["gstNumber"] as? String)?.ifBlank { null }
+                                ?: (d["gstin"] as? String)?.ifBlank { null }
+                                ?: _overview.value.gstNumber
+                            val rFssai = (d["fssaiNumber"] as? String)?.ifBlank { null }
+                                ?: (d["fssai"] as? String)?.ifBlank { null }
+                                ?: _overview.value.fssaiNumber
                             _overview.value = _overview.value.copy(
                                 name = rName,
                                 email = rEmail,
-                                logoUrl = rLogo
+                                logoUrl = rLogo,
+                                address = rAddress,
+                                gstNumber = rGst,
+                                fssaiNumber = rFssai
                             )
                         }
                     }
+                }
+            firestore.collection("tenants").document(tenantId).get()
+                .addOnSuccessListener { tSnap ->
+                    val td = tSnap.data ?: return@addOnSuccessListener
+                    val tName = (td["restaurantName"] as? String)?.ifBlank { null }
+                        ?: (td["name"] as? String)?.ifBlank { null }
+                        ?: _overview.value.name
+                    val rawAddr = td["address"]
+                    val tAddress = when (rawAddr) {
+                        is String -> rawAddr.trim()
+                        is Map<*, *> -> listOfNotNull(
+                            (rawAddr["street"] ?: rawAddr["addressLine1"]) as? String,
+                            rawAddr["city"] as? String,
+                            rawAddr["state"] as? String
+                        ).map { it.trim() }.filter { it.isNotBlank() }.joinToString(", ")
+                        else -> ""
+                    }.ifBlank { _overview.value.address }
+                    val tGst = (td["gstNumber"] as? String)?.ifBlank { null }
+                        ?: (td["gstin"] as? String)?.ifBlank { null }
+                        ?: _overview.value.gstNumber
+                    val tFssai = (td["fssaiNumber"] as? String)?.ifBlank { null }
+                        ?: (td["fssai"] as? String)?.ifBlank { null }
+                        ?: _overview.value.fssaiNumber
+                    _overview.value = _overview.value.copy(
+                        name = tName,
+                        address = tAddress,
+                        gstNumber = tGst,
+                        fssaiNumber = tFssai
+                    )
                 }
 
             // Orders listener
@@ -440,6 +510,8 @@ class OwnerRepository(initialTenantId: String = "") {
                                 val rawItems = data["items"] as? List<Map<String, Any>> ?: emptyList()
                                 val rawSubtotal = (data["subtotal"] as? Number)?.toDouble() ?: 0.0
                                 val rawTax = (data["tax"] as? Number)?.toDouble() ?: (data["taxAmount"] as? Number)?.toDouble() ?: 0.0
+                                val rawService = (data["serviceCharge"] as? Number)?.toDouble() ?: 0.0
+                                val rawRoundOff = (data["roundOff"] as? Number)?.toDouble() ?: 0.0
                                 val rawDiscount = (data["discount"] as? Number)?.toDouble() ?: (data["discountAmount"] as? Number)?.toDouble() ?: 0.0
                                 val rawTotal = (data["total"] as? Number)?.toDouble() ?: (data["grandTotal"] as? Number)?.toDouble() ?: 0.0
                                 val orderSource = (data["orderSource"] as? String).orEmpty().lowercase()
@@ -469,22 +541,36 @@ class OwnerRepository(initialTenantId: String = "") {
                                         seatNumber = (itm["seatNumber"] as? Number)?.toInt()
                                     )
                                 }
+                                val rawPayMethods = (data["paymentMethods"] as? Map<*, *>)?.entries
+                                    ?.mapNotNull { (k, v) ->
+                                        val key = k as? String ?: return@mapNotNull null
+                                        val amt = (v as? Number)?.toDouble() ?: return@mapNotNull null
+                                        if (amt > 0.0) key to (amt * unitScale) else null
+                                    }?.toMap().orEmpty()
                                 val bId = data["branchId"] as? String ?: "main"
                                 OrderRecord(
                                     id = doc.id,
                                     orderNumber = data["orderNumber"] as? String ?: (data["orderId"] as? String) ?: "#${doc.id.takeLast(5).uppercase()}",
+                                    invoiceNumber = (data["invoiceNumber"] as? String).orEmpty(),
                                     tableNumber = data["tableNumber"] as? String ?: (data["tableId"] as? String)?.replace("TBL-", "") ?: "",
                                     diningOption = data["diningOption"] as? String ?: (data["orderType"] as? String) ?: "Dine-In",
                                     customerName = data["customerName"] as? String ?: "Guest Diner",
+                                    waiterName = (data["waiterName"] as? String).orEmpty(),
                                     status = data["status"] as? String ?: "PENDING",
                                     items = itemsList,
                                     subtotal = rawSubtotal * unitScale,
                                     tax = rawTax * unitScale,
+                                    serviceCharge = rawService * unitScale,
+                                    roundOff = rawRoundOff * unitScale,
                                     discount = rawDiscount * unitScale,
+                                    discountLabel = (data["discountLabel"] as? String).orEmpty(),
                                     total = rawTotal * unitScale,
                                     paymentMethod = data["paymentMethod"] as? String ?: "UPI / Cash",
                                     paymentStatus = data["paymentStatus"] as? String ?: "pending",
+                                    paymentBreakdown = rawPayMethods,
                                     createdAt = data["createdAt"] as? String ?: "",
+                                    paidAt = (data["paidAt"] as? String).orEmpty(),
+                                    reprintCount = (data["reprintCount"] as? Number)?.toInt() ?: 0,
                                     tenantId = tenantId,
                                     branchId = bId
                                 )
@@ -524,6 +610,12 @@ class OwnerRepository(initialTenantId: String = "") {
                                         seatNumber = (itm["seatNumber"] as? Number)?.toInt()
                                     )
                                 }
+                                val rawBreakdown = (d["paymentMethods"] as? Map<*, *>)?.entries
+                                    ?.mapNotNull { (k, v) ->
+                                        val key = k as? String ?: return@mapNotNull null
+                                        val amt = (v as? Number)?.toDouble() ?: return@mapNotNull null
+                                        if (amt > 0.0) key to amt else null
+                                    }?.toMap().orEmpty()
                                 TransactionRecord(
                                     id = doc.id,
                                     orderId = d["orderId"] as? String ?: doc.id,
@@ -539,8 +631,14 @@ class OwnerRepository(initialTenantId: String = "") {
                                     orderStatus = d["orderStatus"] as? String ?: d["status"] as? String ?: "COMPLETED",
                                     subtotal = (d["subtotal"] as? Number)?.toDouble() ?: 0.0,
                                     tax = (d["tax"] as? Number)?.toDouble() ?: (d["taxAmount"] as? Number)?.toDouble() ?: 0.0,
+                                    serviceCharge = (d["serviceCharge"] as? Number)?.toDouble() ?: 0.0,
+                                    roundOff = (d["roundOff"] as? Number)?.toDouble() ?: 0.0,
                                     discount = (d["discount"] as? Number)?.toDouble() ?: 0.0,
                                     total = (d["total"] as? Number)?.toDouble() ?: (d["grandTotal"] as? Number)?.toDouble() ?: 0.0,
+                                    waiterName = (d["waiterName"] as? String).orEmpty(),
+                                    processedByName = (d["processedByName"] as? String)?.ifBlank { null }
+                                        ?: (d["cashierName"] as? String).orEmpty(),
+                                    paymentBreakdown = rawBreakdown,
                                     branchId = d["branchId"] as? String ?: "main",
                                     items = itemsList
                                 )
@@ -751,12 +849,97 @@ class OwnerRepository(initialTenantId: String = "") {
                     }
                 }
 
-            // Floors listener
+            // Web Layout settings listener (settings/layout stores floors & sections from OwnerTablesManager.tsx)
+            layoutSettingsListener = firestore.collection("restaurants").document(tenantId)
+                .collection("settings").document("layout")
+                .addSnapshotListener { docSnap, _ ->
+                    if (docSnap != null && docSnap.exists()) {
+                        val d = docSnap.data ?: emptyMap<String, Any>()
+                        val rawF = d["floors"] as? List<*> ?: emptyList<Any>()
+                        rawLayoutFloors = rawF.mapIndexedNotNull { idx, entry ->
+                            val m = entry as? Map<*, *> ?: return@mapIndexedNotNull null
+                            val name = (m["name"] as? String)?.trim()?.takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
+                            FloorRecord(
+                                id = m["id"] as? String ?: "FLR-$idx",
+                                name = name,
+                                level = (m["level"] as? Number)?.toInt() ?: idx,
+                                tenantId = tenantId
+                            )
+                        }
+                        val rawS = d["sections"] as? List<*> ?: emptyList<Any>()
+                        rawLayoutSections = rawS.mapIndexedNotNull { idx, entry ->
+                            val m = entry as? Map<*, *> ?: return@mapIndexedNotNull null
+                            val name = (m["name"] as? String)?.trim()?.takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
+                            SectionRecord(
+                                id = m["id"] as? String ?: "SEC-$idx",
+                                name = name,
+                                floorId = m["floorId"] as? String ?: "",
+                                tenantId = tenantId
+                            )
+                        }
+                        reconcileFloorsAndSections()
+                    }
+                }
+
+            // Web FloorPlan configs (settings/floorPlan_{safeKey})
+            floorPlansListener = firestore.collection("restaurants").document(tenantId)
+                .collection("settings")
+                .addSnapshotListener { snap, _ ->
+                    if (snap != null) {
+                        val parsed = mutableMapOf<String, FloorPlanLayoutRecord>()
+                        snap.documents.forEach { doc ->
+                            if (doc.id.startsWith("floorPlan_")) {
+                                val d = doc.data ?: return@forEach
+                                val cw = ((d["canvasWidth"] as? Number)?.toDouble() ?: 1000.0).coerceAtLeast(200.0)
+                                val ch = ((d["canvasHeight"] as? Number)?.toDouble() ?: 700.0).coerceAtLeast(200.0)
+                                val rawEls = d["elements"] as? List<*> ?: emptyList<Any>()
+                                val els = rawEls.mapNotNull { entry ->
+                                    val m = entry as? Map<*, *> ?: return@mapNotNull null
+                                    val px = (m["x"] as? Number)?.toDouble() ?: 0.0
+                                    val py = (m["y"] as? Number)?.toDouble() ?: 0.0
+                                    val pw = (m["width"] as? Number)?.toDouble() ?: 60.0
+                                    val ph = (m["height"] as? Number)?.toDouble() ?: 120.0
+                                    FloorPlanElementRecord(
+                                        id = m["id"] as? String ?: "",
+                                        type = m["type"] as? String ?: "entrance",
+                                        label = m["label"] as? String ?: "ENTRANCE",
+                                        subLabel = m["subLabel"] as? String ?: "MAIN DOOR",
+                                        xPct = ((px / cw) * 100.0).coerceIn(0.0, 95.0),
+                                        yPct = ((py / ch) * 100.0).coerceIn(0.0, 95.0),
+                                        wPct = ((pw / cw) * 100.0).coerceIn(3.0, 40.0),
+                                        hPct = ((ph / ch) * 100.0).coerceIn(3.0, 40.0),
+                                        rotation = (m["rotation"] as? Number)?.toDouble() ?: 0.0
+                                    )
+                                }
+                                val rawPosMap = d["tablePositions"] as? Map<*, *> ?: emptyMap<Any, Any>()
+                                val pctPos = mutableMapOf<String, Pair<Double, Double>>()
+                                rawPosMap.forEach { (k, v) ->
+                                    val key = k as? String ?: return@forEach
+                                    val m = v as? Map<*, *> ?: return@forEach
+                                    val x = (m["x"] as? Number)?.toDouble() ?: 0.0
+                                    val y = (m["y"] as? Number)?.toDouble() ?: 0.0
+                                    pctPos[key] = ((x / cw) * 100.0).coerceIn(0.0, 90.0) to ((y / ch) * 100.0).coerceIn(0.0, 90.0)
+                                }
+                                val safeKey = doc.id.removePrefix("floorPlan_").lowercase()
+                                parsed[safeKey] = FloorPlanLayoutRecord(
+                                    floorKey = safeKey,
+                                    canvasWidth = cw,
+                                    canvasHeight = ch,
+                                    elements = els,
+                                    tablePctPositions = pctPos
+                                )
+                            }
+                        }
+                        _floorPlans.value = parsed
+                    }
+                }
+
+            // Floors subcollection listener (legacy/mobile fallback)
             floorsListener = firestore.collection("restaurants").document(tenantId)
                 .collection("floors")
                 .addSnapshotListener { snapshot, _ ->
                     if (snapshot != null) {
-                        val list = snapshot.documents.mapNotNull { doc ->
+                        rawSubFloors = snapshot.documents.mapNotNull { doc ->
                             val d = doc.data ?: return@mapNotNull null
                             FloorRecord(
                                 id = doc.id,
@@ -765,16 +948,16 @@ class OwnerRepository(initialTenantId: String = "") {
                                 tenantId = tenantId
                             )
                         }
-                        _floors.value = list.sortedBy { it.level }
+                        reconcileFloorsAndSections()
                     }
                 }
 
-            // Sections listener
+            // Sections subcollection listener
             sectionsListener = firestore.collection("restaurants").document(tenantId)
                 .collection("sections")
                 .addSnapshotListener { snapshot, _ ->
                     if (snapshot != null) {
-                        val list = snapshot.documents.mapNotNull { doc ->
+                        rawSubSections = snapshot.documents.mapNotNull { doc ->
                             val d = doc.data ?: return@mapNotNull null
                             SectionRecord(
                                 id = doc.id,
@@ -783,7 +966,7 @@ class OwnerRepository(initialTenantId: String = "") {
                                 tenantId = tenantId
                             )
                         }
-                        _sections.value = list
+                        reconcileFloorsAndSections()
                     }
                 }
 
@@ -813,31 +996,100 @@ class OwnerRepository(initialTenantId: String = "") {
                     }
                 }
 
-            // Shifts listener
+            // Shifts listener (aligned with Web OwnerBilling.tsx schema — all amounts in paise)
             shiftsListener = firestore.collection("restaurants").document(tenantId)
                 .collection("shifts")
                 .addSnapshotListener { snapshot, _ ->
                     if (snapshot != null) {
                         val list = snapshot.documents.mapNotNull { doc ->
                             val d = doc.data ?: return@mapNotNull null
+                            val normalizedStatus = ((d["status"] as? String) ?: "OPEN").trim().uppercase()
+                            val openedAtIso = (d["openingTime"] as? String)?.ifBlank { null }
+                                ?: (d["openedAt"] as? String)?.ifBlank { null }
+                                ?: (d["createdAt"] as? String)
+                                ?: ""
+                            val closedAtIso = (d["closingTime"] as? String)?.ifBlank { null }
+                                ?: (d["closedAt"] as? String)?.ifBlank { null }
+                            val operatorName = (d["openedByName"] as? String)?.ifBlank { null }
+                                ?: (d["operator"] as? String)?.ifBlank { null }
+                                ?: (d["openedBy"] as? String)?.ifBlank { null }
+                                ?: "Owner"
+                            val cashSalesVal = (d["cashSales"] as? Number)?.toDouble() ?: 0.0
+                            val upiSalesVal = (d["upiSales"] as? Number)?.toDouble() ?: 0.0
+                            val cardSalesVal = (d["cardSales"] as? Number)?.toDouble() ?: 0.0
+                            val walletSalesVal = (d["walletSales"] as? Number)?.toDouble() ?: 0.0
+                            val totalSalesVal = (d["totalSales"] as? Number)?.toDouble()
+                                ?: (cashSalesVal + upiSalesVal + cardSalesVal + walletSalesVal)
                             ShiftRecord(
                                 id = doc.id,
-                                shiftNumber = d["shiftNumber"] as? String ?: "SHIFT-${doc.id.takeLast(4).uppercase()}",
-                                openedBy = d["openedBy"] as? String ?: "Owner",
-                                openedAt = d["openedAt"] as? String ?: d["createdAt"] as? String ?: "",
-                                closedAt = d["closedAt"] as? String,
-                                status = d["status"] as? String ?: "OPEN",
+                                shiftNumber = (d["shiftNumber"] as? String)?.ifBlank { null }
+                                    ?: "SHIFT-${doc.id.takeLast(4).uppercase()}",
+                                openedBy = d["openedBy"] as? String ?: operatorName,
+                                openedByName = operatorName,
+                                openedAt = openedAtIso,
+                                closedAt = closedAtIso,
+                                status = if (normalizedStatus == "CLOSED") "CLOSED" else "OPEN",
                                 openingCash = (d["openingCash"] as? Number)?.toDouble() ?: 0.0,
                                 expectedClosingCash = (d["expectedClosingCash"] as? Number)?.toDouble() ?: 0.0,
                                 actualClosingCash = (d["actualClosingCash"] as? Number)?.toDouble() ?: 0.0,
-                                cashDifference = (d["cashDifference"] as? Number)?.toDouble() ?: 0.0,
-                                totalSales = (d["totalSales"] as? Number)?.toDouble() ?: 0.0,
+                                cashDifference = (d["difference"] as? Number)?.toDouble()
+                                    ?: (d["cashDifference"] as? Number)?.toDouble()
+                                    ?: 0.0,
+                                cashSales = cashSalesVal,
+                                upiSales = upiSalesVal,
+                                cardSales = cardSalesVal,
+                                walletSales = walletSalesVal,
+                                totalRefunds = (d["totalRefunds"] as? Number)?.toDouble() ?: 0.0,
+                                totalDiscounts = (d["totalDiscounts"] as? Number)?.toDouble() ?: 0.0,
+                                totalComplimentaryValue = (d["totalComplimentaryValue"] as? Number)?.toDouble() ?: 0.0,
+                                totalSales = totalSalesVal,
                                 ordersCount = (d["ordersCount"] as? Number)?.toInt() ?: 0,
                                 notes = d["notes"] as? String ?: "",
                                 tenantId = tenantId
                             )
                         }
                         _shifts.value = list.sortedByDescending { it.openedAt }
+                    }
+                }
+
+            // Staff shift closing approval requests listener
+            shiftClosingRequestsListener = firestore.collection("restaurants").document(tenantId)
+                .collection("shiftClosingRequests")
+                .addSnapshotListener { snapshot, _ ->
+                    if (snapshot != null) {
+                        val list = snapshot.documents.mapNotNull { doc ->
+                            val d = doc.data ?: return@mapNotNull null
+                            val rep = d["report"] as? Map<*, *> ?: emptyMap<String, Any>()
+                            ShiftClosingRequestRecord(
+                                id = doc.id,
+                                tenantId = d["tenantId"] as? String ?: tenantId,
+                                staffId = d["staffId"] as? String ?: "",
+                                staffName = d["staffName"] as? String ?: "Staff Member",
+                                staffEmail = d["staffEmail"] as? String ?: "",
+                                role = d["role"] as? String ?: "waiter",
+                                status = (d["status"] as? String ?: "pending").lowercase(),
+                                createdAt = d["createdAt"] as? String ?: "",
+                                notes = d["notes"] as? String ?: "",
+                                reviewedBy = d["reviewedBy"] as? String,
+                                reviewedAt = d["reviewedAt"] as? String,
+                                reviewNotes = d["reviewNotes"] as? String ?: "",
+                                closedAt = d["closedAt"] as? String,
+                                report = ShiftClosingReportRecord(
+                                    tablesServed = (rep["tablesServed"] as? Number)?.toInt() ?: 0,
+                                    ordersDelivered = (rep["ordersDelivered"] as? Number)?.toInt() ?: 0,
+                                    revenue = (rep["revenue"] as? Number)?.toDouble() ?: 0.0,
+                                    cashTotal = (rep["cashTotal"] as? Number)?.toDouble() ?: 0.0,
+                                    cardTotal = (rep["cardTotal"] as? Number)?.toDouble() ?: 0.0,
+                                    upiTotal = (rep["upiTotal"] as? Number)?.toDouble() ?: 0.0,
+                                    tips = (rep["tips"] as? Number)?.toDouble() ?: 0.0,
+                                    completedTasks = (rep["completedTasks"] as? Number)?.toInt() ?: 0,
+                                    pendingTasks = (rep["pendingTasks"] as? Number)?.toInt() ?: 0,
+                                    incidents = (rep["incidents"] as? Number)?.toInt() ?: 0,
+                                    avgServiceTime = rep["avgServiceTime"] as? String ?: ""
+                                )
+                            )
+                        }
+                        _shiftClosingRequests.value = list.sortedByDescending { it.createdAt }
                     }
                 }
 
@@ -848,16 +1100,21 @@ class OwnerRepository(initialTenantId: String = "") {
                     if (snapshot != null) {
                         val list = snapshot.documents.mapNotNull { doc ->
                             val d = doc.data ?: return@mapNotNull null
+                            val resolvedAmount = (d["refundAmount"] as? Number)?.toDouble()
+                                ?: (d["amount"] as? Number)?.toDouble()
+                                ?: 0.0
                             RefundRecord(
                                 id = doc.id,
                                 orderId = d["orderId"] as? String ?: "",
+                                invoiceNumber = (d["invoiceNumber"] as? String).orEmpty(),
+                                tableNumber = (d["tableNumber"] as? String).orEmpty(),
                                 transactionId = d["transactionId"] as? String ?: "",
-                                amount = (d["amount"] as? Number)?.toDouble() ?: 0.0,
+                                amount = resolvedAmount,
                                 reason = d["reason"] as? String ?: "Customer Request",
-                                type = d["type"] as? String ?: "full",
+                                type = (d["refundType"] as? String)?.ifBlank { null } ?: (d["type"] as? String) ?: "full",
                                 status = d["status"] as? String ?: "COMPLETED",
-                                createdAt = d["createdAt"] as? String ?: "",
-                                processedBy = d["processedBy"] as? String ?: "Owner",
+                                createdAt = (d["refundedAt"] as? String)?.ifBlank { null } ?: (d["createdAt"] as? String) ?: "",
+                                processedBy = (d["approvedByName"] as? String)?.ifBlank { null } ?: (d["processedBy"] as? String) ?: "Owner",
                                 tenantId = tenantId
                             )
                         }
@@ -939,8 +1196,11 @@ class OwnerRepository(initialTenantId: String = "") {
                                 type = d["type"] as? String ?: "ADJUSTMENT",
                                 reason = d["reason"] as? String ?: "",
                                 timestamp = d["timestamp"] as? String ?: d["createdAt"] as? String ?: "",
-                                performedBy = d["performedBy"] as? String ?: "Owner",
-                                tenantId = tenantId
+                                performedBy = d["performedBy"] as? String ?: d["submittedByName"] as? String ?: "Owner",
+                                tenantId = tenantId,
+                                unit = d["unit"] as? String ?: "kg",
+                                unitPricePaise = (d["unitPrice"] as? Number)?.toLong() ?: 0L,
+                                totalValuePaise = (d["totalValue"] as? Number)?.toLong() ?: 0L
                             )
                         }
                         _stockMovements.value = list.sortedByDescending { it.timestamp }
@@ -961,12 +1221,92 @@ class OwnerRepository(initialTenantId: String = "") {
                                 email = d["email"] as? String ?: "",
                                 phone = d["phone"] as? String ?: "",
                                 category = d["category"] as? String ?: "General",
-                                leadTimeDays = (d["leadTimeDays"] as? Number)?.toInt() ?: 2,
-                                active = d["active"] as? Boolean ?: true,
-                                tenantId = tenantId
+                                leadTimeDays = (d["leadTimeDays"] as? Number)?.toInt()
+                                    ?: (d["deliveryTimeDays"] as? Number)?.toInt() ?: 2,
+                                active = (d["isActive"] as? Boolean) ?: (d["active"] as? Boolean) ?: true,
+                                tenantId = tenantId,
+                                companyName = d["companyName"] as? String ?: "",
+                                address = d["address"] as? String ?: "",
+                                gstNumber = d["gstNumber"] as? String ?: "",
+                                paymentTerms = d["paymentTerms"] as? String ?: "Net 15",
+                                deliverySchedule = d["deliverySchedule"] as? String ?: "Weekly",
+                                rating = (d["rating"] as? Number)?.toInt() ?: 5,
+                                notes = d["notes"] as? String ?: ""
                             )
                         }
                         _suppliers.value = list
+                    }
+                }
+
+            // Purchase Orders listener
+            purchaseOrdersListener = firestore.collection("restaurants").document(tenantId)
+                .collection("purchaseOrders")
+                .addSnapshotListener { snapshot, _ ->
+                    if (snapshot != null) {
+                        val list = snapshot.documents.mapNotNull { doc ->
+                            val d = doc.data ?: return@mapNotNull null
+                            val rawItems = d["items"] as? List<*> ?: emptyList<Any>()
+                            val poItems = rawItems.mapNotNull { entry ->
+                                val m = entry as? Map<*, *> ?: return@mapNotNull null
+                                PurchaseOrderItemRecord(
+                                    ingredientId = m["ingredientId"] as? String ?: "",
+                                    ingredientName = m["ingredientName"] as? String ?: "Item",
+                                    unit = m["unit"] as? String ?: "kg",
+                                    quantity = (m["quantity"] as? Number)?.toDouble() ?: 0.0,
+                                    unitPricePaise = (m["unitPrice"] as? Number)?.toLong() ?: 0L,
+                                    taxRate = (m["taxRate"] as? Number)?.toDouble() ?: 0.0,
+                                    lineTotalPaise = (m["lineTotal"] as? Number)?.toLong() ?: 0L,
+                                    receivedQuantity = (m["receivedQuantity"] as? Number)?.toDouble() ?: 0.0,
+                                    notes = m["notes"] as? String ?: ""
+                                )
+                            }
+                            PurchaseOrderRecord(
+                                id = doc.id,
+                                poNumber = d["poNumber"] as? String ?: doc.id,
+                                tenantId = d["tenantId"] as? String ?: tenantId,
+                                supplierId = d["supplierId"] as? String ?: "",
+                                supplierName = d["supplierName"] as? String ?: "Supplier",
+                                supplierPhone = d["supplierPhone"] as? String ?: "",
+                                supplierEmail = d["supplierEmail"] as? String ?: "",
+                                items = poItems,
+                                status = (d["status"] as? String ?: "DRAFT").uppercase(),
+                                subtotalPaise = (d["subtotal"] as? Number)?.toLong() ?: 0L,
+                                taxTotalPaise = (d["taxTotal"] as? Number)?.toLong() ?: 0L,
+                                deliveryChargePaise = (d["deliveryCharge"] as? Number)?.toLong() ?: 0L,
+                                grandTotalPaise = (d["grandTotal"] as? Number)?.toLong() ?: 0L,
+                                expectedDeliveryDate = d["expectedDeliveryDate"] as? String ?: "",
+                                internalNotes = d["internalNotes"] as? String ?: "",
+                                createdAt = d["createdAt"] as? String ?: "",
+                                createdByName = d["createdByName"] as? String ?: "Owner"
+                            )
+                        }
+                        _purchaseOrders.value = list.sortedByDescending { it.createdAt }
+                    }
+                }
+
+            // Goods Receipts (GRN) listener
+            goodsReceiptsListener = firestore.collection("restaurants").document(tenantId)
+                .collection("goodsReceipts")
+                .addSnapshotListener { snapshot, _ ->
+                    if (snapshot != null) {
+                        val list = snapshot.documents.mapNotNull { doc ->
+                            val d = doc.data ?: return@mapNotNull null
+                            GoodsReceiptRecord(
+                                id = doc.id,
+                                receiptNumber = d["receiptNumber"] as? String ?: doc.id,
+                                poId = d["poId"] as? String ?: "",
+                                poNumber = d["poNumber"] as? String ?: "",
+                                supplierId = d["supplierId"] as? String ?: "",
+                                supplierName = d["supplierName"] as? String ?: "",
+                                totalReceivedValuePaise = (d["totalReceivedValue"] as? Number)?.toLong() ?: 0L,
+                                invoiceNumber = d["invoiceNumber"] as? String ?: "",
+                                notes = d["notes"] as? String ?: "",
+                                receivedBy = d["receivedBy"] as? String ?: d["receivedByName"] as? String ?: "Owner",
+                                receivedAt = d["receivedAt"] as? String ?: d["createdAt"] as? String ?: "",
+                                tenantId = tenantId
+                            )
+                        }
+                        _goodsReceipts.value = list.sortedByDescending { it.receivedAt }
                     }
                 }
 
@@ -985,7 +1325,8 @@ class OwnerRepository(initialTenantId: String = "") {
                                 unit = d["unit"] as? String ?: "kg",
                                 reason = d["reason"] as? String ?: "Spoilage",
                                 notes = d["notes"] as? String ?: "",
-                                cost = (d["cost"] as? Number)?.toDouble() ?: 0.0,
+                                cost = (d["valueLost"] as? Number)?.toDouble()
+                                    ?: (d["cost"] as? Number)?.toDouble() ?: 0.0,
                                 timestamp = d["timestamp"] as? String ?: d["createdAt"] as? String ?: "",
                                 tenantId = tenantId
                             )
@@ -1026,6 +1367,13 @@ class OwnerRepository(initialTenantId: String = "") {
                             val guestsVal = (d["guests"] as? Number)?.toInt()
                                 ?: (d["partySize"] as? Number)?.toInt()
                                 ?: 2
+                            val rawTableNum = d["assignedTableNumber"] as? String
+                                ?: d["tableNumber"] as? String
+                                ?: d["table"] as? String
+                                ?: ""
+                            val rawTableId = d["assignedTableId"] as? String
+                                ?: d["tableId"] as? String
+                                ?: ""
                             ReservationRecord(
                                 id = doc.id,
                                 customerName = d["customerName"] as? String ?: d["name"] as? String ?: "Guest Diner",
@@ -1034,8 +1382,12 @@ class OwnerRepository(initialTenantId: String = "") {
                                 date = d["date"] as? String ?: "",
                                 time = d["time"] as? String ?: d["timeSlot"] as? String ?: "",
                                 guests = guestsVal,
-                                tableNumber = d["tableNumber"] as? String ?: d["table"] as? String ?: "",
-                                tableId = d["tableId"] as? String ?: "",
+                                tableNumber = rawTableNum,
+                                tableId = rawTableId,
+                                assignedTableId = rawTableId,
+                                assignedTableNumber = rawTableNum,
+                                assignedWaiterId = d["assignedWaiterId"] as? String ?: "",
+                                assignedWaiterName = d["assignedWaiterName"] as? String ?: "",
                                 seatingPreference = d["seatingPreference"] as? String ?: "Indoor",
                                 specialNotes = d["specialNotes"] as? String ?: d["notes"] as? String ?: "",
                                 status = d["status"] as? String ?: "Pending",
@@ -1089,18 +1441,40 @@ class OwnerRepository(initialTenantId: String = "") {
                         snapshot.documents.forEach { doc ->
                             val d = doc.data ?: return@forEach
                             val ratingRaw = d["rating"]
-                            val ratingInt = (ratingRaw as? Number)?.toInt() ?: when (ratingRaw as? String) {
-                                "Excellent" -> 5
-                                "Good" -> 4
-                                "Average" -> 3
-                                "Poor" -> 2
-                                "Terrible" -> 1
-                                else -> 5
+                            val starScore = (d["starRating"] as? Number)?.toInt()
+                                ?: (ratingRaw as? Number)?.toInt()
+                                ?: when (ratingRaw as? String) {
+                                    "Excellent" -> 5
+                                    "Good" -> 4
+                                    "Average", "Neutral" -> 3
+                                    "Poor", "Needs Attention" -> 2
+                                    "Terrible", "Very Poor", "Complaint" -> 1
+                                    else -> 5
+                                }
+                            val isAnon = (d["isAnonymous"] as? Boolean) ?: false
+                            val rawPublicName = (d["publicCustomerName"] as? String)?.takeIf { it.isNotBlank() }
+                            val custName = if (isAnon) {
+                                rawPublicName ?: "Anonymous Diner"
+                            } else {
+                                (d["customerName"] as? String)?.takeIf { it.isNotBlank() }
+                                    ?: (d["submittedByName"] as? String)?.takeIf { it.isNotBlank() }
+                                    ?: rawPublicName
+                                    ?: "Guest Diner"
                             }
-                            val custName = d["customerName"] as? String ?: d["submittedByName"] as? String ?: "Guest Diner"
-                            val comment = d["notes"] as? String ?: d["comments"] as? String ?: ""
-                            val isComplaint = (d["isComplaint"] as? Boolean) ?: (ratingInt <= 2)
-                            val cat = d["category"] as? String ?: if (ratingInt <= 2) "Service" else "Food"
+                            val comment = (d["notes"] as? String)?.takeIf { it.isNotBlank() }
+                                ?: (d["comments"] as? String)?.takeIf { it.isNotBlank() }
+                                ?: (d["feedback"] as? String)
+                                ?: ""
+                            val isComplaint = (d["isComplaint"] as? Boolean) ?: (starScore <= 2)
+                            val cat = d["category"] as? String ?: if (starScore <= 2) "Service" else "Food"
+                            val submittedIso = (d["submittedAt"] as? String)?.takeIf { it.isNotBlank() }
+                                ?: (d["createdAt"] as? String)
+                                ?: ""
+                            val revisitStr = (d["revisitIntention"] as? String) ?: ""
+                            val repeatBool = (d["repeatCustomer"] as? Boolean)
+                                ?: (d["wouldRecommend"] as? Boolean)
+                                ?: revisitStr.equals("Yes", ignoreCase = true)
+                            val resStatus = d["status"] as? String ?: if (isComplaint) "New" else "Published"
 
                             feedList.add(
                                 FeedbackRecord(
@@ -1115,7 +1489,7 @@ class OwnerRepository(initialTenantId: String = "") {
                                     status = d["status"] as? String ?: if (isComplaint) "New" else "Resolved",
                                     assignedToName = d["assignedToName"] as? String ?: "",
                                     internalNotes = d["internalNotes"] as? String ?: "",
-                                    submittedAt = d["createdAt"] as? String ?: d["submittedAt"] as? String ?: "",
+                                    submittedAt = submittedIso,
                                     tenantId = tenantId
                                 )
                             )
@@ -1124,16 +1498,23 @@ class OwnerRepository(initialTenantId: String = "") {
                                 ReviewRecord(
                                     id = doc.id,
                                     customerName = custName,
-                                    rating = ratingInt,
+                                    rating = starScore.coerceIn(1, 5),
                                     comments = comment,
                                     orderId = d["orderId"] as? String ?: "",
                                     diningOption = d["diningOption"] as? String ?: "Dine-In",
-                                    foodQuality = (d["foodQuality"] as? Number)?.toInt() ?: ratingInt,
-                                    serviceSpeed = (d["serviceSpeed"] as? Number)?.toInt() ?: ratingInt,
-                                    ambience = (d["ambience"] as? Number)?.toInt() ?: ratingInt,
-                                    wouldRecommend = (d["wouldRecommend"] as? Boolean) ?: (ratingInt >= 4),
-                                    createdAt = d["createdAt"] as? String ?: "",
-                                    tenantId = tenantId
+                                    foodQuality = (d["foodQuality"] as? Number)?.toInt() ?: starScore,
+                                    serviceSpeed = (d["service"] as? Number)?.toInt()
+                                        ?: (d["serviceSpeed"] as? Number)?.toInt() ?: starScore,
+                                    ambience = (d["ambience"] as? Number)?.toInt() ?: starScore,
+                                    wouldRecommend = repeatBool,
+                                    createdAt = submittedIso,
+                                    tenantId = tenantId,
+                                    cleanliness = (d["cleanliness"] as? Number)?.toInt() ?: starScore,
+                                    tableNumber = d["tableNumber"] as? String ?: "",
+                                    revisitIntention = if (revisitStr.isNotBlank()) revisitStr else if (repeatBool) "Yes" else "No",
+                                    isAnonymous = isAnon,
+                                    isComplaint = isComplaint,
+                                    status = resStatus
                                 )
                             )
                         }
@@ -1525,7 +1906,9 @@ class OwnerRepository(initialTenantId: String = "") {
                     id = o.id,
                     orderId = o.id,
                     billId = "",
-                    invoiceNumber = if (o.orderNumber.isNotBlank()) o.orderNumber else "INV-${o.id.takeLast(6).uppercase()}",
+                    invoiceNumber = o.invoiceNumber.ifBlank {
+                        if (o.orderNumber.isNotBlank()) o.orderNumber else "INV-${o.id.takeLast(6).uppercase()}"
+                    },
                     tableNumber = if (o.tableNumber.isNotBlank()) o.tableNumber else "Walk-in",
                     customerId = "",
                     customerName = if (o.customerName.isNotBlank()) o.customerName else "Guest Diner",
@@ -1536,18 +1919,22 @@ class OwnerRepository(initialTenantId: String = "") {
                     orderStatus = o.status,
                     subtotal = o.subtotal,
                     tax = o.tax,
+                    serviceCharge = o.serviceCharge,
+                    roundOff = o.roundOff,
                     discount = o.discount,
                     total = o.total,
+                    waiterName = o.waiterName,
+                    paymentBreakdown = o.paymentBreakdown,
                     branchId = o.branchId,
                     items = o.items
                 )
             }
         }
-        val scopedTransactions = if (activeBranchId.isBlank() || activeBranchId == "all") {
+        val scopedTransactions = (if (activeBranchId.isBlank() || activeBranchId == "all") {
             baseList
         } else {
             baseList.filter { it.branchId == activeBranchId || it.branchId.isBlank() || it.branchId == "main" }
-        }
+        }).sortedByDescending { RevenueCalculator.parseDate(it.orderTime)?.time ?: 0L }
         _transactions.value = scopedTransactions
 
         val scopedOrders = if (activeBranchId.isBlank() || activeBranchId == "all") {
@@ -2023,98 +2410,374 @@ class OwnerRepository(initialTenantId: String = "") {
         } catch (_: Exception) {}
     }
 
+    private fun nowUtcIso(): String {
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+        fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
+        return fmt.format(java.util.Date())
+    }
+
     fun toggleTableStatus(tableId: String, currentStatus: String) {
-        val next = if (currentStatus == "AVAILABLE") "OCCUPIED" else "AVAILABLE"
+        val next = if (currentStatus.equals("AVAILABLE", true)) "OCCUPIED" else "AVAILABLE"
+        releaseTable(tableId, next)
+    }
+
+    fun releaseTable(tableId: String, nextStatus: String = "AVAILABLE", onComplete: ((Boolean) -> Unit)? = null) {
+        if (tenantId.isBlank() || tableId.isBlank()) {
+            onComplete?.invoke(false)
+            return
+        }
         try {
+            val updates = hashMapOf<String, Any?>(
+                "status" to nextStatus,
+                "tableStatus" to nextStatus,
+                "updatedAt" to nowUtcIso()
+            )
+            if (nextStatus.equals("AVAILABLE", true) || nextStatus.equals("CLEANING", true)) {
+                updates["activeOrderId"] = ""
+                updates["currentOrderId"] = ""
+                updates["subStatus"] = ""
+            }
             firestore.collection("restaurants").document(tenantId)
                 .collection("tables").document(tableId)
-                .update("status", next)
-        } catch (_: Exception) {}
+                .update(updates)
+                .addOnSuccessListener { onComplete?.invoke(true) }
+                .addOnFailureListener { onComplete?.invoke(false) }
+        } catch (_: Exception) {
+            onComplete?.invoke(false)
+        }
+    }
+
+    fun createWalkInOrder(
+        selectedTable: TableRecord?,
+        customerName: String,
+        customerType: String,
+        itemsWithQty: List<Pair<MenuItemRecord, Int>>,
+        notes: String = "",
+        onComplete: ((Boolean, String?) -> Unit)? = null
+    ) {
+        if (tenantId.isBlank() || itemsWithQty.isEmpty()) {
+            onComplete?.invoke(false, "Please add at least one dish")
+            return
+        }
+        try {
+            val nowIso = nowUtcIso()
+            val generatedId = "ORD-${System.currentTimeMillis().toString().takeLast(8)}"
+            val restRef = firestore.collection("restaurants").document(tenantId)
+            val resolvedType = if (customerType.equals("takeaway", true)) "takeaway" else "dine-in"
+            val diningOption = if (resolvedType == "takeaway") "Takeaway" else "Dine-In"
+            val tableNum = if (resolvedType == "dine-in" && selectedTable != null) selectedTable.tableNumber else "Walk-in"
+            val tableName = if (resolvedType == "dine-in" && selectedTable != null) {
+                selectedTable.tableName.ifBlank { "Table ${selectedTable.tableNumber}" }
+            } else {
+                "Walk-in Counter"
+            }
+            val cleanCustomer = customerName.trim().ifBlank { "Walk-in Guest" }
+            val ownerName = _currentUserProfile.value?.displayName?.ifBlank { "Owner" } ?: "Owner"
+
+            val totals = WalkInOrderCalculator.calculateTotals(
+                itemsWithQty.map { (menu, qty) ->
+                    val unitPaise = menu.discountPrice?.takeIf { it > 0.0 } ?: menu.price
+                    unitPaise to qty
+                }
+            )
+
+            val orderItems = itemsWithQty.mapIndexed { idx, (menu, qty) ->
+                val unitPaise = menu.discountPrice?.takeIf { it > 0.0 } ?: menu.price
+                val itemUid = "$generatedId-item-$idx"
+                hashMapOf<String, Any?>(
+                    "id" to itemUid,
+                    "orderItemId" to itemUid,
+                    "itemId" to menu.id,
+                    "name" to menu.name,
+                    "count" to qty,
+                    "quantity" to qty,
+                    "price" to unitPaise,
+                    "status" to "NOT_STARTED",
+                    "prepStatus" to "NOT_STARTED",
+                    "isVeg" to (menu.type.equals("veg", true) || menu.type.equals("vegan", true)),
+                    "notes" to notes.trim()
+                )
+            }
+
+            val orderMap = hashMapOf<String, Any?>(
+                "id" to generatedId,
+                "orderId" to generatedId,
+                "orderNumber" to generatedId,
+                "tenantId" to tenantId,
+                "branchId" to activeBranchId,
+                "tableNumber" to tableNum,
+                "tableId" to (selectedTable?.id ?: "TBL-Walk-in"),
+                "tableName" to tableName,
+                "customerName" to cleanCustomer,
+                "customerType" to resolvedType,
+                "diningOption" to diningOption,
+                "status" to "PLACED",
+                "paymentStatus" to "pending",
+                "priority" to "normal",
+                "items" to orderItems,
+                "subtotal" to totals.subtotalPaise,
+                "tax" to totals.taxPaise,
+                "discount" to 0.0,
+                "total" to totals.totalPaise,
+                "totalAmount" to totals.totalPaise,
+                "notes" to notes.trim(),
+                "orderSource" to "owner_walk_in",
+                "waiterName" to ownerName,
+                "createdAt" to nowIso,
+                "updatedAt" to nowIso
+            )
+
+            restRef.collection("orders").document(generatedId).set(orderMap)
+                .addOnSuccessListener {
+                    // Dispatch kitchen ticket so KDS sees it immediately
+                    val kotMap = hashMapOf<String, Any?>(
+                        "id" to generatedId,
+                        "orderId" to generatedId,
+                        "orderNumber" to generatedId,
+                        "tenantId" to tenantId,
+                        "tableNumber" to tableNum,
+                        "tableName" to tableName,
+                        "customerName" to cleanCustomer,
+                        "status" to "NEW",
+                        "items" to orderItems,
+                        "notes" to notes.trim(),
+                        "createdAt" to nowIso,
+                        "updatedAt" to nowIso
+                    )
+                    restRef.collection("kitchenTickets").document(generatedId).set(kotMap)
+
+                    if (resolvedType == "dine-in" && selectedTable != null) {
+                        restRef.collection("tables").document(selectedTable.id).update(
+                            mapOf(
+                                "status" to "OCCUPIED",
+                                "tableStatus" to "OCCUPIED",
+                                "activeOrderId" to generatedId,
+                                "currentOrderId" to generatedId,
+                                "subStatus" to "ordered",
+                                "updatedAt" to nowIso
+                            )
+                        )
+                    }
+                    onComplete?.invoke(true, generatedId)
+                }
+                .addOnFailureListener { err ->
+                    onComplete?.invoke(false, err.localizedMessage ?: "Failed to create order")
+                }
+        } catch (e: Exception) {
+            onComplete?.invoke(false, e.localizedMessage ?: "Failed to create order")
+        }
     }
 
     /**
-     * Authoritative Staff Invitation workflow:
-     * Calls trusted serverless API endpoint (/api/send-staff-invitation) with owner ID token.
-     * Prevents unauthorized direct client creation of staff accounts.
+     * Authoritative Staff Invitation workflow (matches Web invitationService.createStaffInvitation):
+     * 1. Validates name, email, phone, and role.
+     * 2. Checks Firestore `employees` collection for active or pending duplicates for this tenant.
+     * 3. Writes invitation record to `employees` with `status="pending"`, `activationStatus="invited"`,
+     *    64-char `invitationToken`, and 7-day `expiresAt`.
+     * 4. Builds canonical direct activation link (`https://dine.spiralworld.in/staff/activate?...`).
+     * 5. Attempts non-blocking email dispatch via `/api/send-staff-invitation` using owner ID token.
      */
     suspend fun inviteStaffMember(
         fullName: String,
         role: String,
         email: String,
-        phone: String = ""
-    ): Result<String> = withContext(Dispatchers.IO) {
+        phone: String,
+        department: String = ""
+    ): Result<StaffInviteResult> = withContext(Dispatchers.IO) {
         if (tenantId.isBlank()) {
             return@withContext Result.failure(IllegalStateException("No authorized restaurant tenant resolved."))
         }
-        if (fullName.isBlank() || email.isBlank()) {
-            return@withContext Result.failure(IllegalArgumentException("Name and email are required for staff invitation."))
+
+        val validationError = StaffInviteHelper.validateInviteInput(fullName, email, phone, role)
+        if (validationError != null) {
+            return@withContext Result.failure(IllegalArgumentException(validationError))
         }
 
         val currentUser = FirebaseAuth.getInstance().currentUser
             ?: return@withContext Result.failure(IllegalStateException("You must be signed in as an owner to invite staff."))
 
-        val idToken = try {
-            Tasks.await(currentUser.getIdToken(false)).token
-        } catch (e: Exception) {
-            null
-        }
-
-        if (idToken.isNullOrBlank()) {
-            return@withContext Result.failure(IllegalStateException("Failed to acquire verified authentication token."))
-        }
+        val trimmedName = fullName.trim()
+        val trimmedEmail = email.trim().lowercase()
+        val trimmedPhone = phone.trim()
+        val normalizedRole = role.trim().lowercase()
+        val resolvedDept = StaffInviteHelper.resolveDepartment(normalizedRole, department)
 
         try {
-            val endpoint = URL("https://spiral-dine.vercel.app/api/send-staff-invitation")
-            val conn = (endpoint.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("Authorization", "Bearer $idToken")
-                connectTimeout = 15000
-                readTimeout = 15000
-                doOutput = true
-            }
-
-            val bodyJson = JSONObject().apply {
-                put("fullName", fullName.trim())
-                put("email", email.trim().lowercase())
-                put("role", role.trim().lowercase())
-                put("restaurantName", _overview.value.name)
-                put("department", role.trim().lowercase())
-                put("employeeId", "EMP-${System.currentTimeMillis().toString().takeLast(6)}")
-            }
-
-            OutputStreamWriter(conn.outputStream, "UTF-8").use { it.write(bodyJson.toString()) }
-
-            val responseCode = conn.responseCode
-            val stream = if (responseCode in 200..299) conn.inputStream else conn.errorStream
-            val responseText = BufferedReader(InputStreamReader(stream, "UTF-8")).use { it.readText() }
-
-            if (responseCode in 200..299) {
-                // Write invited placeholder to /staff collection for UI visibility
-                try {
-                    firestore.collection("restaurants").document(tenantId).collection("staff").document().set(
-                        hashMapOf(
-                            "name" to fullName.trim(),
-                            "role" to role.trim().lowercase(),
-                            "email" to email.trim().lowercase(),
-                            "phone" to phone.trim(),
-                            "active" to false,
-                            "status" to "invited",
-                            "tenantId" to tenantId
-                        )
-                    )
-                } catch (_: Exception) {}
-
-                Result.success("Invitation dispatched successfully to ${email.trim()}")
-            } else {
-                val errorMsg = try {
-                    JSONObject(responseText).optString("error", "Server returned error $responseCode")
-                } catch (_: Exception) {
-                    "Failed to send invitation ($responseCode)"
+            // 1. Check duplicates in top-level `employees` collection for this tenant
+            val dupSnap = Tasks.await(
+                firestore.collection("employees")
+                    .whereEqualTo("tenantId", tenantId)
+                    .whereEqualTo("email", trimmedEmail)
+                    .get()
+            )
+            if (!dupSnap.isEmpty) {
+                val docs = dupSnap.documents.mapNotNull { it.data }
+                val hasActive = docs.any {
+                    (it["status"] as? String).equals("active", true) ||
+                        (it["activationStatus"] as? String).equals("activated", true)
                 }
-                Result.failure(Exception(errorMsg))
+                if (hasActive) {
+                    return@withContext Result.failure(
+                        IllegalStateException("An active staff member with email \"$trimmedEmail\" already exists in this restaurant.")
+                    )
+                }
+                val hasPending = docs.any {
+                    (it["status"] as? String).equals("pending", true) ||
+                        (it["activationStatus"] as? String).equals("invited", true)
+                }
+                if (hasPending) {
+                    return@withContext Result.failure(
+                        IllegalStateException("An invitation for \"$trimmedEmail\" is already pending activation.")
+                    )
+                }
             }
+
+            // 2. Generate secure token + ISO timestamps (7-day expiration)
+            val secureToken = StaffInviteHelper.generateSecureToken()
+            val isoFmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("UTC")
+            }
+            val nowMs = System.currentTimeMillis()
+            val nowIso = isoFmt.format(java.util.Date(nowMs))
+            val expiresAtIso = isoFmt.format(java.util.Date(nowMs + 7L * 24L * 60L * 60L * 1000L))
+
+            // 3. Create invitation doc in top-level `employees` collection (Web canonical store)
+            val employeeDocRef = firestore.collection("employees").document()
+            val employeePayload = hashMapOf<String, Any?>(
+                "fullName" to trimmedName,
+                "name" to trimmedName,
+                "email" to trimmedEmail,
+                "phone" to trimmedPhone,
+                "role" to normalizedRole,
+                "department" to resolvedDept,
+                "tenantId" to tenantId,
+                "branchId" to "main",
+                "status" to "pending",
+                "activationStatus" to "invited",
+                "active" to false,
+                "firebaseUid" to null,
+                "invitedAt" to nowIso,
+                "createdAt" to nowIso,
+                "expiresAt" to expiresAtIso,
+                "createdBy" to currentUser.uid,
+                "updatedAt" to nowIso,
+                "invitationToken" to secureToken
+            )
+            Tasks.await(employeeDocRef.set(employeePayload))
+
+            // 4. Canonical direct activation URL
+            val activationLink = StaffInviteHelper.buildStaffActivationLink(
+                token = secureToken,
+                email = trimmedEmail,
+                employeeId = employeeDocRef.id
+            )
+
+            // 5. Non-blocking attempt to dispatch invitation email via Vercel API
+            var emailSent = false
+            var emailError: String? = null
+            try {
+                val idToken = try {
+                    Tasks.await(currentUser.getIdToken(false)).token
+                } catch (_: Exception) {
+                    null
+                }
+                if (!idToken.isNullOrBlank()) {
+                    val endpoint = URL("https://dine.spiralworld.in/api/send-staff-invitation")
+                    val conn = (endpoint.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                        setRequestProperty("Accept", "application/json")
+                        setRequestProperty("Authorization", "Bearer $idToken")
+                        connectTimeout = 12000
+                        readTimeout = 12000
+                        doOutput = true
+                    }
+                    val bodyJson = JSONObject().apply {
+                        put("fullName", trimmedName)
+                        put("email", trimmedEmail)
+                        put("phone", trimmedPhone)
+                        put("role", normalizedRole)
+                        put("department", department.trim())
+                        put("tenantId", tenantId)
+                        put("createdBy", currentUser.uid)
+                        put("restaurantName", _overview.value.name.ifBlank { "Spiral Dine" })
+                        put("activationLink", activationLink)
+                        put("token", secureToken)
+                        put("employeeId", employeeDocRef.id)
+                    }
+                    OutputStreamWriter(conn.outputStream, "UTF-8").use { it.write(bodyJson.toString()) }
+                    val responseCode = conn.responseCode
+                    val stream = if (responseCode in 200..299) conn.inputStream else conn.errorStream
+                    val responseText = if (stream != null) {
+                        BufferedReader(InputStreamReader(stream, "UTF-8")).use { it.readText() }
+                    } else ""
+                    if (responseCode in 200..299) {
+                        val jsonResp = try { JSONObject(responseText) } catch (_: Exception) { null }
+                        emailSent = jsonResp?.optBoolean("emailSent", false) == true
+                        if (!emailSent) {
+                            emailError = jsonResp?.optString("warning")?.takeIf { it.isNotBlank() }
+                                ?: jsonResp?.optString("error")?.takeIf { it.isNotBlank() }
+                        }
+                    } else {
+                        emailError = try {
+                            JSONObject(responseText).optString("error", "Email API error ($responseCode)")
+                        } catch (_: Exception) {
+                            "Email API error ($responseCode)"
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                emailError = e.message
+            }
+
+            Result.success(
+                StaffInviteResult(
+                    success = true,
+                    employeeId = employeeDocRef.id,
+                    fullName = trimmedName,
+                    email = trimmedEmail,
+                    role = normalizedRole,
+                    activationLink = activationLink,
+                    token = secureToken,
+                    emailSent = emailSent,
+                    emailError = emailError
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getOrGenerateActivationLink(staff: StaffRecord): Result<String> = withContext(Dispatchers.IO) {
+        if (staff.id.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Missing staff record ID."))
+        }
+        try {
+            var token = staff.activationToken.trim()
+            if (token.isBlank()) {
+                token = StaffInviteHelper.generateSecureToken()
+                val isoFmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
+                    timeZone = java.util.TimeZone.getTimeZone("UTC")
+                }
+                val nowMs = System.currentTimeMillis()
+                val updates = mapOf(
+                    "invitationToken" to token,
+                    "expiresAt" to isoFmt.format(java.util.Date(nowMs + 7L * 24L * 60L * 60L * 1000L)),
+                    "updatedAt" to isoFmt.format(java.util.Date(nowMs))
+                )
+                try {
+                    Tasks.await(firestore.collection("employees").document(staff.id).update(updates))
+                } catch (_: Exception) {
+                    if (tenantId.isNotBlank()) {
+                        Tasks.await(
+                            firestore.collection("restaurants").document(tenantId)
+                                .collection("staff").document(staff.id)
+                                .update(updates)
+                        )
+                    }
+                }
+            }
+            Result.success(StaffInviteHelper.buildStaffActivationLink(token, staff.email, staff.id))
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -2185,22 +2848,159 @@ class OwnerRepository(initialTenantId: String = "") {
 
     fun updateReservationStatus(reservationId: String, newStatus: String, tableId: String? = null, onComplete: ((Boolean) -> Unit)? = null) {
         try {
-            val resRef = firestore.collection("restaurants").document(tenantId)
-                .collection("reservations").document(reservationId)
-            resRef.update("status", newStatus)
+            val restRef = firestore.collection("restaurants").document(tenantId)
+            val resRef = restRef.collection("reservations").document(reservationId)
+            val updates = hashMapOf<String, Any?>(
+                "status" to newStatus,
+                "updatedAt" to nowUtcIso()
+            )
+            if (newStatus.equals("Seated", ignoreCase = true) && !tableId.isNullOrBlank()) {
+                val matchedTable = _tables.value.find { it.id == tableId || it.tableNumber == tableId }
+                if (matchedTable != null) {
+                    updates["assignedTableId"] = matchedTable.id
+                    updates["tableId"] = matchedTable.id
+                    updates["assignedTableNumber"] = matchedTable.tableNumber
+                    updates["tableNumber"] = matchedTable.tableNumber
+                }
+            }
+            resRef.update(updates)
                 .addOnSuccessListener {
-                    if (newStatus.equals("Seated", ignoreCase = true) && !tableId.isNullOrBlank()) {
-                        try {
-                            firestore.collection("restaurants").document(tenantId)
-                                .collection("tables").document(tableId)
-                                .update("status", "OCCUPIED")
-                        } catch (_: Exception) {}
+                    if (!tableId.isNullOrBlank()) {
+                        val matchedTable = _tables.value.find { it.id == tableId || it.tableNumber == tableId }
+                        val resolvedTableDocId = matchedTable?.id ?: tableId
+                        if (newStatus.equals("Seated", ignoreCase = true)) {
+                            restRef.collection("tables").document(resolvedTableDocId)
+                                .update(mapOf("status" to "OCCUPIED", "tableStatus" to "OCCUPIED"))
+                        } else if (newStatus.equals("Completed", ignoreCase = true)) {
+                            restRef.collection("tables").document(resolvedTableDocId)
+                                .update(mapOf("status" to "AVAILABLE", "tableStatus" to "AVAILABLE"))
+                        }
                     }
                     onComplete?.invoke(true)
                 }
                 .addOnFailureListener { onComplete?.invoke(false) }
         } catch (_: Exception) {
             onComplete?.invoke(false)
+        }
+    }
+
+    fun assignReservationTable(reservationId: String, table: TableRecord, onComplete: ((Boolean) -> Unit)? = null) {
+        if (tenantId.isBlank() || reservationId.isBlank()) {
+            onComplete?.invoke(false)
+            return
+        }
+        try {
+            firestore.collection("restaurants").document(tenantId)
+                .collection("reservations").document(reservationId)
+                .update(
+                    mapOf(
+                        "assignedTableId" to table.id,
+                        "tableId" to table.id,
+                        "assignedTableNumber" to table.tableNumber,
+                        "tableNumber" to table.tableNumber,
+                        "updatedAt" to nowUtcIso()
+                    )
+                )
+                .addOnSuccessListener { onComplete?.invoke(true) }
+                .addOnFailureListener { onComplete?.invoke(false) }
+        } catch (_: Exception) {
+            onComplete?.invoke(false)
+        }
+    }
+
+    fun assignReservationWaiter(reservationId: String, staff: StaffRecord, onComplete: ((Boolean) -> Unit)? = null) {
+        if (tenantId.isBlank() || reservationId.isBlank()) {
+            onComplete?.invoke(false)
+            return
+        }
+        try {
+            firestore.collection("restaurants").document(tenantId)
+                .collection("reservations").document(reservationId)
+                .update(
+                    mapOf(
+                        "assignedWaiterId" to staff.id,
+                        "assignedWaiterName" to staff.name,
+                        "updatedAt" to nowUtcIso()
+                    )
+                )
+                .addOnSuccessListener { onComplete?.invoke(true) }
+                .addOnFailureListener { onComplete?.invoke(false) }
+        } catch (_: Exception) {
+            onComplete?.invoke(false)
+        }
+    }
+
+    fun modifyReservationDetails(
+        reservationId: String,
+        date: String,
+        time: String,
+        guests: Int,
+        seatingPreference: String,
+        specialNotes: String,
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
+        if (tenantId.isBlank() || reservationId.isBlank()) {
+            onComplete?.invoke(false)
+            return
+        }
+        try {
+            firestore.collection("restaurants").document(tenantId)
+                .collection("reservations").document(reservationId)
+                .update(
+                    mapOf(
+                        "date" to date.trim(),
+                        "time" to time.trim(),
+                        "guests" to guests.coerceAtLeast(1),
+                        "partySize" to guests.coerceAtLeast(1),
+                        "seatingPreference" to seatingPreference.trim(),
+                        "specialNotes" to specialNotes.trim(),
+                        "updatedAt" to nowUtcIso()
+                    )
+                )
+                .addOnSuccessListener { onComplete?.invoke(true) }
+                .addOnFailureListener { onComplete?.invoke(false) }
+        } catch (_: Exception) {
+            onComplete?.invoke(false)
+        }
+    }
+
+    fun deleteReview(reviewId: String, onComplete: ((Boolean) -> Unit)? = null) {
+        if (tenantId.isBlank() || reviewId.isBlank()) {
+            onComplete?.invoke(false)
+            return
+        }
+        try {
+            firestore.collection("restaurants").document(tenantId)
+                .collection("satisfactionRatings").document(reviewId)
+                .delete()
+                .addOnSuccessListener { onComplete?.invoke(true) }
+                .addOnFailureListener { onComplete?.invoke(false) }
+        } catch (_: Exception) {
+            onComplete?.invoke(false)
+        }
+    }
+
+    fun purgeTestReviews(onComplete: ((Boolean, Int) -> Unit)? = null) {
+        if (tenantId.isBlank()) {
+            onComplete?.invoke(false, 0)
+            return
+        }
+        try {
+            val targets = _reviews.value.filter { ReviewSummaryCalculator.isTestReview(it) }
+            if (targets.isEmpty()) {
+                onComplete?.invoke(true, 0)
+                return
+            }
+            val col = firestore.collection("restaurants").document(tenantId).collection("satisfactionRatings")
+            val batch = firestore.batch()
+            targets.forEach { rev ->
+                batch.delete(col.document(rev.id))
+            }
+            batch.commit()
+                .addOnSuccessListener { onComplete?.invoke(true, targets.size) }
+                .addOnFailureListener { onComplete?.invoke(false, 0) }
+        } catch (_: Exception) {
+            onComplete?.invoke(false, 0)
         }
     }
 
@@ -2288,15 +3088,29 @@ class OwnerRepository(initialTenantId: String = "") {
 
     fun saveFloor(name: String, level: Int = 0, onComplete: ((Boolean) -> Unit)? = null) {
         try {
-            val col = firestore.collection("restaurants").document(tenantId).collection("floors")
-            col.document().set(
+            val cleanName = name.trim()
+            if (cleanName.isBlank()) {
+                onComplete?.invoke(false)
+                return
+            }
+            val restRef = firestore.collection("restaurants").document(tenantId)
+            val newId = "FLR-${System.currentTimeMillis().toString(36).uppercase()}"
+            restRef.collection("floors").document(newId).set(
                 hashMapOf(
-                    "name" to name.trim(),
+                    "id" to newId,
+                    "name" to cleanName,
                     "level" to level,
                     "tenantId" to tenantId
                 )
-            ).addOnSuccessListener { onComplete?.invoke(true) }
-             .addOnFailureListener { onComplete?.invoke(false) }
+            ).addOnSuccessListener {
+                // Mirror into Web settings/layout so both portals stay synchronized
+                val updatedFloors = (_floors.value + FloorRecord(newId, cleanName, level, tenantId))
+                    .distinctBy { it.name.trim().lowercase() }
+                    .map { mapOf("id" to it.id, "name" to it.name, "level" to it.level) }
+                restRef.collection("settings").document("layout")
+                    .set(mapOf("floors" to updatedFloors), com.google.firebase.firestore.SetOptions.merge())
+                onComplete?.invoke(true)
+            }.addOnFailureListener { onComplete?.invoke(false) }
         } catch (_: Exception) {
             onComplete?.invoke(false)
         }
@@ -2393,17 +3207,32 @@ class OwnerRepository(initialTenantId: String = "") {
         try {
             val col = firestore.collection("restaurants").document(tenantId).collection("shifts")
             val docRef = col.document()
-            val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).format(java.util.Date())
+            val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("UTC")
+            }.format(java.util.Date())
+            val user = FirebaseAuth.getInstance().currentUser
+            val operatorName = user?.displayName?.ifBlank { null } ?: user?.email ?: "Owner"
             val map = hashMapOf(
                 "id" to docRef.id,
                 "shiftNumber" to "SHIFT-${docRef.id.takeLast(4).uppercase()}",
-                "openedBy" to "Owner",
+                "openedBy" to (user?.uid ?: "Owner"),
+                "openedByName" to operatorName,
+                "operator" to operatorName,
                 "openedAt" to nowIso,
-                "status" to "OPEN",
+                "openingTime" to nowIso,
+                "status" to "open",
                 "openingCash" to openingCash,
                 "expectedClosingCash" to openingCash,
                 "actualClosingCash" to 0.0,
                 "cashDifference" to 0.0,
+                "difference" to 0.0,
+                "cashSales" to 0.0,
+                "upiSales" to 0.0,
+                "cardSales" to 0.0,
+                "walletSales" to 0.0,
+                "totalRefunds" to 0.0,
+                "totalDiscounts" to 0.0,
+                "totalComplimentaryValue" to 0.0,
                 "totalSales" to 0.0,
                 "ordersCount" to 0,
                 "notes" to notes,
@@ -2418,19 +3247,76 @@ class OwnerRepository(initialTenantId: String = "") {
     }
 
     fun closeShift(actualCash: Double, notes: String = "", onComplete: ((Boolean) -> Unit)? = null) {
-        val active = _shifts.value.find { it.status == "OPEN" } ?: return
+        val active = _shifts.value.find { it.status.equals("OPEN", true) } ?: return
         try {
-            val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).format(java.util.Date())
-            val diff = actualCash - active.expectedClosingCash
+            val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("UTC")
+            }.format(java.util.Date())
+            val balances = ShiftBalancesCalculator.calculate(active, _transactions.value, _refunds.value)
+            val diff = actualCash - balances.expectedClosingCash
+            val totalSalesAll = balances.cashSales + balances.upiSales + balances.cardSales + balances.walletSales
             firestore.collection("restaurants").document(tenantId)
                 .collection("shifts").document(active.id)
                 .update(
                     mapOf(
                         "closedAt" to nowIso,
-                        "status" to "CLOSED",
+                        "closingTime" to nowIso,
+                        "status" to "closed",
+                        "cashSales" to balances.cashSales,
+                        "upiSales" to balances.upiSales,
+                        "cardSales" to balances.cardSales,
+                        "walletSales" to balances.walletSales,
+                        "totalRefunds" to balances.totalRefunds,
+                        "totalDiscounts" to balances.totalDiscounts,
+                        "totalComplimentaryValue" to balances.totalComplimentaryValue,
+                        "totalSales" to totalSalesAll,
+                        "expectedClosingCash" to balances.expectedClosingCash,
                         "actualClosingCash" to actualCash,
                         "cashDifference" to diff,
+                        "difference" to diff,
                         "notes" to notes
+                    )
+                )
+                .addOnSuccessListener { onComplete?.invoke(true) }
+                .addOnFailureListener { onComplete?.invoke(false) }
+        } catch (_: Exception) {
+            onComplete?.invoke(false)
+        }
+    }
+
+    fun approveShiftClosing(requestId: String, reviewNotes: String = "Cash handover verified & approved", onComplete: ((Boolean) -> Unit)? = null) {
+        updateShiftClosingReview(requestId, "approved", reviewNotes.ifBlank { "Cash handover verified & approved" }, onComplete)
+    }
+
+    fun rejectShiftClosing(requestId: String, reason: String, onComplete: ((Boolean) -> Unit)? = null) {
+        if (reason.isBlank()) {
+            onComplete?.invoke(false)
+            return
+        }
+        updateShiftClosingReview(requestId, "rejected", reason.trim(), onComplete)
+    }
+
+    private fun updateShiftClosingReview(
+        requestId: String,
+        targetStatus: String,
+        reviewNotes: String,
+        onComplete: ((Boolean) -> Unit)?
+    ) {
+        if (tenantId.isBlank() || requestId.isBlank()) {
+            onComplete?.invoke(false)
+            return
+        }
+        try {
+            val nowIso = nowUtcIso()
+            val reviewer = _currentUserProfile.value?.displayName?.ifBlank { "Owner" } ?: "Owner"
+            firestore.collection("restaurants").document(tenantId)
+                .collection("shiftClosingRequests").document(requestId)
+                .update(
+                    mapOf(
+                        "status" to targetStatus,
+                        "reviewedBy" to reviewer,
+                        "reviewedAt" to nowIso,
+                        "reviewNotes" to reviewNotes
                     )
                 )
                 .addOnSuccessListener { onComplete?.invoke(true) }
@@ -2471,6 +3357,101 @@ class OwnerRepository(initialTenantId: String = "") {
                 .addOnFailureListener { onComplete?.invoke(false) }
         } catch (_: Exception) {
             onComplete?.invoke(false)
+        }
+    }
+
+    suspend fun reprintInvoice(
+        orderId: String,
+        currentCount: Int,
+        reason: String
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        if (tenantId.isBlank() || orderId.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Missing order context."))
+        }
+        try {
+            val nextCount = currentCount + 1
+            val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("UTC")
+            }.format(java.util.Date())
+            val user = FirebaseAuth.getInstance().currentUser
+            val logEntry = hashMapOf(
+                "reprintedBy" to (user?.uid ?: "owner"),
+                "reprintedByName" to (user?.displayName ?: user?.email ?: "Owner"),
+                "timestamp" to nowIso,
+                "reason" to reason.trim().ifBlank { "Standard Reprint" }
+            )
+            Tasks.await(
+                firestore.collection("restaurants").document(tenantId)
+                    .collection("orders").document(orderId)
+                    .update(
+                        mapOf(
+                            "reprintCount" to nextCount,
+                            "reprintsLog" to com.google.firebase.firestore.FieldValue.arrayUnion(logEntry),
+                            "updatedAt" to nowIso
+                        )
+                    )
+            )
+            logAuditEvent("INVOICE_REPRINTED", "Billing", "Reprinted order $orderId (Copy #$nextCount)")
+            Result.success(nextCount)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendInvoiceEmail(
+        recipientEmail: String,
+        customerName: String,
+        invoiceId: String,
+        itemsFormatted: List<Triple<String, Int, String>>,
+        subtotalFormatted: String,
+        taxFormatted: String,
+        totalFormatted: String
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val endpoint = URL("https://dine.spiralworld.in/api/send-invoice")
+            val conn = (endpoint.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("Accept", "application/json")
+                connectTimeout = 12000
+                readTimeout = 12000
+                doOutput = true
+            }
+            val itemsJson = org.json.JSONArray()
+            itemsFormatted.forEach { (name, qty, priceStr) ->
+                itemsJson.put(
+                    JSONObject().apply {
+                        put("name", name)
+                        put("quantity", qty)
+                        put("price", priceStr)
+                    }
+                )
+            }
+            val bodyJson = JSONObject().apply {
+                put("type", "invoice")
+                put("email", recipientEmail.trim())
+                put("customerName", customerName.ifBlank { "Guest" })
+                put("invoiceId", invoiceId)
+                put("items", itemsJson)
+                put("subtotal", subtotalFormatted)
+                put("tax", taxFormatted)
+                put("total", totalFormatted)
+                put("tenantId", tenantId)
+            }
+            OutputStreamWriter(conn.outputStream, "UTF-8").use { it.write(bodyJson.toString()) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val respText = if (stream != null) BufferedReader(InputStreamReader(stream, "UTF-8")).use { it.readText() } else ""
+            if (code in 200..299) {
+                val json = try { JSONObject(respText) } catch (_: Exception) { null }
+                val sent = json?.optBoolean("emailSent", true) ?: true
+                Result.success(sent)
+            } else {
+                val err = try { JSONObject(respText).optString("error", "Error $code") } catch (_: Exception) { "Error $code" }
+                Result.failure(Exception(err))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 
@@ -2545,23 +3526,54 @@ class OwnerRepository(initialTenantId: String = "") {
         try {
             val col = firestore.collection("restaurants").document(tenantId).collection("refunds")
             val docRef = col.document()
-            val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).format(java.util.Date())
+            val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("UTC")
+            }.format(java.util.Date())
+            val matchedOrder = _orders.value.find { it.id == orderId }
+            val resolvedInv = matchedOrder?.invoiceNumber?.ifBlank { null }
+                ?: matchedOrder?.orderNumber?.ifBlank { null }
+                ?: "INV-${orderId.takeLast(6).uppercase()}"
+            val resolvedTable = matchedOrder?.tableNumber.orEmpty()
+            val user = FirebaseAuth.getInstance().currentUser
+            val approverName = user?.displayName?.ifBlank { null } ?: user?.email ?: "Owner"
+            val normalizedType = type.trim().lowercase().ifBlank { "full" }
             val map = hashMapOf(
                 "id" to docRef.id,
                 "orderId" to orderId,
+                "invoiceNumber" to resolvedInv,
+                "tableNumber" to resolvedTable,
                 "transactionId" to "TXN-$orderId",
                 "amount" to amount,
-                "reason" to reason,
-                "type" to type,
+                "refundAmount" to amount,
+                "reason" to reason.trim().ifBlank { "Customer Request" },
+                "type" to normalizedType,
+                "refundType" to normalizedType,
                 "status" to "COMPLETED",
+                "paymentMethod" to "original",
                 "createdAt" to nowIso,
-                "processedBy" to "Owner",
+                "refundedAt" to nowIso,
+                "processedBy" to approverName,
+                "approvedBy" to (user?.uid ?: "owner"),
+                "approvedByName" to approverName,
                 "tenantId" to tenantId
             )
+            val nextPaymentStatus = if (normalizedType == "void") "cancelled" else "refunded"
+            val nextOrderStatus = if (normalizedType == "void") "CANCELLED" else "REFUNDED"
             docRef.set(map).addOnSuccessListener {
                 firestore.collection("restaurants").document(tenantId)
                     .collection("orders").document(orderId)
-                    .update(mapOf("paymentStatus" to "refunded", "status" to "REFUNDED"))
+                    .update(
+                        mapOf(
+                            "paymentStatus" to nextPaymentStatus,
+                            "status" to nextOrderStatus,
+                            "updatedAt" to nowIso
+                        )
+                    )
+                logAuditEvent(
+                    if (normalizedType == "void") "INVOICE_VOIDED" else "REFUND_PROCESSED",
+                    "Billing",
+                    "Invoice $resolvedInv ($normalizedType): ${RevenueCalculator.formatPaise(amount)} — $reason"
+                )
                 onComplete?.invoke(true)
             }.addOnFailureListener { onComplete?.invoke(false) }
         } catch (_: Exception) {
@@ -2646,21 +3658,288 @@ class OwnerRepository(initialTenantId: String = "") {
         try {
             val col = firestore.collection("restaurants").document(tenantId).collection("suppliers")
             val docRef = if (supplier.id.isNotBlank()) col.document(supplier.id) else col.document()
-            val map = hashMapOf(
+            val supId = docRef.id
+            val map = hashMapOf<String, Any?>(
+                "id" to supId,
                 "name" to supplier.name,
+                "companyName" to supplier.companyName,
                 "contactPerson" to supplier.contactPerson,
                 "email" to supplier.email,
                 "phone" to supplier.phone,
+                "address" to supplier.address,
+                "gstNumber" to supplier.gstNumber,
+                "paymentTerms" to supplier.paymentTerms,
+                "deliverySchedule" to supplier.deliverySchedule,
+                "rating" to supplier.rating,
+                "notes" to supplier.notes,
                 "category" to supplier.category,
                 "leadTimeDays" to supplier.leadTimeDays,
+                "deliveryTimeDays" to supplier.leadTimeDays,
                 "active" to supplier.active,
+                "isActive" to supplier.active,
+                "updatedAt" to nowUtcIso(),
                 "tenantId" to tenantId
             )
-            docRef.set(map)
+            docRef.set(map, com.google.firebase.firestore.SetOptions.merge())
                 .addOnSuccessListener { onComplete?.invoke(true) }
                 .addOnFailureListener { onComplete?.invoke(false) }
         } catch (_: Exception) {
             onComplete?.invoke(false)
+        }
+    }
+
+    fun createPurchaseOrder(
+        supplier: SupplierRecord,
+        items: List<PurchaseOrderItemRecord>,
+        expectedDeliveryDate: String,
+        internalNotes: String,
+        sendImmediately: Boolean,
+        deliveryChargePaise: Long = 0L,
+        deliveryAddress: String = "",
+        supplierInstructions: String = "",
+        onComplete: ((Boolean, String?) -> Unit)? = null
+    ) {
+        if (tenantId.isBlank() || items.isEmpty()) {
+            onComplete?.invoke(false, "Please add at least one item to the purchase order")
+            return
+        }
+        try {
+            val nowIso = nowUtcIso()
+            val datePrefix = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+            val randomDigits = (1000..9999).random()
+            val poNumber = "PO-$datePrefix-$randomDigits"
+            val poId = "PO-${System.currentTimeMillis().toString(36).uppercase()}"
+            val ownerName = _currentUserProfile.value?.displayName?.ifBlank { "Owner" } ?: "Owner"
+            val initialStatus = if (sendImmediately) "SENT" else "DRAFT"
+
+            val totals = PurchaseOrderCalculator.calculateTotals(items, deliveryChargePaise)
+            val serializedItems = totals.normalizedItems.map { itm ->
+                hashMapOf<String, Any?>(
+                    "ingredientId" to itm.ingredientId,
+                    "ingredientName" to itm.ingredientName,
+                    "unit" to itm.unit,
+                    "quantity" to itm.quantity,
+                    "unitPrice" to itm.unitPricePaise,
+                    "taxRate" to itm.taxRate,
+                    "lineTotal" to itm.lineTotalPaise,
+                    "receivedQuantity" to 0.0,
+                    "notes" to itm.notes
+                )
+            }
+
+            val poMap = hashMapOf<String, Any?>(
+                "id" to poId,
+                "poNumber" to poNumber,
+                "tenantId" to tenantId,
+                "restaurantName" to _overview.value.name,
+                "branchId" to activeBranchId,
+                "branchName" to _overview.value.branch,
+                "supplierId" to supplier.id,
+                "supplierName" to supplier.name,
+                "supplierPhone" to supplier.phone,
+                "supplierEmail" to supplier.email,
+                "supplierAddress" to supplier.address,
+                "supplierGstNumber" to supplier.gstNumber,
+                "items" to serializedItems,
+                "status" to initialStatus,
+                "subtotal" to totals.subtotalPaise,
+                "taxTotal" to totals.taxTotalPaise,
+                "deliveryCharge" to totals.deliveryChargePaise,
+                "grandTotal" to totals.grandTotalPaise,
+                "expectedDeliveryDate" to expectedDeliveryDate.trim(),
+                "deliveryAddress" to deliveryAddress.trim(),
+                "supplierInstructions" to supplierInstructions.trim(),
+                "internalNotes" to internalNotes.trim(),
+                "createdAt" to nowIso,
+                "updatedAt" to nowIso,
+                "createdByName" to ownerName,
+                "receiptCount" to 0
+            )
+
+            firestore.collection("restaurants").document(tenantId)
+                .collection("purchaseOrders").document(poId)
+                .set(poMap)
+                .addOnSuccessListener { onComplete?.invoke(true, poNumber) }
+                .addOnFailureListener { err -> onComplete?.invoke(false, err.localizedMessage) }
+        } catch (e: Exception) {
+            onComplete?.invoke(false, e.localizedMessage)
+        }
+    }
+
+    fun updatePurchaseOrderStatus(poId: String, newStatus: String, onComplete: ((Boolean) -> Unit)? = null) {
+        if (tenantId.isBlank() || poId.isBlank()) {
+            onComplete?.invoke(false)
+            return
+        }
+        try {
+            val nowIso = nowUtcIso()
+            val normalized = newStatus.uppercase()
+            val updates = hashMapOf<String, Any?>(
+                "status" to normalized,
+                "updatedAt" to nowIso
+            )
+            when (normalized) {
+                "SENT" -> updates["sentAt"] = nowIso
+                "CONFIRMED" -> updates["confirmedAt"] = nowIso
+                "CANCELLED" -> updates["cancelledAt"] = nowIso
+            }
+            firestore.collection("restaurants").document(tenantId)
+                .collection("purchaseOrders").document(poId)
+                .update(updates)
+                .addOnSuccessListener { onComplete?.invoke(true) }
+                .addOnFailureListener { onComplete?.invoke(false) }
+        } catch (_: Exception) {
+            onComplete?.invoke(false)
+        }
+    }
+
+    fun receivePurchaseOrder(
+        po: PurchaseOrderRecord,
+        invoiceNumber: String = "",
+        notes: String = "",
+        receivedQuantitiesByIngredientId: Map<String, Double> = emptyMap(),
+        batchNumber: String = "",
+        expiryDate: String = "",
+        onComplete: ((Boolean, String?) -> Unit)? = null
+    ) {
+        if (tenantId.isBlank() || po.id.isBlank()) {
+            onComplete?.invoke(false, "Missing PO details")
+            return
+        }
+        if (po.status.equals("CANCELLED", true) || po.status.equals("DELIVERED", true)) {
+            onComplete?.invoke(false, "Order cannot be received in status ${po.status}")
+            return
+        }
+        try {
+            val restRef = firestore.collection("restaurants").document(tenantId)
+            val poRef = restRef.collection("purchaseOrders").document(po.id)
+            val nowIso = nowUtcIso()
+            val ownerName = _currentUserProfile.value?.displayName?.ifBlank { "Owner" } ?: "Owner"
+            val receiptNumber = "GRN-${System.currentTimeMillis().toString(36).uppercase()}"
+            val receiptRef = restRef.collection("goodsReceipts").document(receiptNumber)
+
+            firestore.runTransaction { tx ->
+                // Firestore transactions require all reads before writes
+                val ingSnapshots = po.items.mapNotNull { item ->
+                    if (item.ingredientId.isBlank()) null
+                    else {
+                        val ref = restRef.collection("inventory").document(item.ingredientId)
+                        Triple(item, ref, tx.get(ref))
+                    }
+                }
+
+                var totalReceivedValuePaise = 0L
+                val updatedItems = po.items.map { item ->
+                    val defaultRemaining = (item.quantity - item.receivedQuantity).coerceAtLeast(0.0)
+                    val qtyNow = (receivedQuantitiesByIngredientId[item.ingredientId] ?: defaultRemaining).coerceAtLeast(0.0)
+                    val cumulativeReceived = item.receivedQuantity + qtyNow
+                    hashMapOf<String, Any?>(
+                        "ingredientId" to item.ingredientId,
+                        "ingredientName" to item.ingredientName,
+                        "unit" to item.unit,
+                        "quantity" to item.quantity,
+                        "unitPrice" to item.unitPricePaise,
+                        "taxRate" to item.taxRate,
+                        "lineTotal" to item.lineTotalPaise,
+                        "receivedQuantity" to cumulativeReceived,
+                        "notes" to item.notes
+                    )
+                }
+
+                ingSnapshots.forEach { (item, ingRef, ingSnap) ->
+                    val defaultRemaining = (item.quantity - item.receivedQuantity).coerceAtLeast(0.0)
+                    val qtyNow = (receivedQuantitiesByIngredientId[item.ingredientId] ?: defaultRemaining).coerceAtLeast(0.0)
+                    if (qtyNow > 0.0) {
+                        val lineValuePaise = Math.round(qtyNow * item.unitPricePaise.toDouble())
+                        totalReceivedValuePaise += lineValuePaise
+                        if (ingSnap.exists()) {
+                            val prevStock = (ingSnap.get("currentStock") as? Number)?.toDouble()
+                                ?: (ingSnap.get("stock") as? Number)?.toDouble() ?: 0.0
+                            val targetStock = prevStock + qtyNow
+                            val ingUpdates = hashMapOf<String, Any>(
+                                "currentStock" to targetStock,
+                                "stock" to targetStock,
+                                "updatedAt" to nowIso
+                            )
+                            if (item.unitPricePaise > 0L) {
+                                ingUpdates["purchaseCost"] = item.unitPricePaise.toDouble()
+                                ingUpdates["cost"] = item.unitPricePaise.toDouble()
+                            }
+                            if (expiryDate.isNotBlank()) {
+                                ingUpdates["expiryDate"] = expiryDate.trim()
+                            }
+                            tx.update(ingRef, ingUpdates)
+
+                            val mvtId = "MVT-${System.currentTimeMillis()}-${item.ingredientId.takeLast(4)}"
+                            val mvtRef = restRef.collection("stockMovements").document(mvtId)
+                            tx.set(
+                                mvtRef,
+                                hashMapOf(
+                                    "id" to mvtId,
+                                    "ingredientId" to item.ingredientId,
+                                    "ingredientName" to item.ingredientName,
+                                    "change" to qtyNow,
+                                    "quantity" to qtyNow,
+                                    "unit" to item.unit,
+                                    "previousStock" to prevStock,
+                                    "newStock" to targetStock,
+                                    "type" to "purchase",
+                                    "unitPrice" to item.unitPricePaise,
+                                    "totalValue" to lineValuePaise,
+                                    "poNumber" to po.poNumber,
+                                    "receiptNumber" to receiptNumber,
+                                    "reason" to "PO #${po.poNumber} Receipt (${invoiceNumber.ifBlank { receiptNumber }})",
+                                    "performedBy" to ownerName,
+                                    "timestamp" to nowIso,
+                                    "tenantId" to tenantId
+                                )
+                            )
+                        }
+                    }
+                }
+
+                val isFullyDelivered = updatedItems.all {
+                    val req = (it["quantity"] as? Number)?.toDouble() ?: 0.0
+                    val rec = (it["receivedQuantity"] as? Number)?.toDouble() ?: 0.0
+                    rec >= req
+                }
+                val newStatus = if (isFullyDelivered) "DELIVERED" else "PARTIALLY_RECEIVED"
+                val poUpdates = hashMapOf<String, Any>(
+                    "items" to updatedItems,
+                    "status" to newStatus,
+                    "updatedAt" to nowIso
+                )
+                if (isFullyDelivered) {
+                    poUpdates["deliveredAt"] = nowIso
+                }
+                tx.update(poRef, poUpdates)
+
+                tx.set(
+                    receiptRef,
+                    hashMapOf(
+                        "id" to receiptNumber,
+                        "receiptNumber" to receiptNumber,
+                        "poId" to po.id,
+                        "poNumber" to po.poNumber,
+                        "supplierId" to po.supplierId,
+                        "supplierName" to po.supplierName,
+                        "totalReceivedValue" to totalReceivedValuePaise,
+                        "invoiceNumber" to invoiceNumber.trim(),
+                        "batchNumber" to batchNumber.trim(),
+                        "expiryDate" to expiryDate.trim(),
+                        "notes" to notes.trim(),
+                        "receivedBy" to ownerName,
+                        "receivedAt" to nowIso,
+                        "tenantId" to tenantId
+                    )
+                )
+            }.addOnSuccessListener {
+                onComplete?.invoke(true, receiptNumber)
+            }.addOnFailureListener { err ->
+                onComplete?.invoke(false, err.localizedMessage ?: "Failed to receive goods")
+            }
+        } catch (e: Exception) {
+            onComplete?.invoke(false, e.localizedMessage ?: "Failed to receive goods")
         }
     }
 
@@ -2678,9 +3957,10 @@ class OwnerRepository(initialTenantId: String = "") {
 
     fun recordWaste(ingredientId: String, ingredientName: String, quantity: Double, unit: String, reason: String, notes: String, cost: Double = 0.0, onComplete: ((Boolean) -> Unit)? = null) {
         try {
-            val col = firestore.collection("restaurants").document(tenantId).collection("wasteLogs")
-            val docRef = col.document()
-            val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).format(java.util.Date())
+            val restRef = firestore.collection("restaurants").document(tenantId)
+            val docRef = restRef.collection("wasteLogs").document()
+            val nowIso = nowUtcIso()
+            val ownerName = _currentUserProfile.value?.displayName?.ifBlank { "Owner" } ?: "Owner"
             val map = hashMapOf(
                 "id" to docRef.id,
                 "ingredientId" to ingredientId,
@@ -2690,16 +3970,38 @@ class OwnerRepository(initialTenantId: String = "") {
                 "reason" to reason,
                 "notes" to notes,
                 "cost" to cost,
+                "valueLost" to cost,
                 "timestamp" to nowIso,
+                "recordedAt" to nowIso,
+                "recordedByName" to ownerName,
                 "tenantId" to tenantId
             )
             docRef.set(map).addOnSuccessListener {
                 val current = _inventory.value.find { it.id == ingredientId }
                 if (current != null) {
-                    val newStock = maxOf(0.0, current.currentStock - quantity)
-                    firestore.collection("restaurants").document(tenantId)
-                        .collection("inventory").document(ingredientId)
-                        .update(mapOf("currentStock" to newStock, "stock" to newStock))
+                    val prevStock = current.currentStock
+                    val newStock = maxOf(0.0, prevStock - quantity)
+                    restRef.collection("inventory").document(ingredientId)
+                        .update(mapOf("currentStock" to newStock, "stock" to newStock, "updatedAt" to nowIso))
+                    val mvtId = "MVT-${System.currentTimeMillis()}-${ingredientId.takeLast(4)}"
+                    restRef.collection("stockMovements").document(mvtId).set(
+                        hashMapOf(
+                            "id" to mvtId,
+                            "ingredientId" to ingredientId,
+                            "ingredientName" to ingredientName,
+                            "change" to -quantity,
+                            "quantity" to -quantity,
+                            "unit" to unit,
+                            "previousStock" to prevStock,
+                            "newStock" to newStock,
+                            "type" to "waste",
+                            "totalValue" to Math.round(cost),
+                            "reason" to "Recorded waste: ${reason.lowercase()}${if (notes.isNotBlank()) " ($notes)" else ""}",
+                            "performedBy" to ownerName,
+                            "timestamp" to nowIso,
+                            "tenantId" to tenantId
+                        )
+                    )
                 }
                 onComplete?.invoke(true)
             }.addOnFailureListener { onComplete?.invoke(false) }
@@ -3359,6 +4661,32 @@ class OwnerRepository(initialTenantId: String = "") {
         )
     }
 
+    private fun reconcileFloorsAndSections() {
+        val floorMap = LinkedHashMap<String, FloorRecord>()
+        rawLayoutFloors.forEach { fl ->
+            floorMap[fl.name.trim().lowercase()] = fl
+        }
+        rawSubFloors.forEach { fl ->
+            val key = fl.name.trim().lowercase()
+            if (!floorMap.containsKey(key)) {
+                floorMap[key] = fl
+            }
+        }
+        _floors.value = floorMap.values.sortedBy { it.level }
+
+        val secMap = LinkedHashMap<String, SectionRecord>()
+        rawLayoutSections.forEach { s ->
+            secMap["${s.floorId}_${s.name.trim().lowercase()}"] = s
+        }
+        rawSubSections.forEach { s ->
+            val key = "${s.floorId}_${s.name.trim().lowercase()}"
+            if (!secMap.containsKey(key)) {
+                secMap[key] = s
+            }
+        }
+        _sections.value = secMap.values.toList()
+    }
+
     fun clearListeners() {
         ordersListener?.remove()
         transactionsListener?.remove()
@@ -3374,12 +4702,17 @@ class OwnerRepository(initialTenantId: String = "") {
         combosListener?.remove()
         floorsListener?.remove()
         sectionsListener?.remove()
+        layoutSettingsListener?.remove()
+        floorPlansListener?.remove()
         shiftsListener?.remove()
+        shiftClosingRequestsListener?.remove()
         refundsListener?.remove()
         inventoryListener?.remove()
         recipesListener?.remove()
         stockMovementsListener?.remove()
         suppliersListener?.remove()
+        purchaseOrdersListener?.remove()
+        goodsReceiptsListener?.remove()
         wasteLogsListener?.remove()
         branchTransfersListener?.remove()
         customersListener?.remove()
@@ -3419,12 +4752,20 @@ class OwnerRepository(initialTenantId: String = "") {
         _combos.value = emptyList()
         _floors.value = emptyList()
         _sections.value = emptyList()
+        _floorPlans.value = emptyMap()
+        rawLayoutFloors = emptyList()
+        rawSubFloors = emptyList()
+        rawLayoutSections = emptyList()
+        rawSubSections = emptyList()
         _shifts.value = emptyList()
+        _shiftClosingRequests.value = emptyList()
         _refunds.value = emptyList()
         _inventory.value = emptyList()
         _recipes.value = emptyList()
         _stockMovements.value = emptyList()
         _suppliers.value = emptyList()
+        _purchaseOrders.value = emptyList()
+        _goodsReceipts.value = emptyList()
         _wasteLogs.value = emptyList()
         _branchTransfers.value = emptyList()
         _customers.value = emptyList()

@@ -28,6 +28,7 @@ const FAQPage = React.lazy(() => import('../features/public-pages/FAQPage'));
 const CookiePolicyPage = React.lazy(() => import('../features/public-pages/CookiePolicyPage'));
 const AccessibilityPage = React.lazy(() => import('../features/public-pages/AccessibilityPage'));
 const AccountDeletionPage = React.lazy(() => import('../features/public-pages/AccountDeletionPage'));
+const VerifyInvoicePage = React.lazy(() => import('../features/public-pages/VerifyInvoicePage'));
 
 // Authentication
 const LoginForm = React.lazy(() => import('../features/auth/components/LoginForm'));
@@ -318,6 +319,8 @@ export const AppRoutes: React.FC = () => {
         <Route path="/customer/register" element={<CustomerRegister />} />
         {/* Staff activation — public, no auth guard needed (employee activates before they have an account) */}
         <Route path="/staff/activate" element={<StaffActivate />} />
+        {/* Public digital settlement check verification (opened when scanning invoice QR) */}
+        <Route path="/verify-invoice" element={<VerifyInvoicePage />} />
         
         {/* Custom Password Reset & Firebase Action Handlers (Accessible whether authenticated or unauthenticated) */}
         <Route path="/reset-password" element={<ResetPasswordPage />} />
