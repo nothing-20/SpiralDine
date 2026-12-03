@@ -253,7 +253,7 @@ class OrderRepository(
             "isAdditionalOrder" to false,
             "customerId" to customerId,
             "customerName" to customerName.ifBlank { "Guest Diner" },
-            "phone" to phone.ifBlank { "+91 98765 43210" },
+            "phone" to phone.trim(),
             "tenantId" to tenantId,
             "restaurantId" to tenantId,
             "restaurantName" to restaurantName.ifBlank { "Restaurant" },
@@ -283,6 +283,11 @@ class OrderRepository(
             val upperCode = couponCode.trim().uppercase(Locale.US)
             orderDocData["couponCode"] = upperCode
             orderDocData["discountLabel"] = "Coupon $upperCode"
+            orderDocData["discountType"] = "coupon"
+        } else if (pricing.specialBenefitDiscount > 0.0) {
+            orderDocData["discountLabel"] = pricing.specialBenefitTitle ?: "Member Special Benefit"
+            orderDocData["discountType"] = "special_benefit"
+            orderDocData["specialBenefitDiscount"] = pricing.specialBenefitDiscount
         }
 
         return try {
@@ -443,7 +448,7 @@ class OrderRepository(
                 put("orderId", orderId)
                 put("customerId", customerId)
                 put("customerName", customerName.ifBlank { "Guest Diner" })
-                put("phone", phone.ifBlank { "+91 98765 43210" })
+                put("phone", phone.trim())
                 put("orderType", "dine_in")
                 put("orderSource", "app")
                 put("items", itemsJson)

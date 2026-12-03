@@ -114,6 +114,8 @@ export const CartPage: React.FC = () => {
   const [availableCoupons, setAvailableCoupons] = useState<IPromotion[]>([]);
   const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
   const [specialInstructions, setSpecialInstructions] = useState('');
+  const [savedAllergens, setSavedAllergens] = useState<string[]>([]);
+  const [savedProfilePhone, setSavedProfilePhone] = useState<string>('');
   const [waiterTip, setWaiterTip] = useState<number>(0);
 
   // Special Benefits membership state
@@ -264,6 +266,45 @@ export const CartPage: React.FC = () => {
       unsubMenu();
     };
   }, [searchParams]);
+
+  // Subscribe to customer saved allergens & profile phone in real time
+  useEffect(() => {
+    if (!user?.uid || user.isAnonymous) {
+      setSavedAllergens([]);
+      setSavedProfilePhone('');
+      return;
+    }
+
+    let unsubUser: (() => void) | null = null;
+    const unsubCust = onSnapshot(
+      doc(db, 'customers', user.uid),
+      (snap) => {
+        if (snap.exists()) {
+          const d = snap.data();
+          setSavedAllergens(Array.isArray(d.allergens) ? d.allergens.filter(Boolean) : []);
+          if (d.phoneNumber || d.phone) setSavedProfilePhone(String(d.phoneNumber || d.phone));
+        } else if (!unsubUser) {
+          unsubUser = onSnapshot(
+            doc(db, 'users', user.uid),
+            (uSnap) => {
+              if (uSnap.exists()) {
+                const ud = uSnap.data();
+                setSavedAllergens(Array.isArray(ud.allergens) ? ud.allergens.filter(Boolean) : []);
+                if (ud.phoneNumber || ud.phone) setSavedProfilePhone(String(ud.phoneNumber || ud.phone));
+              }
+            },
+            () => {}
+          );
+        }
+      },
+      () => {}
+    );
+
+    return () => {
+      unsubCust();
+      if (unsubUser) unsubUser();
+    };
+  }, [user?.uid, user?.isAnonymous]);
 
   // Subscribe to active restaurant promotions and coupons
   useEffect(() => {
@@ -647,6 +688,12 @@ export const CartPage: React.FC = () => {
       }
 
       console.log('[CartPage] Authoritatively validating and creating order via trusted boundary...');
+      const allergenPrefix = savedAllergens.length > 0 ? `[ALLERGIES: ${savedAllergens.join(', ')}]` : '';
+      const mergedSpecialInstructions = [allergenPrefix, specialInstructions.trim()]
+        .filter(Boolean)
+        .join(' | ');
+      const resolvedPhone = user?.phoneNumber || savedProfilePhone || '';
+
       const validatedResult = await orderService.createValidatedOrder({
         tenantId,
         tableNumber,
@@ -659,10 +706,11 @@ export const CartPage: React.FC = () => {
         isAdditionalOrder: isAdditional,
         customerId: authenticUid,
         customerName: user?.displayName || 'Guest Diner',
-        phone: user?.phoneNumber || '',
+        phone: resolvedPhone,
+        email: user?.email || undefined,
         orderType: 'dine_in',
         orderSource: currentSession?.orderSource || 'app',
-        specialInstructions: specialInstructions.trim(),
+        specialInstructions: mergedSpecialInstructions,
         orderId,
         couponCode: appliedCouponCode || undefined,
         items: cartItems.map(item => ({
@@ -1160,6 +1208,12 @@ export const CartPage: React.FC = () => {
                 onChange={(e) => setSpecialInstructions(e.target.value.slice(0, 200))}
                 className="w-full p-3 bg-white border border-[#E5DCD5] rounded-xl text-xs text-[#202124] placeholder-[#756B64]/60 focus:outline-none focus:border-[#C85A3F] focus:ring-1 focus:ring-[#C85A3F] h-24 resize-none transition-all"
               />
+              {savedAllergens.length > 0 && (
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold flex items-center gap-2">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Kitchen allergy alert attached automatically: {savedAllergens.join(', ')}</span>
+                </div>
+              )}
             </div>
 
           </div>

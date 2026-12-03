@@ -15,6 +15,7 @@ import { db as defaultDb } from '../firebase/config';
 import { IOrder, IOrderItem } from '../domain/orders/types';
 import { kotService } from './kotService';
 import { IDiningSession, saveActiveDiningSession, syncDiningSessionToFirestore } from '../utils/diningSession';
+import { clientSpecialBenefitsService } from './clientSpecialBenefitsService';
 
 export interface IOrderItemRequest {
   itemId: string;
@@ -48,6 +49,7 @@ export interface IOrderCreationRequest {
   customerId?: string;
   customerName?: string;
   phone?: string;
+  email?: string;
   orderType?: 'dine_in' | 'takeaway' | 'delivery' | 'walk_in';
   orderSource?: 'qr' | 'app' | 'pos' | 'waiter';
   specialInstructions?: string;
@@ -314,11 +316,38 @@ export const orderValidationService = {
     // 7. Authoritative Tax, Service Charge, Discount, and Total Calculation
     let authoritativeDiscount = 0;
     let matchedPromotionId: string | null = null;
+    let resolvedDiscountLabel: string | undefined;
+    let resolvedDiscountType: IOrder['discountType'];
+    let resolvedBenefitId: string | undefined;
+    let resolvedBenefitDiscount: number | undefined;
 
-    if ((request.discount && request.discount > 0) || request.couponCode) {
+    if (!request.couponCode && (customerId || request.phone || request.email)) {
+      try {
+        const benefitRes = await clientSpecialBenefitsService.checkEligibility(
+          { uid: customerId, phone: request.phone, email: request.email },
+          tenantId,
+          authoritativeSubtotal
+        );
+        if (benefitRes.eligible && benefitRes.discountAmount > 0) {
+          authoritativeDiscount = benefitRes.discountAmount;
+          resolvedDiscountType = 'percentage';
+          resolvedBenefitId = benefitRes.benefit?.id;
+          resolvedBenefitDiscount = benefitRes.discountAmount;
+          resolvedDiscountLabel = benefitRes.benefit?.memberName
+            ? `${benefitRes.benefit.memberName} (${benefitRes.discountPercentage}% OFF)`
+            : `Member Benefit (${benefitRes.discountPercentage}% OFF)`;
+        }
+      } catch (benefitErr) {
+        console.warn('[orderValidationService] Special benefit check warning:', benefitErr);
+      }
+    }
+
+    if (((request.discount && request.discount > 0) || request.couponCode) && !resolvedBenefitId) {
       if (!request.couponCode) {
         throw new Error('Order creation rejected: Custom discount without a valid coupon code is not allowed.');
       }
+      resolvedDiscountType = 'coupon';
+      resolvedDiscountLabel = `Coupon ${String(request.couponCode).trim().toUpperCase()}`;
       const rawCode = String(request.couponCode).trim().toUpperCase();
       
       // 7a. Look up in canonical promotions collection first
@@ -474,7 +503,8 @@ export const orderValidationService = {
       serviceCharge: authoritativeServiceCharge,
       serviceChargePercent: configuredServiceChargePercent,
       discount: authoritativeDiscount,
-      discountLabel: request.couponCode ? `Coupon ${request.couponCode.trim().toUpperCase()}` : undefined,
+      discountLabel: resolvedDiscountLabel || (request.couponCode ? `Coupon ${request.couponCode.trim().toUpperCase()}` : undefined),
+      discountType: resolvedDiscountType,
       couponCode: request.couponCode ? request.couponCode.trim().toUpperCase() : undefined,
       appliedPromotionId: matchedPromotionId || undefined,
       total: authoritativeTotal,
@@ -492,6 +522,12 @@ export const orderValidationService = {
       if (value !== undefined) {
         sanitizedOrder[key] = value;
       }
+    }
+    if (resolvedBenefitId) {
+      sanitizedOrder.specialBenefitId = resolvedBenefitId;
+    }
+    if (resolvedBenefitDiscount !== undefined) {
+      sanitizedOrder.specialBenefitDiscount = resolvedBenefitDiscount;
     }
 
     // 10. Persist Authoritative Order to Firestore

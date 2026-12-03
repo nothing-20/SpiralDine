@@ -353,37 +353,44 @@ export const CustomerOrdersPage: React.FC = () => {
     };
   }, [user]);
 
-  // 2. Fetch missing restaurant names/metadata for orders
+  // 2. Live subscribe to missing restaurant names/metadata for orders
   useEffect(() => {
-    const tenantsToFetch = new Set<string>();
-    Object.values(ordersMap).forEach(order => {
+    const tenantsToWatch = new Set<string>();
+    Object.values(ordersMap).forEach((order) => {
       const t = order.tenantId || order.restaurantId;
-      if (t && !restaurantMeta[t] && !order.restaurantName) {
-        tenantsToFetch.add(t);
-      }
+      if (t) tenantsToWatch.add(t);
     });
 
-    if (tenantsToFetch.size === 0) return;
+    if (tenantsToWatch.size === 0) return;
 
-    tenantsToFetch.forEach(async (tenantId) => {
-      try {
-        const snap = await getDoc(doc(db, 'restaurants', tenantId));
-        if (snap.exists()) {
-          const data = snap.data();
-          setRestaurantMeta(prev => ({
-            ...prev,
-            [tenantId]: {
-              name: data.name || tenantId,
-              locality: data.area || data.address || data.city || '',
-              logo: data.logoUrl || data.coverImage || ''
-            }
-          }));
+    const unsubs: (() => void)[] = [];
+    tenantsToWatch.forEach((tenantId) => {
+      const unsub = onSnapshot(
+        doc(db, 'restaurants', tenantId),
+        (snap) => {
+          if (snap.exists()) {
+            const data = snap.data();
+            setRestaurantMeta((prev) => ({
+              ...prev,
+              [tenantId]: {
+                name: data.restaurantName || data.name || tenantId,
+                locality: data.area || data.address || data.city || '',
+                logo: data.logoUrl || data.coverImage || ''
+              }
+            }));
+          }
+        },
+        (err) => {
+          console.warn(`[OrdersPage] Live meta warning for ${tenantId}:`, err);
         }
-      } catch (err) {
-        console.warn(`[OrdersPage] Could not fetch meta for ${tenantId}:`, err);
-      }
+      );
+      unsubs.push(unsub);
     });
-  }, [ordersMap, restaurantMeta]);
+
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [ordersMap]);
 
   // 3. Process and Categorize Orders
   const allOrdersList = useMemo(() => {

@@ -798,6 +798,7 @@ fun MainAppContent(
                         appliedPromotion = appliedPromotion,
                         isPlacingOrder = isPlacingOrder,
                         isRestaurantClosed = isCartVenueClosed,
+                        savedAllergens = userProfile?.allergens ?: emptyList(),
                         onBack = { isViewingCart = false },
                         onUpdateCount = { lineId, cnt -> cartRepository.updateCount(lineId, cnt) },
                         onUpdateSeat = { lineId, seat -> cartRepository.updateSeatNumber(lineId, seat) },
@@ -839,18 +840,33 @@ fun MainAppContent(
                                     return@launch
                                 }
 
+                                val savedAllergens = userProfile?.allergens.orEmpty().filter { it.isNotBlank() }
+                                val allergenTag = if (savedAllergens.isNotEmpty()) {
+                                    "[ALLERGIES: ${savedAllergens.joinToString(", ")}]"
+                                } else ""
+                                val mergedInstructions = listOf(allergenTag, notes.trim())
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" | ")
+
+                                val resolvedCustomerName = userProfile?.displayName?.ifBlank { null }
+                                    ?: user?.displayName?.ifBlank { null }
+                                    ?: "Table Diner"
+                                val resolvedCustomerPhone = userProfile?.phoneNumber?.ifBlank { null }
+                                    ?: user?.phoneNumber?.ifBlank { null }
+                                    ?: ""
+
                                 val res = orderRepository.placeOrder(
                                     tenantId = effectiveTenant,
                                     tableNumber = session.tableNumber,
                                     tableId = session.tableId,
                                     sessionId = session.sessionId,
                                     customerId = user?.uid ?: "guest-diner",
-                                    customerName = user?.displayName ?: "Table Diner",
-                                    phone = "+91 98765 43210",
+                                    customerName = resolvedCustomerName,
+                                    phone = resolvedCustomerPhone,
                                     cartItems = cartItems,
                                     pricing = cartPricing,
                                     couponCode = appliedPromotion?.effectiveCode,
-                                    specialInstructions = notes,
+                                    specialInstructions = mergedInstructions,
                                     restaurantName = rName
                                 )
 

@@ -293,99 +293,125 @@ export const TableBooking: React.FC = () => {
     }
   }, [bookDate]);
 
-  // Fetch real restaurants from Firestore
-  const fetchRestaurants = async () => {
-    setIsLoading(true);
-    setLoadError(null);
-    try {
-      const snap = await getDocs(collection(db, 'tenants'));
-      const list: any[] = [];
-      let index = 0;
-      snap.forEach(d => {
-        const data = d.data();
-        const tenantId = d.id;
+  const parseVenueSnapshot = (snap: any) => {
+    const list: any[] = [];
+    snap.forEach((d: any) => {
+      const data = d.data();
+      const tenantId = d.id;
 
-        // Skip suspended or inactive tenants
-        const status = data.status || 'active';
-        if (status === 'suspended' || status === 'inactive') {
-          return;
-        }
+      // Skip suspended or inactive tenants
+      const status = data.status || 'active';
+      if (status === 'suspended' || status === 'inactive') {
+        return;
+      }
 
-        const city = typeof data.address === 'object' && data.address?.city 
-          ? data.address.city 
-          : (data.city || 'Hyderabad');
-        const street = typeof data.address === 'string' 
-          ? data.address 
-          : (data.address?.street || data.street || '');
-        const rawArea = (typeof data.address === 'object' && data.address?.area) || data.area || '';
-        const area = rawArea || extractAreaFromAddress(street, city);
+      const city = typeof data.address === 'object' && data.address?.city
+        ? data.address.city
+        : (data.city || 'Hyderabad');
+      const street = typeof data.address === 'string'
+        ? data.address
+        : (data.address?.street || data.street || '');
+      const rawArea = (typeof data.address === 'object' && data.address?.area) || data.area || '';
+      const area = rawArea || extractAreaFromAddress(street, city);
 
-        const config = data.settings?.bookingConfig || DEFAULT_BOOKING_CONFIG;
+      const config = data.settings?.bookingConfig || DEFAULT_BOOKING_CONFIG;
 
-        const availableSlots = data.availableTimeSlots || data.settings?.availableTimeSlots || config.availableTimeSlots || ['6:00 PM', '7:30 PM', '9:00 PM', '10:00 PM'];
-        const supportedZones = data.supportedSeatZones || config.supportedSeatZones || [];
-        const maxGuests = Number(data.maxGuests || config.maxGuests || 8);
-        const supportsSeatPref = data.supportsSeatPreference !== undefined ? Boolean(data.supportsSeatPreference) : Boolean(config.supportsSeatPreference);
+      const availableSlots = data.availableTimeSlots || data.settings?.availableTimeSlots || config.availableTimeSlots || ['6:00 PM', '7:30 PM', '9:00 PM', '10:00 PM'];
+      const supportedZones = data.supportedSeatZones || config.supportedSeatZones || [];
+      const maxGuests = Number(data.maxGuests || config.maxGuests || 8);
+      const supportsSeatPref = data.supportsSeatPreference !== undefined ? Boolean(data.supportsSeatPreference) : Boolean(config.supportsSeatPreference);
 
-        // Safe rating & reviews count parsing
-        let numRating: number | null = null;
-        if (typeof data.rating === 'number' && !isNaN(data.rating)) {
-          numRating = data.rating;
-        } else if (typeof data.rating === 'string') {
-          const p = parseFloat(data.rating);
-          if (!isNaN(p)) numRating = p;
-        }
+      let numRating: number | null = null;
+      if (typeof data.rating === 'number' && !isNaN(data.rating)) {
+        numRating = data.rating;
+      } else if (typeof data.rating === 'string') {
+        const p = parseFloat(data.rating);
+        if (!isNaN(p)) numRating = p;
+      }
 
-        let numReviews: number | null = null;
-        if (typeof data.reviewsCount === 'number' && !isNaN(data.reviewsCount)) {
-          numReviews = data.reviewsCount;
-        } else if (typeof data.reviewsCount === 'string') {
-          const p = parseInt(data.reviewsCount, 10);
-          if (!isNaN(p)) numReviews = p;
-        }
+      let numReviews: number | null = null;
+      if (typeof data.reviewsCount === 'number' && !isNaN(data.reviewsCount)) {
+        numReviews = data.reviewsCount;
+      } else if (typeof data.reviewsCount === 'string') {
+        const p = parseInt(data.reviewsCount, 10);
+        if (!isNaN(p)) numReviews = p;
+      }
 
-        const openTime = data.businessHours?.openingTime || data.openingHours || data.openingTime || '09:00';
-        const closeTime = data.businessHours?.closingTime || data.closingHours || data.closingTime || '22:00';
+      const openTime = data.businessHours?.openingTime || data.openingHours || data.openingTime || '09:00';
+      const closeTime = data.businessHours?.closingTime || data.closingHours || data.closingTime || '22:00';
 
-        list.push({
-          id: tenantId,
-          name: data.restaurantName || data.name || 'Restaurant',
-          cuisine: data.cuisine || 'Multi-Cuisine',
-          address: street || data.address || '',
-          landmark: data.landmark || '',
-          area,
-          city,
-          rating: numRating,
-          reviewsCount: numReviews,
-          status,
-          openNow: status === 'active' || data.openNow !== false,
-          latitude: typeof data.latitude === 'number' ? data.latitude : null,
-          longitude: typeof data.longitude === 'number' ? data.longitude : null,
-          image: data.coverImageUrl || data.coverImage || data.image || data.logoUrl || data.logo || null,
-          availableTimeSlots: availableSlots,
-          supportedSeatZones: supportedZones,
-          supportsSeatPreference: supportsSeatPref,
-          maxGuests,
-          openingTime: openTime,
-          closingTime: closeTime
-        });
-        index++;
+      list.push({
+        id: tenantId,
+        name: data.restaurantName || data.name || 'Restaurant',
+        cuisine: data.cuisine || 'Multi-Cuisine',
+        address: street || data.address || '',
+        landmark: data.landmark || '',
+        area,
+        city,
+        rating: numRating,
+        reviewsCount: numReviews,
+        status,
+        openNow: status === 'active' || data.openNow !== false,
+        latitude: typeof data.latitude === 'number' ? data.latitude : null,
+        longitude: typeof data.longitude === 'number' ? data.longitude : null,
+        image: data.coverImageUrl || data.coverImage || data.image || data.logoUrl || data.logo || null,
+        availableTimeSlots: availableSlots,
+        supportedSeatZones: supportedZones,
+        supportsSeatPreference: supportsSeatPref,
+        maxGuests,
+        openingTime: openTime,
+        closingTime: closeTime
       });
-
-      setAllRestaurants(list);
-    } catch (e) {
-      console.error('[TableBooking] Failed to load restaurants:', e);
-      setAllRestaurants([]);
-      setLoadError('Unable to load restaurants. Please try again.');
-      showFeedback('Failed to load restaurants.', 'error');
-    } finally {
-      setIsLoading(false);
-    }
+    });
+    return list;
   };
 
+  // Real-time restaurant listener (tenants with restaurants collection fallback)
+  const [retryTick, setRetryTick] = useState(0);
+  const fetchRestaurants = () => setRetryTick((t) => t + 1);
+
   useEffect(() => {
-    fetchRestaurants();
-  }, []);
+    setIsLoading(true);
+    setLoadError(null);
+    let unsubFallback: (() => void) | null = null;
+
+    const unsubTenants = onSnapshot(
+      collection(db, 'tenants'),
+      (snap) => {
+        if (!snap.empty) {
+          setAllRestaurants(parseVenueSnapshot(snap));
+          setIsLoading(false);
+        } else if (!unsubFallback) {
+          unsubFallback = onSnapshot(
+            collection(db, 'restaurants'),
+            (rSnap) => {
+              setAllRestaurants(parseVenueSnapshot(rSnap));
+              setIsLoading(false);
+            },
+            (err) => {
+              console.error('[TableBooking] Failed to stream restaurants fallback:', err);
+              setLoadError('Unable to load restaurants. Please try again.');
+              setIsLoading(false);
+            }
+          );
+        } else {
+          setAllRestaurants([]);
+          setIsLoading(false);
+        }
+      },
+      (e) => {
+        console.error('[TableBooking] Failed to stream tenants:', e);
+        setLoadError('Unable to load restaurants. Please try again.');
+        showFeedback('Failed to load restaurants.', 'error');
+        setIsLoading(false);
+      }
+    );
+
+    return () => {
+      unsubTenants();
+      if (unsubFallback) unsubFallback();
+    };
+  }, [retryTick]);
 
   // Pre-select restaurant from URL parameter if available
   useEffect(() => {

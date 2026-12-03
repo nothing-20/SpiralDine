@@ -88,7 +88,8 @@ fun CartScreen(
     onPlaceOrder: (notes: String) -> Unit,
     onClearCart: (() -> Unit)? = null,
     onUpdateSeat: ((String, Int?) -> Unit)? = null,
-    isRestaurantClosed: Boolean = false
+    isRestaurantClosed: Boolean = false,
+    savedAllergens: List<String> = emptyList()
 ) {
     var manualCouponInput by remember { mutableStateOf("") }
     var specialNotes by remember { mutableStateOf("") }
@@ -423,6 +424,23 @@ fun CartScreen(
                                 inner()
                             }
                         )
+                        if (savedAllergens.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color(0xFFFFF7ED), RoundedCornerShape(8.dp))
+                                    .border(1.dp, SpiralDineOrange.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = "Kitchen allergy alert attached: ${savedAllergens.joinToString(", ")}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SpiralDineOrangeDark
+                                )
+                            }
+                        }
                     }
                 }
             }
