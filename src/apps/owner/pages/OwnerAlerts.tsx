@@ -120,16 +120,14 @@ export const OwnerAlerts: React.FC = () => {
 
     const targetTenant = tenantId || 'default';
 
-    // Fetch staff for assignment
-    const fetchStaff = async () => {
-      try {
-        const snap = await getDocs(query(collection(db, 'employees'), where('tenantId', '==', targetTenant)));
-        const list: any[] = [];
-        snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-        setEmployees(list);
-      } catch (_) {}
-    };
-    fetchStaff();
+    // Live subscribe to staff for assignment
+    const unsubStaff = onSnapshot(
+      query(collection(db, 'employees'), where('tenantId', '==', targetTenant)),
+      (snap) => {
+        setEmployees(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      },
+      () => {}
+    );
 
     // Listen to alerts collection
     const unsub = onSnapshot(
@@ -172,7 +170,10 @@ export const OwnerAlerts: React.FC = () => {
       }
     );
 
-    return () => unsub();
+    return () => {
+      unsubStaff();
+      unsub();
+    };
   }, [user, tenantId]);
 
   // Filtered alerts

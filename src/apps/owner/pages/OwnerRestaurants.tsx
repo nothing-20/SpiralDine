@@ -251,8 +251,57 @@ export const OwnerRestaurants: React.FC = () => {
 
     loadData();
 
+    let firstRestSnap = true;
+    const unsubRestaurants = onSnapshot(
+      user.role === 'super-admin'
+        ? query(collection(db, 'restaurants'))
+        : query(collection(db, 'restaurants'), where('ownerUid', '==', user.uid)),
+      () => {
+        if (firstRestSnap) {
+          firstRestSnap = false;
+          return;
+        }
+        if (isMounted) loadData();
+      },
+      () => {}
+    );
+
+    const activeTenant = currentTenantId || '';
+    let firstOrderSnap = true;
+    const unsubOrders = activeTenant
+      ? onSnapshot(
+          collection(db, 'restaurants', activeTenant, 'orders'),
+          () => {
+            if (firstOrderSnap) {
+              firstOrderSnap = false;
+              return;
+            }
+            if (isMounted) loadData();
+          },
+          () => {}
+        )
+      : () => {};
+
+    let firstBranchSnap = true;
+    const unsubBranches = activeTenant
+      ? onSnapshot(
+          collection(db, 'restaurants', activeTenant, 'branches'),
+          () => {
+            if (firstBranchSnap) {
+              firstBranchSnap = false;
+              return;
+            }
+            if (isMounted) loadData();
+          },
+          () => {}
+        )
+      : () => {};
+
     return () => {
       isMounted = false;
+      unsubRestaurants();
+      unsubOrders();
+      unsubBranches();
     };
   }, [user, currentTenantId]);
 

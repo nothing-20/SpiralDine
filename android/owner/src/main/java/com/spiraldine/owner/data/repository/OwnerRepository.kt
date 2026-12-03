@@ -179,6 +179,7 @@ class OwnerRepository(initialTenantId: String = "") {
     private var employeesListener: ListenerRegistration? = null
     private var rawEmployeesList: List<StaffRecord> = emptyList()
     private var rawSubStaffList: List<StaffRecord> = emptyList()
+    private var rawRootCustomersList: List<CustomerRecord> = emptyList()
     private var promotionsListener: ListenerRegistration? = null
     private var reservationsListener: ListenerRegistration? = null
     private var floorsListener: ListenerRegistration? = null
@@ -555,6 +556,11 @@ class OwnerRepository(initialTenantId: String = "") {
                                     tableNumber = data["tableNumber"] as? String ?: (data["tableId"] as? String)?.replace("TBL-", "") ?: "",
                                     diningOption = data["diningOption"] as? String ?: (data["orderType"] as? String) ?: "Dine-In",
                                     customerName = data["customerName"] as? String ?: "Guest Diner",
+                                    customerId = (data["customerId"] as? String).orEmpty(),
+                                    customerPhone = (data["phone"] as? String)?.ifBlank { null }
+                                        ?: (data["customerPhone"] as? String).orEmpty(),
+                                    customerEmail = (data["email"] as? String)?.ifBlank { null }
+                                        ?: (data["customerEmail"] as? String).orEmpty(),
                                     waiterName = (data["waiterName"] as? String).orEmpty(),
                                     status = data["status"] as? String ?: "PENDING",
                                     items = itemsList,
@@ -1343,18 +1349,66 @@ class OwnerRepository(initialTenantId: String = "") {
                     if (snapshot != null) {
                         val list = snapshot.documents.mapNotNull { doc ->
                             val d = doc.data ?: return@mapNotNull null
+                            val nameStr = (d["name"] as? String)?.takeIf { it.isNotBlank() }
+                                ?: (d["title"] as? String) ?: ""
+                            val codeStr = ((d["code"] as? String)?.takeIf { it.isNotBlank() }
+                                ?: (d["couponCode"] as? String) ?: "").trim().uppercase()
+                            val typeStr = ((d["type"] as? String)?.takeIf { it.isNotBlank() }
+                                ?: (d["discountType"] as? String) ?: "percentage").lowercase()
+                            val valueNum = (d["value"] as? Number)?.toDouble()
+                                ?: (d["discountValue"] as? Number)?.toDouble() ?: 0.0
+                            val minOrderNum = (d["minOrderValue"] as? Number)?.toDouble()
+                                ?: (d["minOrderSubtotal"] as? Number)?.toDouble()
+                                ?: (d["minOrder"] as? Number)?.toDouble() ?: 0.0
+                            val maxCap = (d["maxDiscountAmount"] as? Number)?.toDouble()
+                            val startDateStr = d["startDate"] as? String ?: ""
+                            val endDateStr = d["endDate"] as? String ?: ""
+                            val startTimeStr = (d["startTime"] as? String)?.takeIf { it.isNotBlank() }
+                                ?: if (startDateStr.contains("T") && startDateStr.length >= 16) startDateStr.substring(11, 16) else "00:00"
+                            val endTimeStr = (d["endTime"] as? String)?.takeIf { it.isNotBlank() }
+                                ?: if (endDateStr.contains("T") && endDateStr.length >= 16) endDateStr.substring(11, 16) else "23:59"
+                            val rawStatus = (d["status"] as? String)?.lowercase()?.takeIf { it.isNotBlank() }
+                                ?: if ((d["active"] as? Boolean) != false) "active" else "paused"
+                            val placementsList = (d["placements"] as? List<*>)?.mapNotNull { it?.toString() }
+                                ?.takeIf { it.isNotEmpty() }
+                                ?: listOfNotNull((d["placement"] as? String)?.takeIf { it.isNotBlank() })
+                                    .ifEmpty { listOf("restaurant_menu", "cart_suggestion", "home_carousel") }
+                            val metricsMap = d["metrics"] as? Map<*, *>
+                            val attributedRev = (metricsMap?.get("totalRevenueGenerated") as? Number)?.toDouble() ?: 0.0
+                            val redemptions = (d["redemptionCount"] as? Number)?.toInt()
+                                ?: (metricsMap?.get("redemptions") as? Number)?.toInt() ?: 0
+                            val catIds = (d["applicableCategoryIds"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
+                            val itemIds = (d["applicableItemIds"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
+
                             PromotionRecord(
                                 id = doc.id,
-                                title = d["title"] as? String ?: "",
-                                code = d["code"] as? String ?: "",
-                                discountType = d["discountType"] as? String ?: "percentage",
-                                discountValue = (d["discountValue"] as? Number)?.toDouble() ?: 15.0,
-                                minOrder = (d["minOrder"] as? Number)?.toDouble() ?: 20.0,
-                                active = d["active"] as? Boolean ?: true,
-                                tenantId = tenantId
+                                title = nameStr,
+                                code = codeStr,
+                                discountType = typeStr,
+                                discountValue = valueNum,
+                                minOrder = minOrderNum,
+                                active = rawStatus == "active",
+                                tenantId = tenantId,
+                                description = d["description"] as? String ?: "",
+                                badgeText = d["badgeText"] as? String ?: "",
+                                maxDiscountAmount = maxCap,
+                                startDate = startDateStr,
+                                endDate = endDateStr,
+                                startTime = startTimeStr,
+                                endTime = endTimeStr,
+                                status = rawStatus,
+                                globalUsageLimit = (d["globalUsageLimit"] as? Number)?.toInt(),
+                                redemptionCount = redemptions,
+                                attributedRevenue = attributedRev,
+                                applicableCategoryIds = catIds,
+                                applicableItemIds = itemIds,
+                                placements = placementsList,
+                                allowStacking = (d["allowStacking"] as? Boolean) ?: false,
+                                createdAt = d["createdAt"] as? String ?: "",
+                                updatedAt = d["updatedAt"] as? String ?: ""
                             )
                         }
-                        _promotions.value = list
+                        _promotions.value = list.sortedByDescending { it.createdAt.ifBlank { it.updatedAt } }
                     }
                 }
 
@@ -1398,6 +1452,7 @@ class OwnerRepository(initialTenantId: String = "") {
                             )
                         }
                         _reservations.value = list.sortedWith(compareByDescending<ReservationRecord> { it.date }.thenBy { it.time })
+                        recomputeCustomersCrm()
                     }
                 }
 
@@ -1472,10 +1527,23 @@ class OwnerRepository(initialTenantId: String = "") {
                                 ?: (d["createdAt"] as? String)
                                 ?: ""
                             val revisitStr = (d["revisitIntention"] as? String) ?: ""
-                            val repeatBool = (d["repeatCustomer"] as? Boolean)
-                                ?: (d["wouldRecommend"] as? Boolean)
-                                ?: revisitStr.equals("Yes", ignoreCase = true)
+                            val repeatBool = revisitStr.equals("Yes", ignoreCase = true) ||
+                                (d["repeatCustomer"] as? Boolean) == true ||
+                                (d["wouldRecommend"] as? Boolean) == true
                             val resStatus = d["status"] as? String ?: if (isComplaint) "New" else "Published"
+                            val resolutionStatus = d["resolutionStatus"] as? String ?: ""
+                            val isTestDoc = (d["isTest"] as? Boolean) ?: false
+                            val isPos = (d["isPositive"] as? Boolean)
+                                ?: (!isComplaint && (starScore >= 4 || ratingRaw?.toString().equals("Excellent", true) || ratingRaw?.toString().equals("Good", true)))
+                            val rawHistory = (d["resolutionHistory"] as? List<*>)?.mapNotNull { entry ->
+                                val m = entry as? Map<*, *> ?: return@mapNotNull null
+                                FeedbackResolutionEntry(
+                                    action = m["action"] as? String ?: "",
+                                    by = m["by"] as? String ?: "Owner",
+                                    timestamp = m["timestamp"] as? String ?: "",
+                                    notes = m["notes"] as? String ?: ""
+                                )
+                            }.orEmpty()
 
                             feedList.add(
                                 FeedbackRecord(
@@ -1483,44 +1551,58 @@ class OwnerRepository(initialTenantId: String = "") {
                                     customerName = custName,
                                     rating = ratingRaw?.toString() ?: "Good",
                                     category = cat,
-                                    notes = comment,
+                                    notes = comment.ifBlank { "No additional comments provided." },
                                     orderId = d["orderId"] as? String ?: "",
                                     tableNumber = d["tableNumber"] as? String ?: "",
                                     isComplaint = isComplaint,
-                                    status = d["status"] as? String ?: if (isComplaint) "New" else "Resolved",
+                                    isPositive = isPos,
+                                    status = resStatus,
+                                    assignedTo = d["assignedTo"] as? String ?: "",
                                     assignedToName = d["assignedToName"] as? String ?: "",
                                     internalNotes = d["internalNotes"] as? String ?: "",
+                                    resolutionHistory = rawHistory,
                                     submittedAt = submittedIso,
                                     tenantId = tenantId
                                 )
                             )
 
+                            val reviewDisplayName = if (isAnon) {
+                                "Anonymous Customer"
+                            } else {
+                                rawPublicName
+                                    ?: (d["submittedByName"] as? String)?.takeIf { it.isNotBlank() }
+                                    ?: (d["customerName"] as? String)?.takeIf { it.isNotBlank() }
+                                    ?: "Guest Diner"
+                            }
                             revList.add(
                                 ReviewRecord(
                                     id = doc.id,
-                                    customerName = custName,
+                                    customerName = reviewDisplayName,
                                     rating = starScore.coerceIn(1, 5),
                                     comments = comment,
                                     orderId = d["orderId"] as? String ?: "",
                                     diningOption = d["diningOption"] as? String ?: "Dine-In",
-                                    foodQuality = (d["foodQuality"] as? Number)?.toInt() ?: starScore,
+                                    foodQuality = (d["foodQuality"] as? Number)?.toInt() ?: 0,
                                     serviceSpeed = (d["service"] as? Number)?.toInt()
-                                        ?: (d["serviceSpeed"] as? Number)?.toInt() ?: starScore,
-                                    ambience = (d["ambience"] as? Number)?.toInt() ?: starScore,
+                                        ?: (d["serviceSpeed"] as? Number)?.toInt() ?: 0,
+                                    ambience = (d["ambience"] as? Number)?.toInt() ?: 0,
                                     wouldRecommend = repeatBool,
                                     createdAt = submittedIso,
                                     tenantId = tenantId,
-                                    cleanliness = (d["cleanliness"] as? Number)?.toInt() ?: starScore,
+                                    cleanliness = (d["cleanliness"] as? Number)?.toInt() ?: 0,
                                     tableNumber = d["tableNumber"] as? String ?: "",
                                     revisitIntention = if (revisitStr.isNotBlank()) revisitStr else if (repeatBool) "Yes" else "No",
                                     isAnonymous = isAnon,
                                     isComplaint = isComplaint,
-                                    status = resStatus
+                                    status = resStatus,
+                                    resolutionStatus = resolutionStatus,
+                                    isTest = isTestDoc
                                 )
                             )
                         }
                         _feedback.value = feedList.sortedByDescending { it.submittedAt }
                         _reviews.value = revList.sortedByDescending { it.createdAt }
+                        recomputeCustomersCrm()
                     }
                 }
 
@@ -1531,23 +1613,41 @@ class OwnerRepository(initialTenantId: String = "") {
                     if (snapshot != null) {
                         val list = snapshot.documents.mapNotNull { doc ->
                             val d = doc.data ?: return@mapNotNull null
+                            val metricsMap = d["metrics"] as? Map<*, *>
+                            val redemptions = (metricsMap?.get("redemptions") as? Number)?.toInt()
+                                ?: (d["redemptionsCount"] as? Number)?.toInt() ?: 0
+                            val revGen = (metricsMap?.get("revenueGenerated") as? Number)?.toDouble() ?: 0.0
+                            val discGiven = (metricsMap?.get("totalDiscountAmount") as? Number)?.toDouble() ?: 0.0
+                            val minOrder = (d["minOrderValue"] as? Number)?.toDouble()
+                                ?: (d["minSpend"] as? Number)?.toDouble() ?: 0.0
+                            val restId = (d["restaurantId"] as? String)?.takeIf { it.isNotBlank() } ?: tenantId
+                            val restName = d["restaurantName"] as? String ?: ""
+                            val createdStr = d["createdAt"] as? String ?: ""
+                            val updatedStr = d["updatedAt"] as? String ?: ""
+
                             CampaignRecord(
                                 id = doc.id,
                                 name = d["name"] as? String ?: "Campaign",
                                 description = d["description"] as? String ?: "",
                                 targetAudience = d["targetAudience"] as? String ?: "All Diners",
-                                discountType = d["discountType"] as? String ?: "percentage",
+                                discountType = (d["discountType"] as? String ?: "percentage").lowercase(),
                                 discountValue = (d["discountValue"] as? Number)?.toDouble() ?: 15.0,
-                                promoCode = d["promoCode"] as? String ?: "",
-                                minSpend = (d["minSpend"] as? Number)?.toDouble() ?: 20.0,
+                                promoCode = (d["promoCode"] as? String ?: "").trim().uppercase(),
+                                minSpend = minOrder,
                                 startDate = d["startDate"] as? String ?: "",
                                 endDate = d["endDate"] as? String ?: "",
-                                status = d["status"] as? String ?: "Active",
-                                redemptionsCount = (d["redemptionsCount"] as? Number)?.toInt() ?: 0,
-                                tenantId = tenantId
+                                status = (d["status"] as? String ?: "active").lowercase(),
+                                redemptionsCount = redemptions,
+                                tenantId = tenantId,
+                                restaurantId = restId,
+                                restaurantName = restName,
+                                revenueGenerated = revGen,
+                                totalDiscountGiven = discGiven,
+                                createdAt = createdStr,
+                                updatedAt = updatedStr
                             )
                         }
-                        _campaigns.value = list.sortedByDescending { it.startDate }
+                        _campaigns.value = list.sortedByDescending { it.createdAt.ifBlank { it.startDate } }
                     }
                 }
 
@@ -1558,18 +1658,40 @@ class OwnerRepository(initialTenantId: String = "") {
                     if (snapshot != null) {
                         val list = snapshot.documents.mapNotNull { doc ->
                             val d = doc.data ?: return@mapNotNull null
+                            val sev = (d["severity"] as? String
+                                ?: if ((d["type"] as? String) == "critical") "critical" else "warning").lowercase()
+                            val cat = (d["category"] as? String)?.takeIf { it.isNotBlank() }
+                                ?: if (sev == "critical") "Critical" else "Operations"
+                            val relMap = d["relatedEntity"] as? Map<*, *>
+                            val relType = (relMap?.get("type") as? String)
+                                ?: when (cat) {
+                                    "Inventory" -> "inventory"
+                                    "Customers" -> "feedback"
+                                    else -> ""
+                                }
+                            val relPath = (relMap?.get("path") as? String)
+                                ?: when (cat) {
+                                    "Inventory" -> "/owner/inventory"
+                                    "Customers" -> "/owner/feedback"
+                                    else -> ""
+                                }
+
                             AlertRecord(
                                 id = doc.id,
-                                title = d["title"] as? String ?: "Operational Alert",
-                                message = d["message"] as? String ?: d["text"] as? String ?: "Alert noticed",
-                                category = d["category"] as? String ?: "Operations",
-                                severity = d["severity"] as? String ?: "warning",
-                                source = d["source"] as? String ?: "Watchdog",
+                                title = d["title"] as? String ?: "System Notification",
+                                message = d["message"] as? String ?: d["text"] as? String ?: "Alert condition observed",
+                                category = cat,
+                                severity = sev,
+                                source = d["source"] as? String ?: "Operational Watcher",
                                 read = d["read"] as? Boolean ?: false,
                                 resolved = d["resolved"] as? Boolean ?: false,
                                 assignedToName = d["assignedToName"] as? String ?: "",
                                 createdAt = d["createdAt"] as? String ?: "",
-                                tenantId = tenantId
+                                tenantId = tenantId,
+                                assignedTo = d["assignedTo"] as? String ?: "",
+                                resolvedAt = d["resolvedAt"] as? String ?: "",
+                                relatedEntityType = relType,
+                                relatedEntityPath = relPath
                             )
                         }
                         _alerts.value = list.sortedByDescending { it.createdAt }
@@ -1588,9 +1710,15 @@ class OwnerRepository(initialTenantId: String = "") {
                                 id = doc.id,
                                 action = d["action"] as? String ?: "OPERATION",
                                 module = d["module"] as? String ?: "System",
-                                actorName = d["actorName"] as? String ?: d["user"] as? String ?: "Owner",
-                                actorRole = d["actorRole"] as? String ?: d["role"] as? String ?: "owner",
-                                description = d["description"] as? String ?: d["details"] as? String ?: "",
+                                actorName = (d["userName"] as? String)?.takeIf { it.isNotBlank() }
+                                    ?: (d["actorName"] as? String)?.takeIf { it.isNotBlank() }
+                                    ?: d["user"] as? String ?: "Owner",
+                                actorRole = (d["userRole"] as? String)?.takeIf { it.isNotBlank() }
+                                    ?: (d["actorRole"] as? String)?.takeIf { it.isNotBlank() }
+                                    ?: d["role"] as? String ?: "owner",
+                                description = (d["targetEntity"] as? String)?.takeIf { it.isNotBlank() }
+                                    ?: (d["description"] as? String)?.takeIf { it.isNotBlank() }
+                                    ?: d["details"] as? String ?: "",
                                 status = d["status"] as? String ?: "success",
                                 ipAddress = d["ipAddress"] as? String ?: "",
                                 timestamp = d["timestamp"] as? String ?: d["createdAt"] as? String ?: "",
@@ -1626,28 +1754,29 @@ class OwnerRepository(initialTenantId: String = "") {
                     }
                 }
 
-            // Load Customers
-            firestore.collection("customers").limit(100).get().addOnSuccessListener { snap ->
-                if (snap != null) {
-                    val list = snap.documents.mapNotNull { doc ->
-                        val d = doc.data ?: return@mapNotNull null
-                        CustomerRecord(
-                            id = doc.id,
-                            name = d["fullName"] as? String ?: d["displayName"] as? String ?: "Customer",
-                            phone = d["phoneNumber"] as? String ?: "",
-                            email = d["email"] as? String ?: "",
-                            totalVisits = (d["totalVisits"] as? Number)?.toInt() ?: 1,
-                            totalSpend = (d["totalSpend"] as? Number)?.toDouble() ?: 0.0,
-                            averageOrderValue = (d["averageOrderValue"] as? Number)?.toDouble() ?: 0.0,
-                            lastVisit = d["lastVisit"] as? String ?: "",
-                            loyaltyPoints = (d["loyaltyPoints"] as? Number)?.toInt() ?: 0,
-                            segment = d["segment"] as? String ?: "New",
-                            tenantId = tenantId
-                        )
+            // Live Customers listener (Root directory merged with live orders, reservations & feedback)
+            customersListener = firestore.collection("customers").limit(150)
+                .addSnapshotListener { snap, _ ->
+                    if (snap != null) {
+                        rawRootCustomersList = snap.documents.mapNotNull { doc ->
+                            val d = doc.data ?: return@mapNotNull null
+                            val pts = (d["loyaltyPoints"] as? Number)?.toInt()
+                                ?: (d["walletBalance"] as? Number)?.toInt()
+                                ?: 0
+                            CustomerRecord(
+                                id = doc.id,
+                                customerUid = (d["uid"] as? String).orEmpty(),
+                                name = d["fullName"] as? String ?: d["displayName"] as? String ?: "Customer",
+                                phone = d["phoneNumber"] as? String ?: "",
+                                email = d["email"] as? String ?: "",
+                                loyaltyPoints = pts,
+                                favoriteRestaurant = (d["favoriteRestaurant"] as? String).orEmpty(),
+                                tenantId = tenantId
+                            )
+                        }
+                        recomputeCustomersCrm()
                     }
-                    if (list.isNotEmpty()) _customers.value = list
                 }
-            }
 
             // Automation Rules listener
             val defaultRules = listOf(
@@ -1986,6 +2115,17 @@ class OwnerRepository(initialTenantId: String = "") {
         }
         _orders.value = scopedOrders
         recalculateOverview(scopedOrders)
+        recomputeCustomersCrm()
+    }
+
+    private fun recomputeCustomersCrm() {
+        _customers.value = CustomerCrmAggregator.aggregate(
+            rootCustomers = rawRootCustomersList,
+            orders = allOrders,
+            reservations = _reservations.value,
+            feedback = _feedback.value,
+            tenantId = tenantId
+        )
     }
 
     private fun recalculateOverview(ordersList: List<OrderRecord>) {
@@ -2856,28 +2996,194 @@ class OwnerRepository(initialTenantId: String = "") {
         } catch (_: Exception) {}
     }
 
-    fun savePromotion(title: String, code: String, discountType: String, discountValue: Double, minOrder: Double) {
+    fun saveFullPromotion(promo: PromotionRecord, onComplete: ((Boolean, String?) -> Unit)? = null) {
+        if (tenantId.isBlank()) {
+            onComplete?.invoke(false, "Restaurant ID is required")
+            return
+        }
         try {
             val col = firestore.collection("restaurants").document(tenantId).collection("promotions")
-            col.document().set(
-                hashMapOf(
-                    "title" to title,
-                    "code" to code,
-                    "discountType" to discountType,
-                    "discountValue" to discountValue,
-                    "minOrder" to minOrder,
-                    "active" to true,
-                    "tenantId" to tenantId
-                )
+            val isEditing = promo.id.isNotBlank()
+            val promoId = if (isEditing) promo.id else "promo_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(5)}"
+            val cleanCode = promo.code.trim().uppercase()
+            val nowIso = nowUtcIso()
+            val cleanStatus = promo.status.lowercase().ifBlank { "active" }
+
+            val payload = hashMapOf<String, Any?>(
+                "id" to promoId,
+                "tenantId" to tenantId,
+                "restaurantId" to tenantId,
+                "name" to promo.title.trim(),
+                "title" to promo.title.trim(),
+                "description" to promo.description.trim(),
+                "type" to promo.discountType.lowercase(),
+                "discountType" to promo.discountType.lowercase(),
+                "value" to promo.discountValue,
+                "discountValue" to promo.discountValue,
+                "badgeText" to promo.badgeText.trim().ifBlank { null },
+                "applicableCategoryIds" to promo.applicableCategoryIds,
+                "applicableItemIds" to promo.applicableItemIds,
+                "minOrderValue" to if (promo.minOrder > 0) promo.minOrder else null,
+                "minOrder" to promo.minOrder,
+                "maxDiscountAmount" to promo.maxDiscountAmount,
+                "startDate" to promo.startDate,
+                "endDate" to promo.endDate,
+                "startTime" to promo.startTime.ifBlank { "00:00" },
+                "endTime" to promo.endTime.ifBlank { "23:59" },
+                "globalUsageLimit" to promo.globalUsageLimit,
+                "placements" to promo.placements.ifEmpty { listOf("restaurant_menu", "cart_suggestion", "home_carousel") },
+                "allowStacking" to promo.allowStacking,
+                "status" to cleanStatus,
+                "active" to (cleanStatus == "active"),
+                "updatedAt" to nowIso
             )
-        } catch (_: Exception) {}
+            if (cleanCode.isNotBlank()) {
+                payload["code"] = cleanCode
+                payload["couponCode"] = cleanCode
+            }
+            if (!isEditing) {
+                payload["createdAt"] = nowIso
+                payload["redemptionCount"] = 0
+                payload["metrics"] = hashMapOf(
+                    "impressions" to 0,
+                    "clicks" to 0,
+                    "redemptions" to 0,
+                    "totalDiscountGiven" to 0,
+                    "totalRevenueGenerated" to 0
+                )
+            }
+
+            col.document(promoId).set(payload, com.google.firebase.firestore.SetOptions.merge())
+                .addOnSuccessListener {
+                    if (cleanCode.isNotBlank()) {
+                        val couponDoc = hashMapOf<String, Any?>(
+                            "code" to cleanCode,
+                            "percentage" to if (promo.discountType == "percentage" || promo.discountType == "coupon_code") promo.discountValue else null,
+                            "amount" to if (promo.discountType == "fixed_amount") promo.discountValue else null,
+                            "isActive" to (cleanStatus == "active"),
+                            "status" to cleanStatus,
+                            "minOrderValue" to if (promo.minOrder > 0) promo.minOrder else null,
+                            "maxDiscount" to promo.maxDiscountAmount,
+                            "startDate" to promo.startDate,
+                            "endDate" to promo.endDate,
+                            "startTime" to promo.startTime.ifBlank { "00:00" },
+                            "endTime" to promo.endTime.ifBlank { "23:59" },
+                            "updatedAt" to nowIso
+                        )
+                        firestore.collection("restaurants").document(tenantId)
+                            .collection("coupons").document(cleanCode)
+                            .set(couponDoc, com.google.firebase.firestore.SetOptions.merge())
+                    }
+                    onComplete?.invoke(true, promoId)
+                }
+                .addOnFailureListener { e ->
+                    onComplete?.invoke(false, e.message)
+                }
+        } catch (e: Exception) {
+            onComplete?.invoke(false, e.message)
+        }
+    }
+
+    fun duplicatePromotion(promo: PromotionRecord, onComplete: ((Boolean) -> Unit)? = null) {
+        val copyCode = if (promo.code.isNotBlank()) "${promo.code}_COPY" else ""
+        val copyPromo = promo.copy(
+            id = "",
+            title = "${promo.title} (Copy)",
+            code = copyCode,
+            status = "draft",
+            active = false,
+            redemptionCount = 0,
+            attributedRevenue = 0.0,
+            createdAt = "",
+            updatedAt = ""
+        )
+        saveFullPromotion(copyPromo) { ok, _ -> onComplete?.invoke(ok) }
+    }
+
+    fun deletePromotion(promo: PromotionRecord, onComplete: ((Boolean) -> Unit)? = null) {
+        if (tenantId.isBlank() || promo.id.isBlank()) {
+            onComplete?.invoke(false)
+            return
+        }
+        try {
+            val restRef = firestore.collection("restaurants").document(tenantId)
+            restRef.collection("promotions").document(promo.id).delete()
+                .addOnSuccessListener {
+                    if (promo.code.isNotBlank()) {
+                        restRef.collection("coupons").document(promo.code.uppercase()).delete()
+                    }
+                    logAuditEvent("DELETE", "Marketing", "Deleted promotion \"${promo.title}\"")
+                    onComplete?.invoke(true)
+                }
+                .addOnFailureListener { onComplete?.invoke(false) }
+        } catch (_: Exception) {
+            onComplete?.invoke(false)
+        }
+    }
+
+    fun togglePromotionStatus(promo: PromotionRecord, onComplete: ((Boolean, String) -> Unit)? = null) {
+        val newStatus = if (promo.status.equals("active", ignoreCase = true)) "paused" else "active"
+        val nowIso = nowUtcIso()
+        try {
+            val restRef = firestore.collection("restaurants").document(tenantId)
+            restRef.collection("promotions").document(promo.id)
+                .update(
+                    mapOf(
+                        "status" to newStatus,
+                        "active" to (newStatus == "active"),
+                        "updatedAt" to nowIso
+                    )
+                )
+                .addOnSuccessListener {
+                    if (promo.code.isNotBlank()) {
+                        restRef.collection("coupons").document(promo.code.uppercase())
+                            .update(
+                                mapOf(
+                                    "isActive" to (newStatus == "active"),
+                                    "status" to newStatus,
+                                    "updatedAt" to nowIso
+                                )
+                            )
+                    }
+                    logAuditEvent("STATUS_CHANGE", "Marketing", "Promotion \"${promo.title}\" set to $newStatus")
+                    onComplete?.invoke(true, newStatus)
+                }
+                .addOnFailureListener { onComplete?.invoke(false, promo.status) }
+        } catch (_: Exception) {
+            onComplete?.invoke(false, promo.status)
+        }
+    }
+
+    fun savePromotion(title: String, code: String, discountType: String, discountValue: Double, minOrder: Double) {
+        val now = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val today = now.format(java.util.Date())
+        val endDay = now.format(java.util.Date(System.currentTimeMillis() + 30L * 86_400_000L))
+        saveFullPromotion(
+            PromotionRecord(
+                title = title,
+                code = code,
+                discountType = discountType,
+                discountValue = discountValue,
+                minOrder = minOrder,
+                startDate = "${today}T00:00:00.000Z",
+                endDate = "${endDay}T23:59:00.000Z",
+                status = "active",
+                active = true
+            )
+        )
     }
 
     fun togglePromotion(promoId: String, active: Boolean) {
+        val existing = _promotions.value.firstOrNull { it.id == promoId }
+        if (existing != null) {
+            togglePromotionStatus(existing)
+            return
+        }
+        val newStatus = if (active) "paused" else "active"
         try {
             firestore.collection("restaurants").document(tenantId)
                 .collection("promotions").document(promoId)
-                .update("active", !active)
+                .update(mapOf("active" to !active, "status" to newStatus, "updatedAt" to nowUtcIso()))
         } catch (_: Exception) {}
     }
 
@@ -4103,11 +4409,24 @@ class OwnerRepository(initialTenantId: String = "") {
     }
 
     fun saveBranchTransfer(transfer: BranchTransferRecord, onComplete: ((Boolean) -> Unit)? = null) {
+        if (tenantId.isBlank()) {
+            onComplete?.invoke(false)
+            return
+        }
         try {
             val col = firestore.collection("restaurants").document(tenantId).collection("branchTransfers")
-            val docRef = if (transfer.id.isNotBlank()) col.document(transfer.id) else col.document()
-            val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).format(java.util.Date())
-            val map = hashMapOf(
+            val transferId = if (transfer.id.isNotBlank()) {
+                transfer.id
+            } else {
+                "TRF-${java.lang.Long.toString(System.currentTimeMillis(), 36).uppercase()}"
+            }
+            val nowIso = nowUtcIso()
+            val requester = transfer.requesterName.ifBlank {
+                _currentUserProfile.value?.displayName?.ifBlank { null }
+                    ?: _overview.value.name.ifBlank { "Owner" }
+            }
+            val map = hashMapOf<String, Any?>(
+                "id" to transferId,
                 "sourceRestaurantId" to transfer.sourceRestaurantId,
                 "sourceRestaurantName" to transfer.sourceRestaurantName,
                 "destRestaurantId" to transfer.destRestaurantId,
@@ -4116,82 +4435,194 @@ class OwnerRepository(initialTenantId: String = "") {
                 "itemName" to transfer.itemName,
                 "quantity" to transfer.quantity,
                 "unit" to transfer.unit,
-                "requesterName" to transfer.requesterName,
+                "requesterName" to requester,
                 "approverName" to transfer.approverName,
-                "status" to transfer.status,
-                "notes" to transfer.notes,
-                "dispatchedAt" to transfer.dispatchedAt,
-                "receivedAt" to transfer.receivedAt,
+                "status" to transfer.status.ifBlank { "Requested" },
+                "notes" to transfer.notes.ifBlank { null },
+                "dispatchedAt" to transfer.dispatchedAt.ifBlank { null },
+                "receivedAt" to transfer.receivedAt.ifBlank { null },
                 "createdAt" to if (transfer.createdAt.isNotBlank()) transfer.createdAt else nowIso,
+                "updatedAt" to nowIso,
                 "tenantId" to tenantId
             )
-            docRef.set(map)
-                .addOnSuccessListener { onComplete?.invoke(true) }
+            col.document(transferId).set(map, com.google.firebase.firestore.SetOptions.merge())
+                .addOnSuccessListener {
+                    logAuditEvent("TRANSFER", "BranchTransfers", "Transfer ${transfer.quantity} ${transfer.unit} of ${transfer.itemName} from ${transfer.sourceRestaurantName} to ${transfer.destRestaurantName}")
+                    onComplete?.invoke(true)
+                }
                 .addOnFailureListener { onComplete?.invoke(false) }
         } catch (_: Exception) {
             onComplete?.invoke(false)
         }
     }
 
-    fun updateTransferStatus(transferId: String, newStatus: String, approver: String = "Owner", onComplete: ((Boolean) -> Unit)? = null) {
+    fun updateTransferStatus(transferId: String, newStatus: String, approver: String = "", onComplete: ((Boolean) -> Unit)? = null) {
         try {
             val docRef = firestore.collection("restaurants").document(tenantId).collection("branchTransfers").document(transferId)
-            val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).format(java.util.Date())
+            val nowIso = nowUtcIso()
+            val canonicalStatus = if (newStatus.equals("Received", ignoreCase = true) || newStatus.equals("Completed", ignoreCase = true)) {
+                "Completed"
+            } else {
+                newStatus
+            }
+            val resolvedApprover = approver.ifBlank {
+                _currentUserProfile.value?.displayName?.ifBlank { null } ?: "Owner"
+            }
             val updates = mutableMapOf<String, Any>(
-                "status" to newStatus,
+                "status" to canonicalStatus,
                 "updatedAt" to nowIso
             )
-            if (newStatus == "Approved") updates["approverName"] = approver
-            if (newStatus == "Dispatched") updates["dispatchedAt"] = nowIso
-            if (newStatus == "Received" || newStatus == "Completed") updates["receivedAt"] = nowIso
+            if (canonicalStatus == "Approved") updates["approverName"] = resolvedApprover
+            if (canonicalStatus == "Dispatched") updates["dispatchedAt"] = nowIso
+            if (canonicalStatus == "Completed") updates["receivedAt"] = nowIso
 
             docRef.update(updates)
-                .addOnSuccessListener { onComplete?.invoke(true) }
+                .addOnSuccessListener {
+                    logAuditEvent("STATUS_CHANGE", "BranchTransfers", "Transfer $transferId status updated to $canonicalStatus")
+                    onComplete?.invoke(true)
+                }
                 .addOnFailureListener { onComplete?.invoke(false) }
         } catch (_: Exception) {
             onComplete?.invoke(false)
         }
     }
 
-    fun updateFeedbackStatus(feedbackId: String, newStatus: String, assignedTo: String = "", internalNotes: String = "", onComplete: ((Boolean) -> Unit)? = null) {
+    fun updateFeedbackStatus(
+        feedbackId: String,
+        newStatus: String,
+        assignedTo: String = "",
+        internalNotes: String = "",
+        assignedToId: String = "",
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
         try {
             val docRef = firestore.collection("restaurants").document(tenantId).collection("satisfactionRatings").document(feedbackId)
-            val updates = mutableMapOf<String, Any>(
-                "status" to newStatus
-            )
-            if (assignedTo.isNotBlank()) updates["assignedToName"] = assignedTo
-            if (internalNotes.isNotBlank()) updates["internalNotes"] = internalNotes
+            val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("UTC")
+            }.format(java.util.Date())
+            val actorName = _overview.value.name.ifBlank { "Owner" }
+            val actionText = buildString {
+                append("Status changed to $newStatus")
+                if (assignedTo.isNotBlank()) append(", assigned to $assignedTo")
+            }
 
-            docRef.update(updates)
-                .addOnSuccessListener { onComplete?.invoke(true) }
-                .addOnFailureListener { onComplete?.invoke(false) }
+            docRef.get().addOnSuccessListener { snap ->
+                val d = snap.data ?: emptyMap<String, Any>()
+                val prevInternal = d["internalNotes"] as? String ?: ""
+                val existingHist = (d["resolutionHistory"] as? List<*>)?.mapNotNull { it as? Map<*, *> }.orEmpty()
+                val newEntry = hashMapOf<String, Any>(
+                    "action" to actionText,
+                    "by" to actorName,
+                    "timestamp" to nowIso
+                )
+                if (internalNotes.isNotBlank()) {
+                    newEntry["notes"] = internalNotes
+                }
+                val updatedHistory = listOf(newEntry) + existingHist
+
+                val updates = hashMapOf<String, Any?>(
+                    "status" to newStatus,
+                    "assignedTo" to assignedToId.ifBlank { null },
+                    "assignedToName" to assignedTo.ifBlank { null },
+                    "resolutionHistory" to updatedHistory,
+                    "updatedAt" to nowIso
+                )
+                if (internalNotes.isNotBlank()) {
+                    updates["internalNotes"] = if (prevInternal.isNotBlank()) {
+                        "$prevInternal\n[${nowIso.take(10)}] $internalNotes"
+                    } else {
+                        internalNotes
+                    }
+                }
+                docRef.update(updates)
+                    .addOnSuccessListener {
+                        logAuditEvent("UPDATE", "Feedback", "Updated feedback $feedbackId: $actionText")
+                        onComplete?.invoke(true)
+                    }
+                    .addOnFailureListener { onComplete?.invoke(false) }
+            }.addOnFailureListener { onComplete?.invoke(false) }
         } catch (_: Exception) {
             onComplete?.invoke(false)
         }
     }
 
     fun saveCampaign(campaign: CampaignRecord, onComplete: ((Boolean) -> Unit)? = null) {
+        if (tenantId.isBlank()) {
+            onComplete?.invoke(false)
+            return
+        }
         try {
-            val col = firestore.collection("restaurants").document(tenantId).collection("campaigns")
-            val docRef = if (campaign.id.isNotBlank()) col.document(campaign.id) else col.document()
-            val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).format(java.util.Date())
-            val map = hashMapOf(
-                "name" to campaign.name,
-                "description" to campaign.description,
-                "targetAudience" to campaign.targetAudience,
-                "discountType" to campaign.discountType,
+            val isEditing = campaign.id.isNotBlank()
+            val targetTenant = campaign.restaurantId.ifBlank { tenantId }
+            val campaignId = if (isEditing) {
+                campaign.id
+            } else {
+                "CAMP-${java.lang.Long.toString(System.currentTimeMillis(), 36).uppercase()}"
+            }
+            val restName = campaign.restaurantName.ifBlank {
+                _branches.value.firstOrNull { it.id == targetTenant }?.name
+                    ?: _overview.value.name.ifBlank { "SpiralDine Bistro" }
+            }
+            val col = firestore.collection("restaurants").document(targetTenant).collection("campaigns")
+            val nowIso = nowUtcIso()
+            val cleanCode = campaign.promoCode.trim().uppercase()
+            val cleanStatus = campaign.status.lowercase().ifBlank { "active" }
+
+            val map = hashMapOf<String, Any?>(
+                "id" to campaignId,
+                "name" to campaign.name.trim(),
+                "description" to campaign.description.trim(),
+                "restaurantId" to targetTenant,
+                "restaurantName" to restName,
+                "targetAudience" to campaign.targetAudience.ifBlank { "All Diners" },
+                "discountType" to campaign.discountType.lowercase(),
                 "discountValue" to campaign.discountValue,
-                "promoCode" to campaign.promoCode,
+                "promoCode" to cleanCode,
+                "minOrderValue" to campaign.minSpend,
                 "minSpend" to campaign.minSpend,
-                "startDate" to if (campaign.startDate.isNotBlank()) campaign.startDate else nowIso,
+                "startDate" to if (campaign.startDate.isNotBlank()) campaign.startDate else nowIso.take(10),
                 "endDate" to campaign.endDate,
-                "status" to campaign.status,
-                "redemptionsCount" to campaign.redemptionsCount,
-                "createdAt" to nowIso,
-                "tenantId" to tenantId
+                "status" to cleanStatus,
+                "updatedAt" to nowIso,
+                "tenantId" to targetTenant
             )
-            docRef.set(map)
-                .addOnSuccessListener { onComplete?.invoke(true) }
+            if (!isEditing) {
+                map["createdAt"] = nowIso
+                map["redemptionsCount"] = 0
+                map["metrics"] = hashMapOf(
+                    "reachedCount" to 0,
+                    "redemptions" to 0,
+                    "ordersGenerated" to 0,
+                    "revenueGenerated" to 0,
+                    "totalDiscountAmount" to 0
+                )
+            }
+            col.document(campaignId).set(map, com.google.firebase.firestore.SetOptions.merge())
+                .addOnSuccessListener {
+                    logAuditEvent(
+                        if (isEditing) "UPDATE" else "CREATE",
+                        "Marketing",
+                        "Campaign \"${campaign.name}\" (${cleanCode})"
+                    )
+                    onComplete?.invoke(true)
+                }
+                .addOnFailureListener { onComplete?.invoke(false) }
+        } catch (_: Exception) {
+            onComplete?.invoke(false)
+        }
+    }
+
+    fun updateCampaignStatus(campaign: CampaignRecord, newStatus: String, onComplete: ((Boolean) -> Unit)? = null) {
+        try {
+            val targetTenant = campaign.restaurantId.ifBlank { tenantId }
+            val cleanStatus = newStatus.lowercase()
+            firestore.collection("restaurants").document(targetTenant)
+                .collection("campaigns").document(campaign.id)
+                .update(mapOf("status" to cleanStatus, "updatedAt" to nowUtcIso()))
+                .addOnSuccessListener {
+                    logAuditEvent("STATUS_CHANGE", "Marketing", "Campaign \"${campaign.name}\" set to $cleanStatus")
+                    onComplete?.invoke(true)
+                }
                 .addOnFailureListener { onComplete?.invoke(false) }
         } catch (_: Exception) {
             onComplete?.invoke(false)
@@ -4199,10 +4630,15 @@ class OwnerRepository(initialTenantId: String = "") {
     }
 
     fun toggleCampaignStatus(campaignId: String, isActive: Boolean, onComplete: ((Boolean) -> Unit)? = null) {
+        val nextStatus = if (isActive) "active" else "paused"
+        val match = _campaigns.value.firstOrNull { it.id == campaignId }
+        if (match != null) {
+            updateCampaignStatus(match, nextStatus, onComplete)
+            return
+        }
         try {
-            val nextStatus = if (isActive) "Active" else "Paused"
             firestore.collection("restaurants").document(tenantId).collection("campaigns").document(campaignId)
-                .update("status", nextStatus)
+                .update(mapOf("status" to nextStatus, "updatedAt" to nowUtcIso()))
                 .addOnSuccessListener { onComplete?.invoke(true) }
                 .addOnFailureListener { onComplete?.invoke(false) }
         } catch (_: Exception) {
@@ -4214,7 +4650,10 @@ class OwnerRepository(initialTenantId: String = "") {
         try {
             firestore.collection("restaurants").document(tenantId).collection("campaigns").document(campaignId)
                 .delete()
-                .addOnSuccessListener { onComplete?.invoke(true) }
+                .addOnSuccessListener {
+                    logAuditEvent("DELETE", "Marketing", "Deleted campaign $campaignId")
+                    onComplete?.invoke(true)
+                }
                 .addOnFailureListener { onComplete?.invoke(false) }
         } catch (_: Exception) {
             onComplete?.invoke(false)
@@ -4224,7 +4663,46 @@ class OwnerRepository(initialTenantId: String = "") {
     fun markAlertRead(alertId: String, onComplete: ((Boolean) -> Unit)? = null) {
         try {
             firestore.collection("restaurants").document(tenantId).collection("alerts").document(alertId)
-                .update("read", true)
+                .update(mapOf("read" to true, "updatedAt" to nowUtcIso()))
+                .addOnSuccessListener { onComplete?.invoke(true) }
+                .addOnFailureListener { onComplete?.invoke(false) }
+        } catch (_: Exception) {
+            onComplete?.invoke(false)
+        }
+    }
+
+    fun markAlertsReadBatch(alertIds: List<String>, onComplete: ((Boolean, Int) -> Unit)? = null) {
+        if (tenantId.isBlank() || alertIds.isEmpty()) {
+            onComplete?.invoke(true, 0)
+            return
+        }
+        try {
+            val col = firestore.collection("restaurants").document(tenantId).collection("alerts")
+            val now = nowUtcIso()
+            val batch = firestore.batch()
+            alertIds.take(450).forEach { id ->
+                batch.update(col.document(id), mapOf("read" to true, "updatedAt" to now))
+            }
+            batch.commit()
+                .addOnSuccessListener { onComplete?.invoke(true, alertIds.take(450).size) }
+                .addOnFailureListener { onComplete?.invoke(false, 0) }
+        } catch (_: Exception) {
+            onComplete?.invoke(false, 0)
+        }
+    }
+
+    fun toggleAlertResolved(alertId: String, newResolved: Boolean, onComplete: ((Boolean) -> Unit)? = null) {
+        try {
+            val now = nowUtcIso()
+            firestore.collection("restaurants").document(tenantId).collection("alerts").document(alertId)
+                .update(
+                    mapOf(
+                        "resolved" to newResolved,
+                        "read" to true,
+                        "resolvedAt" to if (newResolved) now else null,
+                        "updatedAt" to now
+                    )
+                )
                 .addOnSuccessListener { onComplete?.invoke(true) }
                 .addOnFailureListener { onComplete?.invoke(false) }
         } catch (_: Exception) {
@@ -4233,9 +4711,42 @@ class OwnerRepository(initialTenantId: String = "") {
     }
 
     fun markAlertResolved(alertId: String, onComplete: ((Boolean) -> Unit)? = null) {
+        toggleAlertResolved(alertId, true, onComplete)
+    }
+
+    fun resolveAlertsBatch(alertIds: List<String>, onComplete: ((Boolean, Int) -> Unit)? = null) {
+        if (tenantId.isBlank() || alertIds.isEmpty()) {
+            onComplete?.invoke(true, 0)
+            return
+        }
+        try {
+            val col = firestore.collection("restaurants").document(tenantId).collection("alerts")
+            val now = nowUtcIso()
+            val batch = firestore.batch()
+            alertIds.take(450).forEach { id ->
+                batch.update(
+                    col.document(id),
+                    mapOf("resolved" to true, "read" to true, "resolvedAt" to now, "updatedAt" to now)
+                )
+            }
+            batch.commit()
+                .addOnSuccessListener { onComplete?.invoke(true, alertIds.take(450).size) }
+                .addOnFailureListener { onComplete?.invoke(false, 0) }
+        } catch (_: Exception) {
+            onComplete?.invoke(false, 0)
+        }
+    }
+
+    fun assignAlertStaff(alertId: String, staffId: String?, staffName: String?, onComplete: ((Boolean) -> Unit)? = null) {
         try {
             firestore.collection("restaurants").document(tenantId).collection("alerts").document(alertId)
-                .update(mapOf("resolved" to true, "read" to true))
+                .update(
+                    mapOf(
+                        "assignedTo" to staffId?.takeIf { it.isNotBlank() },
+                        "assignedToName" to staffName?.takeIf { it.isNotBlank() },
+                        "updatedAt" to nowUtcIso()
+                    )
+                )
                 .addOnSuccessListener { onComplete?.invoke(true) }
                 .addOnFailureListener { onComplete?.invoke(false) }
         } catch (_: Exception) {
@@ -4244,14 +4755,54 @@ class OwnerRepository(initialTenantId: String = "") {
     }
 
     fun assignAlert(alertId: String, staffName: String, onComplete: ((Boolean) -> Unit)? = null) {
+        assignAlertStaff(alertId, null, staffName, onComplete)
+    }
+
+    fun deleteAlert(alertId: String, onComplete: ((Boolean) -> Unit)? = null) {
+        if (tenantId.isBlank() || alertId.isBlank()) {
+            onComplete?.invoke(false)
+            return
+        }
         try {
             firestore.collection("restaurants").document(tenantId).collection("alerts").document(alertId)
-                .update("assignedToName", staffName)
+                .delete()
                 .addOnSuccessListener { onComplete?.invoke(true) }
                 .addOnFailureListener { onComplete?.invoke(false) }
         } catch (_: Exception) {
             onComplete?.invoke(false)
         }
+    }
+
+    fun deleteAlertsBatch(alertIds: List<String>, onComplete: ((Boolean, Int) -> Unit)? = null) {
+        if (tenantId.isBlank() || alertIds.isEmpty()) {
+            onComplete?.invoke(true, 0)
+            return
+        }
+        try {
+            val col = firestore.collection("restaurants").document(tenantId).collection("alerts")
+            val batch = firestore.batch()
+            alertIds.take(450).forEach { id ->
+                batch.delete(col.document(id))
+            }
+            batch.commit()
+                .addOnSuccessListener { onComplete?.invoke(true, alertIds.take(450).size) }
+                .addOnFailureListener { onComplete?.invoke(false, 0) }
+        } catch (_: Exception) {
+            onComplete?.invoke(false, 0)
+        }
+    }
+
+    fun purgeAlerts(filterType: String, onComplete: ((Boolean, Int) -> Unit)? = null) {
+        val targets = _alerts.value.filter { a ->
+            when (filterType.lowercase()) {
+                "all" -> true
+                "resolved" -> a.resolved
+                "read" -> a.read
+                "expiry" -> AlertCenterHelper.isExpiryAlert(a)
+                else -> false
+            }
+        }.map { it.id }
+        deleteAlertsBatch(targets, onComplete)
     }
 
     fun saveBranch(branch: BranchRecord, onComplete: ((Boolean) -> Unit)? = null) {
@@ -4448,76 +4999,69 @@ class OwnerRepository(initialTenantId: String = "") {
     }
 
     fun logAuditEvent(action: String, module: String, description: String, status: String = "success") {
+        if (tenantId.isBlank()) return
         try {
-            val docRef = firestore.collection("restaurants").document(tenantId).collection("auditLogs").document()
-            val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).format(java.util.Date())
-            val map = hashMapOf(
+            val nowIso = nowUtcIso()
+            val actor = _currentUserProfile.value?.displayName?.ifBlank { null }
+                ?: _overview.value.name.ifBlank { "Owner" }
+            val uid = _currentUserProfile.value?.uid.orEmpty()
+            val email = _currentUserProfile.value?.email.orEmpty()
+            val map = hashMapOf<String, Any?>(
                 "action" to action,
                 "module" to module,
-                "actorName" to (_overview.value.name),
+                "actorName" to actor,
+                "userName" to actor,
+                "userId" to uid,
+                "userEmail" to email,
                 "actorRole" to "owner",
+                "userRole" to "owner",
                 "description" to description,
+                "targetEntity" to description,
                 "status" to status,
                 "ipAddress" to "Android Client",
                 "timestamp" to nowIso,
-                "tenantId" to tenantId
+                "tenantId" to tenantId,
+                "restaurantName" to _overview.value.name.ifBlank { "SpiralDine" }
             )
-            docRef.set(map)
+            firestore.collection("restaurants").document(tenantId).collection("auditLogs").document().set(map)
+            firestore.collection("auditLogs").document().set(map)
         } catch (_: Exception) {}
     }
 
-    fun generateReportSummary(type: String, period: String): ReportSummaryRecord {
-        val filtered = _orders.value.filter { o ->
-            when (period.lowercase()) {
-                "today" -> RevenueCalculator.isTodayInTimezone(o.createdAt)
-                "yesterday" -> RevenueCalculator.isYesterdayInTimezone(o.createdAt)
-                "this week" -> RevenueCalculator.isWithinDaysInTimezone(o.createdAt, 7)
-                "this month" -> RevenueCalculator.isWithinDaysInTimezone(o.createdAt, 30)
-                "last month" -> RevenueCalculator.isWithinDaysInTimezone(o.createdAt, 60)
-                else -> true
-            }
+    fun generateReportPayload(
+        type: String,
+        period: String,
+        customStart: String = "",
+        customEnd: String = ""
+    ): ReportTablePayload {
+        val restList = _authorizedRestaurants.value.ifEmpty {
+            listOf(
+                RestaurantDetailRecord(
+                    id = tenantId,
+                    name = _overview.value.name.ifBlank { "SpiralDine Bistro" },
+                    planTier = "pro",
+                    status = if (_overview.value.isOpen) "active" else "paused"
+                )
+            )
         }
-        val totalGross = filtered.sumOf { it.total }
-        val totalTax = filtered.sumOf { it.tax }
-        val totalDiscount = filtered.sumOf { it.discount }
-        val totalNet = maxOf(0.0, totalGross - totalTax)
-        val ordersCount = filtered.size
-        val recCount = when (type.lowercase()) {
-            "sales", "orders" -> ordersCount
-            "inventory" -> _inventory.value.size
-            "customers" -> _customers.value.size
-            "staff" -> _staff.value.size
-            "reservations" -> _reservations.value.size
-            "feedback" -> _feedback.value.size
-            else -> ordersCount
-        }
-        val title = when (type.lowercase()) {
-            "sales" -> "Sales Performance Summary"
-            "restaurant" -> "Restaurant & Branches Report"
-            "orders" -> "Orders Ledger & Pacing"
-            "inventory" -> "Inventory Stock Valuation"
-            "customers" -> "Customer CRM & Lifetime Value"
-            "staff" -> "Staff Roster & Shift Activity"
-            "reservations" -> "Table Booking Statistics"
-            "feedback" -> "Customer Satisfaction Audit"
-            "payments" -> "Tender Settlement Breakdown"
-            "discounts" -> "Promotional Discounts Given"
-            "cancellations" -> "Order Cancellations & Voids"
-            "tax" -> "GST Tax Collections"
-            else -> "Operational Summary Report"
-        }
-        return ReportSummaryRecord(
+        return BusinessReportsBuilder.build(
             type = type,
-            title = title,
-            period = period,
-            totalGross = totalGross,
-            totalNet = totalNet,
-            totalTax = totalTax,
-            totalDiscount = totalDiscount,
-            totalOrders = ordersCount,
-            recordsCount = recCount,
-            generatedAt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+            periodPreset = period,
+            orders = _orders.value,
+            restaurants = restList,
+            branches = _branches.value,
+            inventory = _inventory.value,
+            staffList = _staff.value,
+            reservations = _reservations.value,
+            feedbacks = _feedback.value,
+            transactions = _transactions.value,
+            customStart = customStart,
+            customEnd = customEnd
         )
+    }
+
+    fun generateReportSummary(type: String, period: String): ReportSummaryRecord {
+        return generateReportPayload(type, period).summary
     }
 
     fun saveAutomationRule(rule: AutomationRuleRecord, onComplete: ((Boolean) -> Unit)? = null) {
@@ -4843,6 +5387,7 @@ class OwnerRepository(initialTenantId: String = "") {
         _goodsReceipts.value = emptyList()
         _wasteLogs.value = emptyList()
         _branchTransfers.value = emptyList()
+        rawRootCustomersList = emptyList()
         _customers.value = emptyList()
         _feedback.value = emptyList()
         _reviews.value = emptyList()

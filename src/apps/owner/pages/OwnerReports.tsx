@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
   collection, 
-  getDocs, 
+  onSnapshot,
   query, 
   where 
 } from 'firebase/firestore';
@@ -97,47 +97,44 @@ export const OwnerReports: React.FC = () => {
   const [transactions, setTransactions] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // 1. Fetch raw data strictly scoped by tenant authorization
+  // 1. Live real-time subscriptions scoped by tenant authorization
   useEffect(() => {
     if (!user) return;
     setIsLoading(true);
     setIsAccessDenied(false);
 
+    let unsubscribers: (() => void)[] = [];
+    let isCancelled = false;
+
     const loadAllReportData = async () => {
       try {
         const isSuperAdmin = user.role === 'super-admin' || role === 'super-admin';
 
-        // Direct URL parameter tamper check
         if (urlParamTenant && !isSuperAdmin) {
           const isAuthorized = await restaurantService.isTenantAuthorized(user, urlParamTenant);
           if (!isAuthorized) {
             console.warn(`[OwnerReports] Blocked unauthorized access attempt to restaurant: ${urlParamTenant}`);
-            setIsAccessDenied(true);
-            setIsLoading(false);
+            if (!isCancelled) {
+              setIsAccessDenied(true);
+              setIsLoading(false);
+            }
             return;
           }
         }
 
-        // Resolve canonical tenantId for current workspace
         const targetTenant = urlParamTenant || user?.tenantId || workspace?.tenant?.id || '';
-
-        // A. Load Authorized Restaurants & Branches strictly isolated by ownership/tenant
         const authRestaurants = await restaurantService.getAuthorizedRestaurants(user);
         const enrichedRestaurants: IRestaurantEntry[] = await Promise.all(
           authRestaurants.map(async (r) => {
             const branches = await restaurantService.getAuthorizedBranches(r.id);
-            return {
-              ...r,
-              branches
-            };
+            return { ...r, branches };
           })
         );
+        if (isCancelled) return;
         setAuthorizedRestaurants(enrichedRestaurants);
 
-        // If no targetTenant could be determined and not super-admin, use the first authorized restaurant
         const effectiveTenant = targetTenant || (enrichedRestaurants.length > 0 ? enrichedRestaurants[0].id : '');
-
-        if (!effectiveTenant && !isSuperAdmin) {
+        if (!effectiveTenant) {
           setOrders([]);
           setInventory([]);
           setStaffList([]);
@@ -148,82 +145,38 @@ export const OwnerReports: React.FC = () => {
           return;
         }
 
-        // B. Tenant-scoped operational queries
-        if (effectiveTenant) {
-          // 1. Orders
-          try {
-            const ordersSnap = await getDocs(collection(db, 'restaurants', effectiveTenant, 'orders'));
-            const ords: any[] = [];
-            ordersSnap.forEach(d => ords.push({ id: d.id, ...d.data() }));
-            setOrders(ords);
-          } catch (e) {
-            console.warn('[OwnerReports] Note fetching orders:', e);
-            setOrders([]);
-          }
-
-          // 2. Transactions (financial ledger)
-          try {
-            const transSnap = await getDocs(collection(db, 'restaurants', effectiveTenant, 'transactions'));
-            const trs: any[] = [];
-            transSnap.forEach(d => trs.push({ id: d.id, ...d.data() }));
-            setTransactions(trs);
-          } catch (_) {
-            setTransactions([]);
-          }
-
-          // 3. Inventory
-          try {
-            const invSnap = await getDocs(collection(db, 'restaurants', effectiveTenant, 'inventory'));
-            const invs: any[] = [];
-            invSnap.forEach(d => invs.push({ id: d.id, ...d.data() }));
-            setInventory(invs);
-          } catch (e) {
-            console.warn('[OwnerReports] Note fetching inventory:', e);
-            setInventory([]);
-          }
-
-          // 4. Staff
-          try {
-            const staffSnap = await getDocs(query(collection(db, 'employees'), where('tenantId', '==', effectiveTenant)));
-            const stfs: any[] = [];
-            staffSnap.forEach(d => stfs.push({ id: d.id, ...d.data() }));
-            setStaffList(stfs);
-          } catch (e) {
-            console.warn('[OwnerReports] Note fetching staff:', e);
-            setStaffList([]);
-          }
-
-          // 5. Reservations
-          try {
-            const resSnap = await getDocs(collection(db, 'restaurants', effectiveTenant, 'reservations'));
-            const resList: any[] = [];
-            resSnap.forEach(d => resList.push({ id: d.id, ...d.data() }));
-            setReservations(resList);
-          } catch (e) {
-            console.warn('[OwnerReports] Note fetching reservations:', e);
-            setReservations([]);
-          }
-
-          // 6. Feedback / Satisfaction Ratings
-          try {
-            const feedSnap = await getDocs(collection(db, 'restaurants', effectiveTenant, 'satisfactionRatings'));
-            const fds: any[] = [];
-            feedSnap.forEach(d => fds.push({ id: d.id, ...d.data() }));
-            setFeedbacks(fds);
-          } catch (e) {
-            console.warn('[OwnerReports] Note fetching feedback:', e);
-            setFeedbacks([]);
-          }
-        }
-
-        setIsLoading(false);
+        unsubscribers = [
+          onSnapshot(collection(db, 'restaurants', effectiveTenant, 'orders'), (snap) => {
+            setOrders(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+            setIsLoading(false);
+          }, () => setIsLoading(false)),
+          onSnapshot(collection(db, 'restaurants', effectiveTenant, 'transactions'), (snap) => {
+            setTransactions(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+          }, () => {}),
+          onSnapshot(collection(db, 'restaurants', effectiveTenant, 'inventory'), (snap) => {
+            setInventory(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+          }, () => {}),
+          onSnapshot(query(collection(db, 'employees'), where('tenantId', '==', effectiveTenant)), (snap) => {
+            setStaffList(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+          }, () => {}),
+          onSnapshot(collection(db, 'restaurants', effectiveTenant, 'reservations'), (snap) => {
+            setReservations(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+          }, () => {}),
+          onSnapshot(collection(db, 'restaurants', effectiveTenant, 'satisfactionRatings'), (snap) => {
+            setFeedbacks(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+          }, () => {})
+        ];
       } catch (err) {
-        console.error('[OwnerReports] Error fetching report data:', err);
-        setIsLoading(false);
+        console.error('[OwnerReports] Error subscribing to report data:', err);
+        if (!isCancelled) setIsLoading(false);
       }
     };
 
     loadAllReportData();
+    return () => {
+      isCancelled = true;
+      unsubscribers.forEach(u => u());
+    };
   }, [user, role, workspace, urlParamTenant]);
 
   // Compute Active Date Filter Window

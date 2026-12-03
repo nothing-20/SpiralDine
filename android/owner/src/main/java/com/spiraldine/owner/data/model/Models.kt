@@ -39,6 +39,9 @@ data class OrderRecord(
     val diningOption: String = "Dine-In",
     val customerName: String = "Guest Diner",
     val waiterName: String = "",
+    val customerId: String = "",
+    val customerPhone: String = "",
+    val customerEmail: String = "",
     val status: String = "PENDING",
     val items: List<OrderItemRecord> = emptyList(),
     val subtotal: Double = 0.0,
@@ -552,7 +555,24 @@ data class PromotionRecord(
     val discountValue: Double = 15.0,
     val minOrder: Double = 25.0,
     val active: Boolean = true,
-    val tenantId: String = ""
+    val tenantId: String = "",
+    val description: String = "",
+    val badgeText: String = "",
+    val maxDiscountAmount: Double? = null,
+    val startDate: String = "",
+    val endDate: String = "",
+    val startTime: String = "00:00",
+    val endTime: String = "23:59",
+    val status: String = "active",
+    val globalUsageLimit: Int? = null,
+    val redemptionCount: Int = 0,
+    val attributedRevenue: Double = 0.0,
+    val applicableCategoryIds: List<String> = emptyList(),
+    val applicableItemIds: List<String> = emptyList(),
+    val placements: List<String> = listOf("restaurant_menu", "cart_suggestion", "home_carousel"),
+    val allowStacking: Boolean = false,
+    val createdAt: String = "",
+    val updatedAt: String = ""
 )
 
 data class HealthDimensionRecord(
@@ -728,7 +748,247 @@ data class CustomerRecord(
     val lastVisit: String = "",
     val loyaltyPoints: Int = 0,
     val segment: String = "New", // New, Returning, Frequent, Inactive
-    val tenantId: String = ""
+    val tenantId: String = "",
+    val customerUid: String = "",
+    val favoriteRestaurant: String = "",
+    val topItems: List<String> = emptyList(),
+    val ordersHistory: List<OrderRecord> = emptyList(),
+    val reservationsHistory: List<ReservationRecord> = emptyList(),
+    val feedbackHistory: List<FeedbackRecord> = emptyList()
+)
+
+data class CustomerCrmKpis(
+    val totalProfiles: Int = 0,
+    val retentionRatePct: Int = 0,
+    val averageLifetimeSpend: Double = 0.0,
+    val vipFrequentCount: Int = 0
+)
+
+object CustomerCrmAggregator {
+    private val anonymousNames = setOf("guest diner", "guest", "walk-in guest", "walk-in", "diner guest")
+    private const val THIRTY_DAYS_MS = 30L * 24L * 60L * 60L * 1000L
+
+    private class MutableCrmEntry(
+        var id: String,
+        var customerUid: String = "",
+        var name: String,
+        var phone: String = "",
+        var email: String = "",
+        var loyaltyPoints: Int = 0,
+        var favoriteRestaurant: String = "",
+        var orderCount: Int = 0,
+        var totalSpend: Double = 0.0,
+        var lastVisit: String = "",
+        var lastVisitMs: Long = 0L,
+        val orders: MutableList<OrderRecord> = mutableListOf(),
+        val reservations: MutableList<ReservationRecord> = mutableListOf(),
+        val feedback: MutableList<FeedbackRecord> = mutableListOf()
+    )
+
+    fun aggregate(
+        rootCustomers: List<CustomerRecord>,
+        orders: List<OrderRecord>,
+        reservations: List<ReservationRecord> = emptyList(),
+        feedback: List<FeedbackRecord> = emptyList(),
+        tenantId: String = "",
+        nowMs: Long = System.currentTimeMillis()
+    ): List<CustomerRecord> {
+        val map = LinkedHashMap<String, MutableCrmEntry>()
+
+        rootCustomers.forEach { rc ->
+            val key = rc.customerUid.ifBlank { rc.phone.ifBlank { rc.email.ifBlank { rc.id } } }
+            if (key.isNotBlank()) {
+                map[key] = MutableCrmEntry(
+                    id = rc.id.ifBlank { key },
+                    customerUid = rc.customerUid,
+                    name = rc.name.ifBlank { "Customer" },
+                    phone = rc.phone,
+                    email = rc.email,
+                    loyaltyPoints = rc.loyaltyPoints,
+                    favoriteRestaurant = rc.favoriteRestaurant
+                )
+            }
+        }
+
+        orders.forEach { order ->
+            if (order.id.startsWith("ORD-SEED") || order.orderNumber.startsWith("ORD-SEED")) return@forEach
+            val rawName = order.customerName.trim()
+            val lowerName = rawName.lowercase(java.util.Locale.ROOT)
+            val isAnon = order.customerId.isBlank() &&
+                order.customerPhone.isBlank() &&
+                (rawName.isBlank() || lowerName in anonymousNames)
+            if (isAnon) return@forEach
+
+            val key = order.customerId.ifBlank {
+                order.customerPhone.ifBlank {
+                    order.customerEmail.ifBlank { rawName }
+                }
+            }
+            if (key.isBlank()) return@forEach
+
+            val entry = map.getOrPut(key) {
+                MutableCrmEntry(
+                    id = key,
+                    customerUid = order.customerId,
+                    name = rawName.ifBlank { "Customer" },
+                    phone = order.customerPhone,
+                    email = order.customerEmail
+                )
+            }
+            if (entry.name == "Customer" && rawName.isNotBlank()) entry.name = rawName
+            if (entry.phone.isBlank() && order.customerPhone.isNotBlank()) entry.phone = order.customerPhone
+            if (entry.email.isBlank() && order.customerEmail.isNotBlank()) entry.email = order.customerEmail
+
+            entry.totalSpend += order.total
+            entry.orderCount += 1
+            entry.orders.add(order)
+
+            val rawDate = order.createdAt.ifBlank { order.paidAt }
+            val ms = com.spiraldine.owner.data.util.RevenueCalculator.parseDate(rawDate)?.time ?: 0L
+            if (ms > entry.lastVisitMs) {
+                entry.lastVisitMs = ms
+                entry.lastVisit = rawDate
+            } else if (entry.lastVisit.isBlank() && rawDate.isNotBlank()) {
+                entry.lastVisit = rawDate
+            }
+        }
+
+        reservations.forEach { res ->
+            val keyCandidates = listOf(res.customerPhone.trim(), res.customerEmail.trim(), res.customerName.trim())
+                .filter { it.isNotBlank() }
+            val entry = keyCandidates.firstNotNullOfOrNull { cand ->
+                map[cand] ?: map.values.firstOrNull {
+                    it.phone.equals(cand, true) || it.email.equals(cand, true) || it.name.equals(cand, true)
+                }
+            }
+            if (entry != null) {
+                entry.reservations.add(res)
+                val ms = com.spiraldine.owner.data.util.RevenueCalculator.parseDate(res.date)?.time ?: 0L
+                if (ms > entry.lastVisitMs) {
+                    entry.lastVisitMs = ms
+                    entry.lastVisit = res.date
+                }
+            }
+        }
+
+        feedback.forEach { fb ->
+            val cand = fb.customerName.trim()
+            if (cand.isBlank()) return@forEach
+            val entry = map[cand] ?: map.values.firstOrNull { it.name.equals(cand, true) }
+            entry?.feedback?.add(fb)
+        }
+
+        val activeDiners = map.values.filter { entry ->
+            entry.orderCount > 0 || entry.reservations.isNotEmpty() || entry.feedback.isNotEmpty()
+        }
+
+        return activeDiners.map { c ->
+            val visits = c.orderCount
+            val spend = c.totalSpend
+            val aov = if (visits > 0) kotlin.math.round(spend / visits) else 0.0
+
+            val itemCounts = LinkedHashMap<String, Int>()
+            c.orders.forEach { o ->
+                o.items.forEach { itm ->
+                    val nm = itm.name.trim()
+                    if (nm.isNotBlank()) {
+                        itemCounts[nm] = (itemCounts[nm] ?: 0) + itm.quantity.coerceAtLeast(1)
+                    }
+                }
+            }
+            val topItems = itemCounts.entries
+                .sortedByDescending { it.value }
+                .take(3)
+                .map { it.key }
+
+            val isInactive = c.lastVisitMs > 0L && (nowMs - c.lastVisitMs) > THIRTY_DAYS_MS
+            val segment = when {
+                isInactive -> "Inactive"
+                visits >= 5 || spend > 250.0 -> "Frequent"
+                visits >= 2 -> "Returning"
+                else -> "New"
+            }
+
+            CustomerRecord(
+                id = c.id,
+                name = c.name,
+                phone = c.phone,
+                email = c.email,
+                totalVisits = visits,
+                totalSpend = spend,
+                averageOrderValue = aov,
+                lastVisit = formatShortDate(c.lastVisit),
+                loyaltyPoints = c.loyaltyPoints,
+                segment = segment,
+                tenantId = tenantId,
+                customerUid = c.customerUid,
+                favoriteRestaurant = c.favoriteRestaurant,
+                topItems = topItems,
+                ordersHistory = c.orders.sortedByDescending {
+                    com.spiraldine.owner.data.util.RevenueCalculator.parseDate(it.createdAt)?.time ?: 0L
+                },
+                reservationsHistory = c.reservations,
+                feedbackHistory = c.feedback
+            )
+        }.sortedByDescending { it.totalSpend }
+    }
+
+    fun computeKpis(customers: List<CustomerRecord>): CustomerCrmKpis {
+        val total = customers.size
+        val totalRev = customers.sumOf { it.totalSpend }
+        val avgSpend = if (total > 0) kotlin.math.round(totalRev / total) else 0.0
+        val vipCount = customers.count { it.segment.equals("Frequent", ignoreCase = true) }
+        val retentionPct = if (total > 0) {
+            kotlin.math.round((customers.count { !it.segment.equals("New", ignoreCase = true) }.toDouble() / total) * 100.0).toInt()
+        } else 0
+        return CustomerCrmKpis(
+            totalProfiles = total,
+            retentionRatePct = retentionPct,
+            averageLifetimeSpend = avgSpend,
+            vipFrequentCount = vipCount
+        )
+    }
+
+    fun filter(
+        customers: List<CustomerRecord>,
+        searchQuery: String,
+        segmentFilter: String
+    ): List<CustomerRecord> {
+        val q = searchQuery.trim()
+        return customers.filter { cust ->
+            val matchQuery = q.isBlank() ||
+                cust.name.contains(q, ignoreCase = true) ||
+                cust.phone.contains(q, ignoreCase = true) ||
+                cust.email.contains(q, ignoreCase = true) ||
+                cust.id.contains(q, ignoreCase = true)
+
+            val matchSegment = when (segmentFilter.lowercase(java.util.Locale.ROOT)) {
+                "all" -> true
+                "frequent", "vip" -> cust.segment.equals("Frequent", ignoreCase = true)
+                "returning" -> cust.segment.equals("Returning", ignoreCase = true)
+                "new" -> cust.segment.equals("New", ignoreCase = true)
+                "inactive" -> cust.segment.equals("Inactive", ignoreCase = true)
+                else -> true
+            }
+            matchQuery && matchSegment
+        }
+    }
+
+    private fun formatShortDate(raw: String): String {
+        if (raw.isBlank()) return "—"
+        val parsed = com.spiraldine.owner.data.util.RevenueCalculator.parseDate(raw) ?: return raw.take(10)
+        val sdf = java.text.SimpleDateFormat("M/d/yyyy", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata")
+        }
+        return sdf.format(parsed)
+    }
+}
+
+data class FeedbackResolutionEntry(
+    val action: String = "",
+    val by: String = "Owner",
+    val timestamp: String = "",
+    val notes: String = ""
 )
 
 data class FeedbackRecord(
@@ -740,12 +1000,84 @@ data class FeedbackRecord(
     val orderId: String = "",
     val tableNumber: String = "",
     val isComplaint: Boolean = false,
-    val status: String = "New", // New, Assigned, In Progress, Resolved
+    val isPositive: Boolean = true,
+    val status: String = "New", // New, Assigned, In Progress, Resolved, Published
+    val assignedTo: String = "",
     val assignedToName: String = "",
     val internalNotes: String = "",
+    val resolutionHistory: List<FeedbackResolutionEntry> = emptyList(),
     val submittedAt: String = "",
     val tenantId: String = ""
 )
+
+data class FeedbackSummaryKpis(
+    val totalReviews: Int = 0,
+    val csatPercent: Int = 100,
+    val complaintsCount: Int = 0,
+    val resolvedCount: Int = 0
+)
+
+object FeedbackIntelligenceHelper {
+    fun computeKpis(feedbacks: List<FeedbackRecord>): FeedbackSummaryKpis {
+        val total = feedbacks.size
+        val complaints = feedbacks.count {
+            it.isComplaint || it.rating.equals("Poor", true) || it.rating.equals("Complaint", true) || it.rating.equals("Needs Attention", true)
+        }
+        val positive = feedbacks.count {
+            it.isPositive && !it.isComplaint
+        }
+        val resolved = feedbacks.count { it.status.equals("Resolved", ignoreCase = true) }
+        val csat = if (total > 0) kotlin.math.round((positive.toDouble() / total) * 100.0).toInt() else 100
+        return FeedbackSummaryKpis(
+            totalReviews = total,
+            csatPercent = csat,
+            complaintsCount = complaints,
+            resolvedCount = resolved
+        )
+    }
+
+    fun filter(
+        feedbacks: List<FeedbackRecord>,
+        searchQuery: String,
+        statusFilter: String,
+        categoryFilter: String,
+        ratingFilter: String
+    ): List<FeedbackRecord> {
+        val q = searchQuery.trim()
+        return feedbacks.filter { f ->
+            val matchSearch = q.isBlank() ||
+                f.customerName.contains(q, ignoreCase = true) ||
+                f.notes.contains(q, ignoreCase = true) ||
+                f.orderId.contains(q, ignoreCase = true) ||
+                f.tableNumber.contains(q, ignoreCase = true)
+
+            val matchStatus = statusFilter.equals("all", ignoreCase = true) ||
+                f.status.equals(statusFilter, ignoreCase = true)
+
+            val matchCategory = categoryFilter.equals("all", ignoreCase = true) ||
+                f.category.equals(categoryFilter, ignoreCase = true)
+
+            val isComp = f.isComplaint || f.rating.equals("Poor", true) || f.rating.equals("Complaint", true) || f.rating.equals("Needs Attention", true)
+            val isPos = f.isPositive && !isComp
+            val matchRating = when (ratingFilter.lowercase(java.util.Locale.ROOT)) {
+                "positive" -> isPos
+                "complaint" -> isComp
+                else -> true
+            }
+
+            matchSearch && matchStatus && matchCategory && matchRating
+        }
+    }
+
+    fun formatShortDate(raw: String): String {
+        if (raw.isBlank()) return "Recent"
+        val parsed = com.spiraldine.owner.data.util.RevenueCalculator.parseDate(raw) ?: return raw.take(10)
+        val sdf = java.text.SimpleDateFormat("M/d/yyyy", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata")
+        }
+        return sdf.format(parsed)
+    }
+}
 
 data class ReviewRecord(
     val id: String = "",
@@ -765,23 +1097,31 @@ data class ReviewRecord(
     val revisitIntention: String = "Yes",
     val isAnonymous: Boolean = false,
     val isComplaint: Boolean = false,
-    val status: String = "Published"
+    val status: String = "Published",
+    val resolutionStatus: String = "",
+    val isTest: Boolean = false
 )
 
 data class CampaignRecord(
     val id: String = "",
     val name: String = "",
     val description: String = "",
-    val targetAudience: String = "All Diners", // All Diners, New Customers, Returning Customers, Inactive Diners, VIP
+    val targetAudience: String = "All Diners",
     val discountType: String = "percentage", // percentage, flat
     val discountValue: Double = 15.0,
     val promoCode: String = "",
     val minSpend: Double = 20.0,
     val startDate: String = "",
     val endDate: String = "",
-    val status: String = "Active", // Active, Paused, Completed
+    val status: String = "active", // active, paused, ended, draft, archived
     val redemptionsCount: Int = 0,
-    val tenantId: String = ""
+    val tenantId: String = "",
+    val restaurantId: String = "",
+    val restaurantName: String = "",
+    val revenueGenerated: Double = 0.0,
+    val totalDiscountGiven: Double = 0.0,
+    val createdAt: String = "",
+    val updatedAt: String = ""
 )
 
 data class AlertRecord(
@@ -795,7 +1135,11 @@ data class AlertRecord(
     val resolved: Boolean = false,
     val assignedToName: String = "",
     val createdAt: String = "",
-    val tenantId: String = ""
+    val tenantId: String = "",
+    val assignedTo: String = "",
+    val resolvedAt: String = "",
+    val relatedEntityType: String = "",
+    val relatedEntityPath: String = ""
 )
 
 data class AuditLogRecord(
@@ -1236,9 +1580,13 @@ object ReviewSummaryCalculator {
         val counts = mutableMapOf(5 to 0, 4 to 0, 3 to 0, 2 to 0, 1 to 0)
         var ratingSum = 0.0
         var foodSum = 0.0
+        var foodCount = 0
         var serviceSum = 0.0
+        var serviceCount = 0
         var cleanSum = 0.0
+        var cleanCount = 0
         var ambienceSum = 0.0
+        var ambienceCount = 0
         var repeatYes = 0
         var pending = 0
 
@@ -1246,46 +1594,118 @@ object ReviewSummaryCalculator {
             val score = rev.rating.coerceIn(1, 5)
             counts[score] = (counts[score] ?: 0) + 1
             ratingSum += score
-            foodSum += rev.foodQuality.coerceIn(1, 5)
-            serviceSum += rev.serviceSpeed.coerceIn(1, 5)
-            cleanSum += rev.cleanliness.coerceIn(1, 5)
-            ambienceSum += rev.ambience.coerceIn(1, 5)
+
+            if (rev.foodQuality in 1..5) {
+                foodSum += rev.foodQuality
+                foodCount++
+            }
+            if (rev.serviceSpeed in 1..5) {
+                serviceSum += rev.serviceSpeed
+                serviceCount++
+            }
+            if (rev.cleanliness in 1..5) {
+                cleanSum += rev.cleanliness
+                cleanCount++
+            }
+            if (rev.ambience in 1..5) {
+                ambienceSum += rev.ambience
+                ambienceCount++
+            }
 
             if (rev.revisitIntention.equals("Yes", true) || rev.wouldRecommend) {
                 repeatYes++
             }
             val isUnresolvedComplaint = rev.isComplaint && !rev.status.equals("Resolved", true)
-            val isPendingStatus = rev.status.equals("New", true) || rev.status.equals("Assigned", true)
+            val isPendingStatus = rev.status.equals("New", true) ||
+                rev.status.equals("Assigned", true) ||
+                rev.resolutionStatus.equals("Pending", true)
             if (isUnresolvedComplaint || isPendingStatus) {
                 pending++
             }
         }
 
         val pcts = counts.mapValues { (_, c) -> Math.round((c.toDouble() / total) * 100.0).toInt() }
-        fun round1(sum: Double) = Math.round((sum / total) * 10.0) / 10.0
+        fun round1(sum: Double, count: Int) = if (count > 0) Math.round((sum / count) * 10.0) / 10.0 else 0.0
+        val avgRating = round1(ratingSum, total)
 
         return ReviewSummaryMetrics(
             totalReviews = total,
-            averageRating = round1(ratingSum),
+            averageRating = avgRating,
             repeatRatePct = Math.round((repeatYes.toDouble() / total) * 100.0).toInt(),
             pendingReviewsCount = pending,
             starCounts = counts,
             starPercentages = pcts,
-            avgFood = round1(foodSum),
-            avgService = round1(serviceSum),
-            avgCleanliness = round1(cleanSum),
-            avgAmbience = round1(ambienceSum)
+            avgFood = if (foodCount > 0) round1(foodSum, foodCount) else avgRating,
+            avgService = if (serviceCount > 0) round1(serviceSum, serviceCount) else avgRating,
+            avgCleanliness = if (cleanCount > 0) round1(cleanSum, cleanCount) else avgRating,
+            avgAmbience = if (ambienceCount > 0) round1(ambienceSum, ambienceCount) else avgRating
         )
     }
 
     fun isTestReview(rev: ReviewRecord): Boolean {
         val commentLower = rev.comments.trim().lowercase()
         val orderUpper = rev.orderId.trim().uppercase()
-        return commentLower == "super" ||
+        return rev.isTest ||
+            commentLower == "super" ||
             commentLower == "test" ||
+            commentLower == "testing" ||
             orderUpper == "ORD-OAPZGOG" ||
             orderUpper == "OAPZGOG" ||
-            rev.id.startsWith("REV-")
+            rev.id.startsWith("REV-") ||
+            rev.customerName.startsWith("Customer ") ||
+            commentLower.contains("stunning hospitality and gorgeous fresh flavors")
+    }
+
+    fun effectiveDisplayName(rev: ReviewRecord): String {
+        return if (rev.isAnonymous) "Anonymous Customer" else rev.customerName.ifBlank { "Guest Diner" }
+    }
+
+    fun formatOrderId(orderId: String): String {
+        return orderId.trim().replace(Regex("^ORD-", RegexOption.IGNORE_CASE), "")
+    }
+
+    fun formatTableLabel(tableNumber: String): String {
+        val trimmed = tableNumber.trim()
+        if (trimmed.isBlank() || trimmed.equals("Walk-in", ignoreCase = true)) return ""
+        return trimmed.replace(Regex("^TBL-", RegexOption.IGNORE_CASE), "")
+    }
+
+    fun validCommentOrNull(rawComment: String): String? {
+        val trimmed = rawComment.trim()
+        if (trimmed.isEmpty()) return null
+        val lower = trimmed.lowercase()
+        if (lower.contains("no additional comments") || lower.contains("feedback registered without")) {
+            return null
+        }
+        return trimmed
+    }
+
+    fun filterAndSort(
+        reviews: List<ReviewRecord>,
+        searchQuery: String,
+        selectedStarFilter: Int,
+        sortBy: String
+    ): List<ReviewRecord> {
+        val q = searchQuery.trim().lowercase()
+        val filtered = reviews.filter { rev ->
+            val matchesStar = selectedStarFilter == 0 || rev.rating == selectedStarFilter
+            val matchesSearch = if (q.isBlank()) {
+                true
+            } else {
+                val matchesComment = rev.comments.lowercase().contains(q)
+                val matchesOrder = rev.orderId.lowercase().contains(q)
+                val matchesTable = rev.tableNumber.lowercase().contains(q)
+                val matchesName = !rev.isAnonymous && rev.customerName.lowercase().contains(q)
+                matchesComment || matchesOrder || matchesTable || matchesName
+            }
+            matchesStar && matchesSearch
+        }
+        return when (sortBy) {
+            "oldest" -> filtered.sortedBy { it.createdAt }
+            "highest" -> filtered.sortedWith(compareByDescending<ReviewRecord> { it.rating }.thenByDescending { it.createdAt })
+            "lowest" -> filtered.sortedWith(compareBy<ReviewRecord> { it.rating }.thenByDescending { it.createdAt })
+            else -> filtered.sortedByDescending { it.createdAt }
+        }
     }
 }
 
@@ -1422,6 +1842,909 @@ object SettlementQrHelper {
             w to pixels
         } catch (_: Exception) {
             null
+        }
+    }
+}
+
+data class PromotionsSummary(
+    val totalOffers: Int,
+    val activeNow: Int,
+    val scheduledCount: Int,
+    val draftsCount: Int,
+    val totalRedemptions: Int,
+    val attributedSales: Double
+)
+
+object PromotionsHelper {
+    val OFFER_TYPES: List<Pair<String, String>> = listOf(
+        "percentage" to "Percentage Discount (%)",
+        "fixed_amount" to "Fixed Amount Discount (₹)",
+        "bogo" to "Buy 1 Get 1 Free (BOGO)",
+        "coupon_code" to "Coupon Code Discount",
+        "item_specific" to "Item-Specific Discount",
+        "category_specific" to "Category-Specific Discount",
+        "restaurant_wide" to "Restaurant-Wide Offer"
+    )
+
+    val STATUS_FILTER_OPTIONS: List<Pair<String, String>> = listOf(
+        "all" to "All Statuses",
+        "active" to "Active Only",
+        "paused" to "Paused Only",
+        "draft" to "Drafts",
+        "scheduled" to "Scheduled",
+        "expired" to "Expired"
+    )
+
+    val TYPE_FILTER_OPTIONS: List<Pair<String, String>> = listOf(
+        "all" to "All Types",
+        "percentage" to "Percentage Off",
+        "fixed_amount" to "Fixed Amount (₹)",
+        "bogo" to "Buy 1 Get 1",
+        "coupon_code" to "Coupon Codes",
+        "item_specific" to "Item Specific",
+        "category_specific" to "Category Specific",
+        "restaurant_wide" to "Store-Wide"
+    )
+
+    val PLACEMENT_OPTIONS: List<Pair<String, String>> = listOf(
+        "restaurant_menu" to "Restaurant Menu Banner",
+        "cart_suggestion" to "Cart 1-Click Coupon Tray",
+        "home_carousel" to "Customer Home Carousel",
+        "food_card" to "Food Dish Cards"
+    )
+
+    fun resolveTimestampMs(dateStr: String, timeStr: String, defaultTime: String = "00:00"): Long? {
+        if (dateStr.isBlank()) return null
+        return try {
+            val sdfUtc = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("UTC")
+            }
+            if (dateStr.contains("T") && dateStr.length >= 19) {
+                sdfUtc.parse(dateStr.take(19))?.time
+            } else {
+                val ymd = dateStr.take(10)
+                val cleanTime = timeStr.ifBlank { defaultTime }
+                val parts = cleanTime.split(":")
+                val hh = parts.getOrNull(0)?.padStart(2, '0') ?: "00"
+                val mm = parts.getOrNull(1)?.padStart(2, '0') ?: "00"
+                val localSdf = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+                localSdf.parse("${ymd}T$hh:$mm:00")?.time
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun isPromotionActive(promo: PromotionRecord, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val statusLower = promo.status.lowercase()
+        if (statusLower != "active" && !promo.active) return false
+        if (statusLower == "paused" || statusLower == "draft" || statusLower == "expired" || statusLower == "archived" || statusLower == "scheduled") {
+            return false
+        }
+        val startMs = resolveTimestampMs(promo.startDate, promo.startTime, "00:00")
+        if (startMs != null && nowMs < startMs) return false
+        val endMs = resolveTimestampMs(promo.endDate, promo.endTime, "23:59")
+        if (endMs != null && nowMs > endMs) return false
+        val limit = promo.globalUsageLimit
+        if (limit != null && limit > 0 && promo.redemptionCount >= limit) return false
+        return true
+    }
+
+    fun isScheduled(promo: PromotionRecord, nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (promo.status.equals("scheduled", ignoreCase = true)) return true
+        val startMs = resolveTimestampMs(promo.startDate, promo.startTime, "00:00")
+        return startMs != null && startMs > nowMs
+    }
+
+    fun isExpired(promo: PromotionRecord, nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (promo.status.equals("expired", ignoreCase = true)) return true
+        val endMs = resolveTimestampMs(promo.endDate, promo.endTime, "23:59")
+        return endMs != null && endMs < nowMs
+    }
+
+    fun effectiveStatusLabel(promo: PromotionRecord, nowMs: Long = System.currentTimeMillis()): String {
+        if (isPromotionActive(promo, nowMs)) return "Active"
+        val lower = promo.status.lowercase()
+        return when {
+            lower == "paused" -> "Paused"
+            lower == "draft" -> "Draft"
+            lower == "scheduled" || isScheduled(promo, nowMs) -> "Scheduled"
+            else -> "Expired"
+        }
+    }
+
+    fun computeSummary(promotions: List<PromotionRecord>, nowMs: Long = System.currentTimeMillis()): PromotionsSummary {
+        var active = 0
+        var scheduled = 0
+        var drafts = 0
+        var redemptions = 0
+        var sales = 0.0
+        promotions.forEach { p ->
+            if (isPromotionActive(p, nowMs)) active++
+            if (isScheduled(p, nowMs)) scheduled++
+            if (p.status.equals("draft", ignoreCase = true)) drafts++
+            redemptions += p.redemptionCount
+            sales += p.attributedRevenue
+        }
+        return PromotionsSummary(
+            totalOffers = promotions.size,
+            activeNow = active,
+            scheduledCount = scheduled,
+            draftsCount = drafts,
+            totalRedemptions = redemptions,
+            attributedSales = sales
+        )
+    }
+
+    fun filter(
+        promotions: List<PromotionRecord>,
+        searchQuery: String,
+        statusFilter: String,
+        typeFilter: String,
+        nowMs: Long = System.currentTimeMillis()
+    ): List<PromotionRecord> {
+        val q = searchQuery.trim().lowercase()
+        return promotions.filter { p ->
+            val matchesQuery = q.isBlank() ||
+                p.title.lowercase().contains(q) ||
+                p.code.lowercase().contains(q) ||
+                p.description.lowercase().contains(q)
+            val matchesStatus = when (statusFilter.lowercase()) {
+                "active" -> isPromotionActive(p, nowMs)
+                "paused" -> p.status.equals("paused", ignoreCase = true)
+                "draft" -> p.status.equals("draft", ignoreCase = true)
+                "scheduled" -> isScheduled(p, nowMs)
+                "expired" -> isExpired(p, nowMs)
+                else -> true
+            }
+            val matchesType = typeFilter.equals("all", ignoreCase = true) ||
+                p.discountType.equals(typeFilter, ignoreCase = true)
+            matchesQuery && matchesStatus && matchesType
+        }
+    }
+
+    fun formatTypeValueLabel(promo: PromotionRecord): String {
+        val valInt = promo.discountValue.toInt()
+        val valStr = if (promo.discountValue == valInt.toDouble()) valInt.toString() else String.format(java.util.Locale.US, "%.2f", promo.discountValue)
+        return when (promo.discountType.lowercase()) {
+            "percentage" -> "$valStr% OFF"
+            "fixed_amount" -> "₹$valStr FLAT OFF"
+            "bogo" -> "BUY 1 GET 1"
+            "fixed_price_combo" -> "Combo @ ₹$valStr"
+            "coupon_code", "coupon" -> "$valStr% OFF with Code"
+            "item_specific", "item_discount" -> "$valStr% OFF Selected Items"
+            "category_specific", "category_discount" -> "$valStr% OFF Category"
+            "restaurant_wide" -> "$valStr% Store-Wide"
+            else -> "$valStr% OFF"
+        }
+    }
+}
+
+data class MarketingSummary(
+    val activeCampaigns: Int,
+    val totalRedemptions: Int,
+    val revenueGenerated: Double,
+    val discountGiven: Double
+)
+
+object MarketingCampaignHelper {
+    val STATUS_FILTER_OPTIONS: List<Pair<String, String>> = listOf(
+        "all" to "All Statuses",
+        "active" to "Active",
+        "paused" to "Paused",
+        "ended" to "Ended",
+        "draft" to "Draft"
+    )
+
+    val AUDIENCE_OPTIONS: List<Pair<String, String>> = listOf(
+        "All Diners" to "All Diners",
+        "New Customers" to "New Customers Only",
+        "Returning Customers" to "Returning Customers",
+        "Inactive Diners (30+ Days)" to "Inactive Diners (30+ Days)",
+        "High Spenders / VIP" to "High Spenders / VIP"
+    )
+
+    fun computeSummary(campaigns: List<CampaignRecord>): MarketingSummary {
+        var active = 0
+        var redemptions = 0
+        var rev = 0.0
+        var discount = 0.0
+        campaigns.forEach { c ->
+            if (c.status.equals("active", ignoreCase = true)) active++
+            redemptions += c.redemptionsCount
+            rev += c.revenueGenerated
+            discount += c.totalDiscountGiven
+        }
+        return MarketingSummary(
+            activeCampaigns = active,
+            totalRedemptions = redemptions,
+            revenueGenerated = rev,
+            discountGiven = discount
+        )
+    }
+
+    fun filter(
+        campaigns: List<CampaignRecord>,
+        searchQuery: String,
+        statusFilter: String,
+        restaurantFilter: String = "all"
+    ): List<CampaignRecord> {
+        val q = searchQuery.trim().lowercase()
+        return campaigns.filter { c ->
+            val matchesQuery = q.isBlank() ||
+                c.name.lowercase().contains(q) ||
+                c.promoCode.lowercase().contains(q) ||
+                c.description.lowercase().contains(q)
+            val matchesStatus = statusFilter.equals("all", ignoreCase = true) ||
+                c.status.equals(statusFilter, ignoreCase = true)
+            val matchesRest = restaurantFilter.equals("all", ignoreCase = true) ||
+                (c.restaurantId.ifBlank { c.tenantId }).equals(restaurantFilter, ignoreCase = true)
+            matchesQuery && matchesStatus && matchesRest
+        }
+    }
+}
+
+data class AlertCenterSummary(
+    val totalLogged: Int,
+    val criticalPending: Int,
+    val unreadAlerts: Int,
+    val resolvedCount: Int,
+    val expiryCount: Int
+)
+
+object AlertCenterHelper {
+    val STATUS_FILTER_OPTIONS: List<Pair<String, String>> = listOf(
+        "unresolved" to "Pending / Unresolved",
+        "unread" to "Unread Only",
+        "resolved" to "Resolved",
+        "all" to "All Alerts"
+    )
+
+    val CATEGORY_FILTER_OPTIONS: List<String> = listOf(
+        "all", "Critical", "Operations", "Inventory", "Finance", "Customers", "Staff", "System"
+    )
+
+    val SEVERITY_FILTER_OPTIONS: List<Pair<String, String>> = listOf(
+        "all" to "All Severities",
+        "critical" to "Critical",
+        "warning" to "Warning",
+        "info" to "Info"
+    )
+
+    fun isExpiryAlert(alert: AlertRecord): Boolean {
+        val src = alert.source.lowercase()
+        val title = alert.title.lowercase()
+        val msg = alert.message.lowercase()
+        return src.contains("expiry") ||
+            title.contains("expired") ||
+            msg.contains("expired") ||
+            msg.contains("shelf-life")
+    }
+
+    fun computeSummary(alerts: List<AlertRecord>): AlertCenterSummary {
+        var critical = 0
+        var unread = 0
+        var resolved = 0
+        var expiry = 0
+        alerts.forEach { a ->
+            if (a.severity.equals("critical", ignoreCase = true) && !a.resolved) critical++
+            if (!a.read) unread++
+            if (a.resolved) resolved++
+            if (isExpiryAlert(a)) expiry++
+        }
+        return AlertCenterSummary(
+            totalLogged = alerts.size,
+            criticalPending = critical,
+            unreadAlerts = unread,
+            resolvedCount = resolved,
+            expiryCount = expiry
+        )
+    }
+
+    fun filter(
+        alerts: List<AlertRecord>,
+        searchQuery: String,
+        statusFilter: String,
+        categoryFilter: String,
+        severityFilter: String
+    ): List<AlertRecord> {
+        val q = searchQuery.trim().lowercase()
+        return alerts.filter { a ->
+            val matchesQuery = q.isBlank() ||
+                a.title.lowercase().contains(q) ||
+                a.message.lowercase().contains(q) ||
+                a.source.lowercase().contains(q)
+            val matchesStatus = when (statusFilter.lowercase()) {
+                "unread" -> !a.read
+                "resolved" -> a.resolved
+                "unresolved" -> !a.resolved
+                else -> true
+            }
+            val matchesCategory = categoryFilter.equals("all", ignoreCase = true) ||
+                a.category.equals(categoryFilter, ignoreCase = true)
+            val matchesSeverity = severityFilter.equals("all", ignoreCase = true) ||
+                a.severity.equals(severityFilter, ignoreCase = true)
+            matchesQuery && matchesStatus && matchesCategory && matchesSeverity
+        }
+    }
+}
+
+data class ReportTablePayload(
+    val type: String,
+    val title: String,
+    val period: String,
+    val headers: List<String>,
+    val rows: List<List<String>>,
+    val summary: ReportSummaryRecord
+)
+
+object BusinessReportsBuilder {
+    val REPORT_OPTIONS: List<Pair<String, String>> = listOf(
+        "sales" to "Sales Report",
+        "restaurant" to "Restaurant & Branches",
+        "orders" to "Order Report",
+        "inventory" to "Inventory Report",
+        "customers" to "Customer Report",
+        "staff" to "Staff Report",
+        "reservations" to "Reservation Report",
+        "feedback" to "Feedback Report",
+        "payments" to "Payment Report",
+        "discounts" to "Discount Report",
+        "cancellations" to "Cancellation Report",
+        "tax" to "Tax Report"
+    )
+
+    val DATE_RANGE_PRESETS: List<Pair<String, String>> = listOf(
+        "today" to "Today",
+        "yesterday" to "Yesterday",
+        "7days" to "Last 7 Days",
+        "month" to "This Month",
+        "last_month" to "Last Month",
+        "custom" to "Custom"
+    )
+
+    private fun computeBounds(
+        preset: String,
+        customStart: String,
+        customEnd: String,
+        nowMs: Long
+    ): Pair<Long, Long> {
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = nowMs }
+        fun startOfDay(c: java.util.Calendar): Long {
+            c.set(java.util.Calendar.HOUR_OF_DAY, 0)
+            c.set(java.util.Calendar.MINUTE, 0)
+            c.set(java.util.Calendar.SECOND, 0)
+            c.set(java.util.Calendar.MILLISECOND, 0)
+            return c.timeInMillis
+        }
+        fun endOfDay(c: java.util.Calendar): Long {
+            c.set(java.util.Calendar.HOUR_OF_DAY, 23)
+            c.set(java.util.Calendar.MINUTE, 59)
+            c.set(java.util.Calendar.SECOND, 59)
+            c.set(java.util.Calendar.MILLISECOND, 999)
+            return c.timeInMillis
+        }
+        return when (preset.lowercase()) {
+            "today" -> {
+                val s = java.util.Calendar.getInstance().apply { timeInMillis = nowMs }
+                val e = java.util.Calendar.getInstance().apply { timeInMillis = nowMs }
+                startOfDay(s) to endOfDay(e)
+            }
+            "yesterday" -> {
+                val s = java.util.Calendar.getInstance().apply { timeInMillis = nowMs; add(java.util.Calendar.DAY_OF_MONTH, -1) }
+                val e = java.util.Calendar.getInstance().apply { timeInMillis = nowMs; add(java.util.Calendar.DAY_OF_MONTH, -1) }
+                startOfDay(s) to endOfDay(e)
+            }
+            "7days", "this week" -> {
+                val s = java.util.Calendar.getInstance().apply { timeInMillis = nowMs; add(java.util.Calendar.DAY_OF_MONTH, -7) }
+                startOfDay(s) to nowMs
+            }
+            "last_month", "last month" -> {
+                val s = java.util.Calendar.getInstance().apply {
+                    timeInMillis = nowMs
+                    add(java.util.Calendar.MONTH, -1)
+                    set(java.util.Calendar.DAY_OF_MONTH, 1)
+                }
+                val e = java.util.Calendar.getInstance().apply {
+                    timeInMillis = nowMs
+                    set(java.util.Calendar.DAY_OF_MONTH, 1)
+                    add(java.util.Calendar.DAY_OF_MONTH, -1)
+                }
+                startOfDay(s) to endOfDay(e)
+            }
+            "custom" -> {
+                val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                val sMs = customStart.trim().take(10).takeIf { it.isNotBlank() }?.let { runCatching { sdf.parse(it)?.time }.getOrNull() }
+                val eMs = customEnd.trim().take(10).takeIf { it.isNotBlank() }?.let {
+                    runCatching {
+                        val c = java.util.Calendar.getInstance().apply { time = sdf.parse(it)!! }
+                        endOfDay(c)
+                    }.getOrNull()
+                }
+                (sMs ?: 0L) to (eMs ?: nowMs)
+            }
+            else -> { // "month" / "This Month"
+                val s = (cal.clone() as java.util.Calendar).apply { set(java.util.Calendar.DAY_OF_MONTH, 1) }
+                startOfDay(s) to nowMs
+            }
+        }
+    }
+
+    private fun parseDateMs(raw: String): Long? {
+        val clean = raw.trim()
+        if (clean.isBlank()) return null
+        return try {
+            if (clean.length >= 19 && clean.contains("T")) {
+                java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply {
+                    timeZone = java.util.TimeZone.getTimeZone("UTC")
+                }.parse(clean.take(19))?.time
+            } else {
+                java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(clean.take(10))?.time
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun isWithinBounds(dateStr: String, bounds: Pair<Long, Long>): Boolean {
+        if (dateStr.isBlank()) return true
+        val ms = parseDateMs(dateStr) ?: return true
+        return ms in bounds.first..bounds.second
+    }
+
+    private fun shortDate(dateStr: String): String {
+        if (dateStr.isBlank()) return "N/A"
+        val ms = parseDateMs(dateStr) ?: return dateStr.take(10)
+        return java.text.SimpleDateFormat("M/d/yyyy", java.util.Locale.US).format(java.util.Date(ms))
+    }
+
+    private fun shortDateTime(dateStr: String): String {
+        if (dateStr.isBlank()) return "N/A"
+        val ms = parseDateMs(dateStr) ?: return dateStr.take(16)
+        return java.text.SimpleDateFormat("M/d/yyyy, h:mm a", java.util.Locale.US).format(java.util.Date(ms))
+    }
+
+    private fun fmtPaise(paise: Double): String {
+        return com.spiraldine.owner.data.util.RevenueCalculator.formatPaise(paise)
+    }
+
+    private fun fmtRupees(rupees: Double): String {
+        return com.spiraldine.owner.data.util.RevenueCalculator.formatInr(rupees)
+    }
+
+    fun build(
+        type: String,
+        periodPreset: String,
+        orders: List<OrderRecord>,
+        restaurants: List<RestaurantDetailRecord>,
+        branches: List<BranchRecord>,
+        inventory: List<InventoryIngredientRecord>,
+        staffList: List<StaffRecord>,
+        reservations: List<ReservationRecord>,
+        feedbacks: List<FeedbackRecord>,
+        transactions: List<TransactionRecord>,
+        customStart: String = "",
+        customEnd: String = "",
+        nowMs: Long = System.currentTimeMillis()
+    ): ReportTablePayload {
+        val bounds = computeBounds(periodPreset, customStart, customEnd, nowMs)
+        val filteredOrders = orders.filter { isWithinBounds(it.createdAt, bounds) }
+        val totalGross = filteredOrders.sumOf { it.total }
+        val totalTax = filteredOrders.sumOf { it.tax }
+        val totalDiscount = filteredOrders.sumOf { it.discount }
+        val totalNet = maxOf(0.0, totalGross - totalTax)
+
+        val (title, headers, rows) = when (type.lowercase()) {
+            "sales" -> Triple(
+                "Sales Performance Report",
+                listOf("ORDER ID", "DATE", "CUSTOMER", "TABLE", "SUBTOTAL", "TAX", "DISCOUNT", "TOTAL", "PAYMENT STATUS"),
+                filteredOrders.map { o ->
+                    listOf(
+                        o.id.ifBlank { o.orderNumber },
+                        shortDate(o.createdAt),
+                        o.customerName.ifBlank { "Walk-in" },
+                        o.tableNumber.ifBlank { "-" },
+                        fmtPaise(o.subtotal),
+                        fmtPaise(o.tax),
+                        fmtPaise(o.discount),
+                        fmtPaise(o.total),
+                        o.paymentStatus.ifBlank { "paid" }
+                    )
+                }
+            )
+            "restaurant" -> {
+                val outRows = mutableListOf<List<String>>()
+                restaurants.forEach { r ->
+                    outRows.add(
+                        listOf(
+                            r.id,
+                            r.name.ifBlank { "Main Restaurant" },
+                            r.city.ifBlank { "Hyderabad" },
+                            r.planTier.uppercase().ifBlank { "PRO" },
+                            r.status.uppercase().ifBlank { "ACTIVE" },
+                            r.phone.ifBlank { "-" },
+                            shortDate(r.createdAt)
+                        )
+                    )
+                    val childBranches = branches.filter { it.tenantId.isBlank() || it.tenantId == r.id }
+                    childBranches.forEachIndexed { idx, b ->
+                        val prefix = if (idx == childBranches.lastIndex) "└── " else "├── "
+                        outRows.add(
+                            listOf(
+                                b.id,
+                                "$prefix${b.name.ifBlank { "Branch" }}",
+                                b.city.ifBlank { r.city.ifBlank { "Hyderabad" } },
+                                "BRANCH",
+                                if (b.isActive) "ACTIVE" else "INACTIVE",
+                                b.phone.ifBlank { r.phone.ifBlank { "-" } },
+                                "-"
+                            )
+                        )
+                    }
+                }
+                Triple(
+                    "Restaurant & Branch Report",
+                    listOf("RESTAURANT / BRANCH ID", "NAME", "CITY", "TIER / TYPE", "STATUS", "PHONE", "CREATED DATE"),
+                    outRows
+                )
+            }
+            "orders" -> Triple(
+                "Order Processing & Fulfillment Report",
+                listOf("ORDER ID", "DATE", "CUSTOMER", "TABLE", "ITEMS COUNT", "STATUS", "TOTAL"),
+                filteredOrders.map { o ->
+                    listOf(
+                        o.id.ifBlank { o.orderNumber },
+                        shortDateTime(o.createdAt),
+                        o.customerName.ifBlank { "Guest" },
+                        o.tableNumber.ifBlank { "-" },
+                        o.items.size.toString(),
+                        o.status.ifBlank { "COMPLETED" },
+                        fmtPaise(o.total)
+                    )
+                }
+            )
+            "inventory" -> Triple(
+                "Inventory & Stock Valuation Report",
+                listOf("ITEM NAME", "CATEGORY", "CURRENT STOCK", "UNIT", "REORDER LEVEL", "UNIT COST", "STOCK STATUS"),
+                inventory.map { i ->
+                    val status = when {
+                        i.currentStock <= 0 -> "Out of Stock"
+                        i.currentStock <= i.minStock || i.currentStock <= i.reorderLevel -> "Low Stock"
+                        else -> "Optimal"
+                    }
+                    listOf(
+                        i.name,
+                        i.category.ifBlank { "Kitchen Goods" },
+                        i.currentStock.toString(),
+                        i.unit.ifBlank { "units" },
+                        i.reorderLevel.toString(),
+                        fmtRupees(i.purchaseCost),
+                        status
+                    )
+                }
+            )
+            "customers" -> {
+                data class Acc(val name: String, val phone: String, var orders: Int = 0, var spendPaise: Double = 0.0)
+                val map = LinkedHashMap<String, Acc>()
+                orders.forEach { o ->
+                    val key = o.customerPhone.ifBlank { o.customerName.ifBlank { "Walk-in" } }
+                    val acc = map.getOrPut(key) { Acc(o.customerName.ifBlank { key }, o.customerPhone.ifBlank { "-" }) }
+                    acc.orders += 1
+                    acc.spendPaise += o.total
+                }
+                Triple(
+                    "Customer Spend & Loyalty Report",
+                    listOf("CUSTOMER NAME", "CONTACT PHONE", "TOTAL ORDERS", "ESTIMATED SPEND", "LOYALTY POINTS"),
+                    map.values.map { c ->
+                        val rupees = c.spendPaise / 100.0
+                        listOf(
+                            c.name,
+                            c.phone,
+                            c.orders.toString(),
+                            fmtRupees(rupees),
+                            Math.round(rupees * 0.1).toString()
+                        )
+                    }
+                )
+            }
+            "staff" -> Triple(
+                "Staff Roster & Payroll Alignment Report",
+                listOf("EMPLOYEE ID", "FULL NAME", "ROLE", "DEPARTMENT", "EMAIL", "STATUS", "INVITED DATE"),
+                staffList.map { s ->
+                    listOf(
+                        s.id,
+                        s.name,
+                        s.role.uppercase().ifBlank { "STAFF" },
+                        s.department.ifBlank { "Service" },
+                        s.email.ifBlank { "-" },
+                        s.status.uppercase().ifBlank { "ACTIVE" },
+                        shortDate(s.invitedAt)
+                    )
+                }
+            )
+            "reservations" -> Triple(
+                "Table Reservations Report",
+                listOf("RESERVATION ID", "CUSTOMER NAME", "PHONE", "DATE", "TIME", "GUESTS", "TABLE", "STATUS"),
+                reservations.filter { isWithinBounds(it.date.ifBlank { it.createdAt }, bounds) }.map { r ->
+                    listOf(
+                        r.id,
+                        r.customerName,
+                        r.customerPhone.ifBlank { "-" },
+                        r.date.ifBlank { "-" },
+                        r.time.ifBlank { "-" },
+                        r.guests.toString(),
+                        r.tableNumber.ifBlank { "Auto" },
+                        r.status.ifBlank { "Confirmed" }
+                    )
+                }
+            )
+            "feedback" -> Triple(
+                "Guest Feedback & Rating Report",
+                listOf("FEEDBACK ID", "CUSTOMER", "RATING", "CATEGORY", "COMMENTS", "STATUS", "DATE"),
+                feedbacks.filter { isWithinBounds(it.submittedAt, bounds) }.map { f ->
+                    listOf(
+                        f.id,
+                        f.customerName.ifBlank { "Guest" },
+                        f.rating.ifBlank { "Good" },
+                        f.category.ifBlank { "General" },
+                        f.notes.ifBlank { "-" },
+                        f.status.ifBlank { "Resolved" },
+                        shortDate(f.submittedAt)
+                    )
+                }
+            )
+            "payments" -> {
+                val txRows = if (transactions.isNotEmpty()) {
+                    transactions.filter { isWithinBounds(it.orderTime, bounds) }.map { t ->
+                        listOf(
+                            t.id.ifBlank { t.orderId },
+                            shortDateTime(t.orderTime),
+                            fmtRupees(t.total),
+                            t.paymentMethod.uppercase().ifBlank { "CARD / UPI" },
+                            "Primary Gateway",
+                            t.paymentStatus.uppercase().ifBlank { "SUCCESS" }
+                        )
+                    }
+                } else {
+                    filteredOrders.map { o ->
+                        listOf(
+                            o.id.ifBlank { o.orderNumber },
+                            shortDateTime(o.createdAt),
+                            fmtPaise(o.total),
+                            o.paymentMethod.uppercase().ifBlank { "CARD / UPI" },
+                            "Primary Gateway",
+                            o.paymentStatus.uppercase().ifBlank { "SUCCESS" }
+                        )
+                    }
+                }
+                Triple(
+                    "Payment Gateways & Settlement Report",
+                    listOf("TRANSACTION REF", "DATE", "AMOUNT", "METHOD", "GATEWAY / POS", "STATUS"),
+                    txRows
+                )
+            }
+            "discounts" -> Triple(
+                "Discounts & Promotional Vouchers Report",
+                listOf("ORDER ID", "CUSTOMER", "DATE", "ORIGINAL AMOUNT", "DISCOUNT DEDUCTED", "NET PAID"),
+                filteredOrders.filter { it.discount > 0.0 }.map { o ->
+                    val orig = if (o.subtotal > 0.0) o.subtotal else o.total + o.discount
+                    listOf(
+                        o.id.ifBlank { o.orderNumber },
+                        o.customerName.ifBlank { "Guest" },
+                        shortDate(o.createdAt),
+                        fmtPaise(orig),
+                        fmtPaise(o.discount),
+                        fmtPaise(o.total)
+                    )
+                }
+            )
+            "cancellations" -> {
+                val cancelOrders = filteredOrders.filter { it.status.equals("CANCELLED", ignoreCase = true) }.map { o ->
+                    listOf(
+                        o.id.ifBlank { o.orderNumber },
+                        "Order Cancellation",
+                        o.customerName.ifBlank { "Guest" },
+                        shortDate(o.createdAt),
+                        "Diner cancelled before prep",
+                        fmtPaise(o.total)
+                    )
+                }
+                val cancelRes = reservations.filter {
+                    it.status.equals("Cancelled", ignoreCase = true) && isWithinBounds(it.date.ifBlank { it.createdAt }, bounds)
+                }.map { r ->
+                    listOf(
+                        r.id,
+                        "Reservation Cancellation",
+                        r.customerName,
+                        r.date.ifBlank { "-" },
+                        "Diner cancelled booking",
+                        "₹0.00"
+                    )
+                }
+                Triple(
+                    "Order & Booking Cancellations Report",
+                    listOf("RECORD ID", "TYPE", "CUSTOMER", "DATE", "REASON", "IMPACT VALUE"),
+                    cancelOrders + cancelRes
+                )
+            }
+            "tax" -> Triple(
+                "Statutory Tax & GST Compliance Report",
+                listOf("ORDER ID", "DATE", "TAXABLE SUBTOTAL", "APPLICABLE TAX (5%)", "GROSS TOTAL"),
+                filteredOrders.map { o ->
+                    listOf(
+                        o.id.ifBlank { o.orderNumber },
+                        shortDate(o.createdAt),
+                        fmtPaise(o.subtotal),
+                        fmtPaise(o.tax),
+                        fmtPaise(o.total)
+                    )
+                }
+            )
+            else -> Triple("Business Report", emptyList(), emptyList())
+        }
+
+        val periodLabel = DATE_RANGE_PRESETS.firstOrNull { it.first.equals(periodPreset, true) }?.second ?: periodPreset
+        val summary = ReportSummaryRecord(
+            type = type,
+            title = title,
+            period = periodLabel,
+            totalGross = totalGross,
+            totalNet = totalNet,
+            totalTax = totalTax,
+            totalDiscount = totalDiscount,
+            totalOrders = filteredOrders.size,
+            recordsCount = rows.size,
+            generatedAt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(nowMs))
+        )
+        return ReportTablePayload(
+            type = type,
+            title = title,
+            period = periodLabel,
+            headers = headers,
+            rows = rows,
+            summary = summary
+        )
+    }
+
+    fun toCsvString(headers: List<String>, rows: List<List<String>>): String {
+        fun esc(cell: String): String = "\"${cell.replace("\"", "\"\"")}\""
+        val lines = buildList {
+            add(headers.joinToString(",") { esc(it) })
+            rows.forEach { r -> add(r.joinToString(",") { esc(it) }) }
+        }
+        return "\uFEFF" + lines.joinToString("\r\n")
+    }
+
+    fun toExcelXmlString(title: String, headers: List<String>, rows: List<List<String>>): String {
+        fun escXml(s: String): String = s
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+            .replace("'", "&apos;")
+        val headerXml = headers.joinToString("") {
+            "<Cell ss:StyleID=\"HeaderStyle\"><Data ss:Type=\"String\">${escXml(it)}</Data></Cell>"
+        }
+        val rowsXml = rows.joinToString("") { r ->
+            val cells = r.joinToString("") { "<Cell><Data ss:Type=\"String\">${escXml(it)}</Data></Cell>" }
+            "<Row>$cells</Row>"
+        }
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        return """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <?mso-application progid="Excel.Sheet"?>
+            <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+             xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+             <Styles>
+              <Style ss:ID="HeaderStyle">
+               <Font ss:FontName="Calibri" ss:Size="11" ss:Color="#FFFFFF" ss:Bold="1"/>
+               <Interior ss:Color="#12352D" ss:Pattern="Solid"/>
+              </Style>
+              <Style ss:ID="TitleStyle">
+               <Font ss:FontName="Calibri" ss:Size="14" ss:Color="#12352D" ss:Bold="1"/>
+              </Style>
+             </Styles>
+             <Worksheet ss:Name="${escXml(title.take(30))}">
+              <Table>
+               <Row ss:Height="24"><Cell ss:StyleID="TitleStyle"><Data ss:Type="String">${escXml(title)} - Exported on $today</Data></Cell></Row>
+               <Row ss:Height="20">$headerXml</Row>
+               $rowsXml
+              </Table>
+             </Worksheet>
+            </Workbook>
+        """.trimIndent()
+    }
+
+    fun toPrintableHtml(payload: ReportTablePayload): String {
+        fun escHtml(s: String): String = s
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+        val ths = payload.headers.joinToString("") {
+            "<th style=\"padding:8px 10px;text-align:left;background:#12352D;color:#FFFFFF;font-size:10px;text-transform:uppercase;border-bottom:2px solid #C9533B;\">${escHtml(it)}</th>"
+        }
+        val trs = payload.rows.mapIndexed { idx, row ->
+            val bg = if (idx % 2 == 0) "#FFFFFF" else "#F9F8F5"
+            val tds = row.joinToString("") {
+                "<td style=\"padding:7px 10px;font-size:11px;color:#17202A;border-bottom:1px solid #E5E7EB;\">${escHtml(it)}</td>"
+            }
+            "<tr style=\"background:$bg;\">$tds</tr>"
+        }.joinToString("")
+        return """
+            <!DOCTYPE html>
+            <html>
+            <head><meta charset="utf-8"><title>${escHtml(payload.title)}</title></head>
+            <body style="font-family:sans-serif;padding:16px;color:#17202A;">
+              <h2 style="margin:0 0 4px 0;color:#12352D;">${escHtml(payload.title)}</h2>
+              <p style="margin:0 0 14px 0;font-size:12px;color:#6B7280;">Period: ${escHtml(payload.period)} &middot; ${payload.rows.size} records &middot; Generated ${escHtml(payload.summary.generatedAt)}</p>
+              <table style="width:100%;border-collapse:collapse;">
+                <thead><tr>$ths</tr></thead>
+                <tbody>$trs</tbody>
+              </table>
+            </body>
+            </html>
+        """.trimIndent()
+    }
+}
+
+data class BranchTransfersSummary(
+    val totalTransfers: Int,
+    val pendingApproval: Int,
+    val inTransit: Int,
+    val completed: Int
+)
+
+object BranchTransfersHelper {
+    val STATUS_FILTER_OPTIONS: List<Pair<String, String>> = listOf(
+        "all" to "All Statuses",
+        "Requested" to "Requested",
+        "Approved" to "Approved",
+        "Dispatched" to "Dispatched",
+        "Completed" to "Completed",
+        "Rejected" to "Rejected"
+    )
+
+    fun computeSummary(transfers: List<BranchTransferRecord>): BranchTransfersSummary {
+        var pending = 0
+        var inTransit = 0
+        var completed = 0
+        transfers.forEach { t ->
+            when {
+                t.status.equals("Requested", ignoreCase = true) -> pending++
+                t.status.equals("Dispatched", ignoreCase = true) -> inTransit++
+                t.status.equals("Completed", ignoreCase = true) ||
+                    t.status.equals("Received", ignoreCase = true) -> completed++
+            }
+        }
+        return BranchTransfersSummary(
+            totalTransfers = transfers.size,
+            pendingApproval = pending,
+            inTransit = inTransit,
+            completed = completed
+        )
+    }
+
+    fun filter(
+        transfers: List<BranchTransferRecord>,
+        searchQuery: String,
+        statusFilter: String,
+        branchFilter: String = "all"
+    ): List<BranchTransferRecord> {
+        val q = searchQuery.trim().lowercase()
+        return transfers.filter { t ->
+            val matchesQuery = q.isBlank() ||
+                t.itemName.lowercase().contains(q) ||
+                t.sourceRestaurantName.lowercase().contains(q) ||
+                t.destRestaurantName.lowercase().contains(q) ||
+                t.id.lowercase().contains(q)
+            val matchesStatus = statusFilter.equals("all", ignoreCase = true) ||
+                (statusFilter.equals("Completed", ignoreCase = true) &&
+                    (t.status.equals("Completed", ignoreCase = true) || t.status.equals("Received", ignoreCase = true))) ||
+                t.status.equals(statusFilter, ignoreCase = true)
+            val matchesBranch = branchFilter.equals("all", ignoreCase = true) ||
+                t.sourceRestaurantId == branchFilter ||
+                t.destRestaurantId == branchFilter
+            matchesQuery && matchesStatus && matchesBranch
         }
     }
 }

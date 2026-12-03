@@ -2099,6 +2099,501 @@ class OwnerModelAndLogicTest {
         assertEquals("P", RestaurantPortfolioHelper.monogramInitial("Paradise Biryani"))
         assertEquals("R", RestaurantPortfolioHelper.monogramInitial(""))
     }
+
+    @Test
+    fun testCustomerCrmAggregatorMetricsSegmentsAndFilters() {
+        val nowMs = 1764720000000L // Dec 2025 reference epoch
+        val orders = listOf(
+            OrderRecord(
+                id = "ORD-1",
+                customerName = "Geetha Krishna Kumbha",
+                customerPhone = "8985791778",
+                total = 50000.0,
+                createdAt = "2025-12-02T10:00:00Z",
+                items = listOf(OrderItemRecord(name = "Gulab Jamun", quantity = 3, price = 15000.0))
+            ),
+            OrderRecord(
+                id = "ORD-2",
+                customerName = "Geetha Krishna Kumbha",
+                customerPhone = "8985791778",
+                total = 30000.0,
+                createdAt = "2025-12-03T10:00:00Z",
+                items = listOf(OrderItemRecord(name = "Chicken 65", quantity = 1, price = 25000.0))
+            ),
+            OrderRecord(
+                id = "ORD-SEED-99",
+                customerName = "Seed Diner",
+                total = 99999.0
+            ),
+            OrderRecord(
+                id = "ORD-ANON",
+                customerName = "Guest Diner",
+                total = 15000.0
+            ),
+            OrderRecord(
+                id = "ORD-OLD",
+                customerName = "Walk-in Older",
+                customerPhone = "9000000001",
+                total = 40000.0,
+                createdAt = "2025-07-11T10:00:00Z",
+                items = listOf(OrderItemRecord(name = "chicken biryani", quantity = 1, price = 40000.0))
+            )
+        )
+
+        val crmList = CustomerCrmAggregator.aggregate(
+            rootCustomers = emptyList(),
+            orders = orders,
+            nowMs = nowMs
+        )
+        assertEquals(2, crmList.size)
+
+        val top = crmList.first()
+        assertEquals("Geetha Krishna Kumbha", top.name)
+        assertEquals(2, top.totalVisits)
+        assertEquals(80000.0, top.totalSpend, 0.001)
+        assertEquals(40000.0, top.averageOrderValue, 0.001)
+        assertEquals("Frequent", top.segment)
+        assertEquals("Gulab Jamun", top.topItems.first())
+
+        val older = crmList[1]
+        assertEquals("Inactive", older.segment)
+
+        val kpis = CustomerCrmAggregator.computeKpis(crmList)
+        assertEquals(2, kpis.totalProfiles)
+        assertEquals(100, kpis.retentionRatePct)
+        assertEquals(60000.0, kpis.averageLifetimeSpend, 0.001)
+        assertEquals(1, kpis.vipFrequentCount)
+
+        assertEquals(1, CustomerCrmAggregator.filter(crmList, "8985", "all").size)
+        assertEquals(1, CustomerCrmAggregator.filter(crmList, "", "inactive").size)
+        assertEquals(1, CustomerCrmAggregator.filter(crmList, "", "frequent").size)
+    }
+
+    @Test
+    fun testFeedbackIntelligenceHelperKpisAndFilters() {
+        val list = listOf(
+            FeedbackRecord(
+                id = "fb-1",
+                customerName = "Geetha Krishna Kumbha",
+                rating = "Excellent",
+                category = "Food",
+                notes = "No additional comments provided.",
+                orderId = "ORD-20261105-F0H33F",
+                tableNumber = "2",
+                isComplaint = false,
+                isPositive = true,
+                status = "Published",
+                submittedAt = "2026-11-05T10:00:00Z"
+            ),
+            FeedbackRecord(
+                id = "fb-2",
+                customerName = "Arjun",
+                rating = "Poor",
+                category = "Service",
+                notes = "Slow service",
+                orderId = "ORD-20261106-ABC",
+                tableNumber = "4",
+                isComplaint = true,
+                isPositive = false,
+                status = "Resolved",
+                submittedAt = "2026-11-06T12:00:00Z"
+            )
+        )
+
+        val kpis = FeedbackIntelligenceHelper.computeKpis(list)
+        assertEquals(2, kpis.totalReviews)
+        assertEquals(50, kpis.csatPercent)
+        assertEquals(1, kpis.complaintsCount)
+        assertEquals(1, kpis.resolvedCount)
+
+        assertEquals(1, FeedbackIntelligenceHelper.filter(list, "F0H33F", "all", "all", "all").size)
+        assertEquals(1, FeedbackIntelligenceHelper.filter(list, "", "Published", "Food", "positive").size)
+        assertEquals(1, FeedbackIntelligenceHelper.filter(list, "", "Resolved", "Service", "complaint").size)
+    }
+
+    @Test
+    fun testReviewFormattingMissingCategoriesAndFilteringParity() {
+        val list = listOf(
+            ReviewRecord(
+                id = "rev-1",
+                customerName = "Geetha Krishna Kumbha",
+                rating = 5,
+                comments = "No additional comments provided.",
+                orderId = "ORD-20261105-F0H33F",
+                tableNumber = "TBL-2",
+                foodQuality = 5,
+                serviceSpeed = 5,
+                cleanliness = 4,
+                ambience = 4,
+                revisitIntention = "Yes",
+                wouldRecommend = true,
+                createdAt = "2026-11-05T10:28:00Z",
+                status = "Published"
+            ),
+            ReviewRecord(
+                id = "rev-2",
+                customerName = "Hidden Diner",
+                isAnonymous = true,
+                rating = 5,
+                comments = "Great dosa!",
+                orderId = "20261106-XYZ",
+                tableNumber = "Walk-in",
+                foodQuality = 0, // absent category shouldn't dilute food avg or emit chip
+                serviceSpeed = 0,
+                cleanliness = 0,
+                ambience = 0,
+                revisitIntention = "No",
+                wouldRecommend = false,
+                createdAt = "2026-11-06T09:00:00Z",
+                status = "Published",
+                resolutionStatus = "Pending"
+            ),
+            ReviewRecord(
+                id = "rev-3",
+                customerName = "Customer Demo",
+                rating = 4,
+                comments = "testing",
+                foodQuality = 4,
+                serviceSpeed = 4,
+                cleanliness = 4,
+                ambience = 4,
+                revisitIntention = "Yes",
+                wouldRecommend = true,
+                createdAt = "2026-11-04T08:00:00Z",
+                status = "Published"
+            )
+        )
+
+        val metrics = ReviewSummaryCalculator.calculate(list)
+        assertEquals(3, metrics.totalReviews)
+        assertEquals(4.7, metrics.averageRating, 0.01)
+        assertEquals(67, metrics.repeatRatePct)
+        assertEquals(1, metrics.pendingReviewsCount)
+        assertEquals(4.5, metrics.avgFood, 0.01) // (5 + 4) / 2
+        assertEquals(4.0, metrics.avgCleanliness, 0.01) // (4 + 4) / 2
+
+        assertEquals("Anonymous Customer", ReviewSummaryCalculator.effectiveDisplayName(list[1]))
+        assertEquals("Geetha Krishna Kumbha", ReviewSummaryCalculator.effectiveDisplayName(list[0]))
+        assertEquals("20261105-F0H33F", ReviewSummaryCalculator.formatOrderId(list[0].orderId))
+        assertEquals("2", ReviewSummaryCalculator.formatTableLabel(list[0].tableNumber))
+        assertEquals("", ReviewSummaryCalculator.formatTableLabel(list[1].tableNumber))
+        assertEquals(null, ReviewSummaryCalculator.validCommentOrNull(list[0].comments))
+        assertEquals("Great dosa!", ReviewSummaryCalculator.validCommentOrNull(list[1].comments))
+        assertTrue(ReviewSummaryCalculator.isTestReview(list[2]))
+
+        // Anonymous name shouldn't leak in name search
+        assertEquals(0, ReviewSummaryCalculator.filterAndSort(list, "Hidden Diner", 0, "newest").size)
+        // Highest/oldest sorting
+        val highest = ReviewSummaryCalculator.filterAndSort(list, "", 0, "highest")
+        assertEquals("rev-2", highest.first().id)
+        assertEquals("rev-3", highest.last().id)
+    }
+
+    @Test
+    fun testPromotionsHelperSummaryFilteringAndLifecycle() {
+        val nowMs = PromotionsHelper.resolveTimestampMs("2026-12-03", "12:00", "00:00")!!
+        val list = listOf(
+            PromotionRecord(
+                id = "p1",
+                title = "Weekend Feast 20%",
+                description = "20% off all biryanis",
+                code = "FEAST20",
+                discountType = "percentage",
+                discountValue = 20.0,
+                status = "active",
+                active = true,
+                startDate = "2026-12-01T00:00:00.000Z",
+                endDate = "2026-12-10T23:59:00.000Z",
+                redemptionCount = 4,
+                attributedRevenue = 2400.0
+            ),
+            PromotionRecord(
+                id = "p2",
+                title = "New Year Early Bird",
+                code = "NY2027",
+                discountType = "fixed_amount",
+                discountValue = 100.0,
+                status = "scheduled",
+                active = false,
+                startDate = "2026-12-25T00:00:00.000Z",
+                endDate = "2027-01-05T23:59:00.000Z"
+            ),
+            PromotionRecord(
+                id = "p3",
+                title = "Internal BOGO Draft",
+                discountType = "bogo",
+                discountValue = 1.0,
+                status = "draft",
+                active = false,
+                startDate = "2026-12-01T00:00:00.000Z",
+                endDate = "2026-12-30T23:59:00.000Z"
+            ),
+            PromotionRecord(
+                id = "p4",
+                title = "Exhausted Coupon",
+                code = "CAP10",
+                discountType = "coupon_code",
+                discountValue = 15.0,
+                status = "active",
+                active = true,
+                startDate = "2026-12-01T00:00:00.000Z",
+                endDate = "2026-12-10T23:59:00.000Z",
+                globalUsageLimit = 5,
+                redemptionCount = 5,
+                attributedRevenue = 1500.0
+            )
+        )
+
+        val summary = PromotionsHelper.computeSummary(list, nowMs)
+        assertEquals(4, summary.totalOffers)
+        assertEquals(1, summary.activeNow) // p4 hit globalUsageLimit so inactive
+        assertEquals(1, summary.scheduledCount)
+        assertEquals(1, summary.draftsCount)
+        assertEquals(9, summary.totalRedemptions)
+        assertEquals(3900.0, summary.attributedSales, 0.01)
+
+        assertEquals(1, PromotionsHelper.filter(list, "FEAST20", "active", "all", nowMs).size)
+        assertEquals(1, PromotionsHelper.filter(list, "", "draft", "bogo", nowMs).size)
+        assertEquals("BUY 1 GET 1", PromotionsHelper.formatTypeValueLabel(list[2]))
+        assertEquals("₹100 FLAT OFF", PromotionsHelper.formatTypeValueLabel(list[1]))
+    }
+
+    @Test
+    fun testMarketingCampaignHelperMetricsAndFilters() {
+        val campaigns = listOf(
+            CampaignRecord(
+                id = "CAMP-1",
+                name = "Weekend Biryani Fest",
+                description = "20% off signature biryanis",
+                promoCode = "BIRYANI20",
+                status = "active",
+                redemptionsCount = 14,
+                revenueGenerated = 9800.0,
+                totalDiscountGiven = 1960.0,
+                restaurantId = "rest-a"
+            ),
+            CampaignRecord(
+                id = "CAMP-2",
+                name = "Winback Campaign",
+                promoCode = "COMEBACK",
+                status = "paused",
+                redemptionsCount = 3,
+                revenueGenerated = 1500.0,
+                totalDiscountGiven = 300.0,
+                restaurantId = "rest-b"
+            ),
+            CampaignRecord(
+                id = "CAMP-3",
+                name = "Summer Launch",
+                promoCode = "SUMMER15",
+                status = "ended",
+                redemptionsCount = 0,
+                revenueGenerated = 0.0,
+                totalDiscountGiven = 0.0,
+                restaurantId = "rest-a"
+            )
+        )
+
+        val summary = MarketingCampaignHelper.computeSummary(campaigns)
+        assertEquals(1, summary.activeCampaigns)
+        assertEquals(17, summary.totalRedemptions)
+        assertEquals(11300.0, summary.revenueGenerated, 0.01)
+        assertEquals(2260.0, summary.discountGiven, 0.01)
+
+        assertEquals(1, MarketingCampaignHelper.filter(campaigns, "BIRYANI20", "all").size)
+        assertEquals(1, MarketingCampaignHelper.filter(campaigns, "", "paused").size)
+        assertEquals(2, MarketingCampaignHelper.filter(campaigns, "", "all", "rest-a").size)
+    }
+
+    @Test
+    fun testAlertCenterHelperMetricsFiltersAndExpiry() {
+        val alerts = listOf(
+            AlertRecord(
+                id = "al-1",
+                title = "Expired Ingredient Warning",
+                message = "Paneer shelf-life expired",
+                category = "Inventory",
+                severity = "critical",
+                source = "Expiry Watcher",
+                read = false,
+                resolved = false
+            ),
+            AlertRecord(
+                id = "al-2",
+                title = "Customer Escalation",
+                message = "Table 3 cold starter",
+                category = "Customers",
+                severity = "critical",
+                source = "Guest Feedback",
+                read = true,
+                resolved = true
+            ),
+            AlertRecord(
+                id = "al-3",
+                title = "Low Milk Stock",
+                message = "2L remaining",
+                category = "Inventory",
+                severity = "warning",
+                source = "Stock Threshold",
+                read = false,
+                resolved = false
+            )
+        )
+
+        val summary = AlertCenterHelper.computeSummary(alerts)
+        assertEquals(3, summary.totalLogged)
+        assertEquals(1, summary.criticalPending) // al-2 is resolved so only al-1
+        assertEquals(2, summary.unreadAlerts)
+        assertEquals(1, summary.resolvedCount)
+        assertEquals(1, summary.expiryCount)
+
+        // Default unresolved view excludes al-2
+        assertEquals(2, AlertCenterHelper.filter(alerts, "", "unresolved", "all", "all").size)
+        assertEquals(1, AlertCenterHelper.filter(alerts, "", "unresolved", "Inventory", "critical").size)
+        assertEquals(1, AlertCenterHelper.filter(alerts, "Table 3", "all", "all", "all").size)
+    }
+
+    @Test
+    fun testBusinessReportsBuilder12TypesAndCsvExcelExports() {
+        assertEquals(12, BusinessReportsBuilder.REPORT_OPTIONS.size)
+        val nowMs = 1796299200000L // Dec 2026
+        val orders = listOf(
+            OrderRecord(
+                id = "ORD-20261203-01",
+                customerName = "Geetha Krishna Kumbha",
+                customerPhone = "9876543210",
+                tableNumber = "2",
+                subtotal = 50000.0, // ₹500.00
+                tax = 2500.0,       // ₹25.00
+                discount = 5000.0,  // ₹50.00
+                total = 47500.0,    // ₹475.00
+                paymentStatus = "paid",
+                status = "COMPLETED",
+                createdAt = "2026-12-03T10:00:00Z"
+            ),
+            OrderRecord(
+                id = "ORD-20261203-02",
+                customerName = "Walk-in",
+                subtotal = 20000.0,
+                tax = 1000.0,
+                total = 21000.0,
+                status = "CANCELLED",
+                createdAt = "2026-12-03T11:00:00Z"
+            )
+        )
+        val restaurants = listOf(
+            RestaurantDetailRecord(id = "rest-1", name = "Paradise Biryani", city = "Hyderabad", planTier = "pro", status = "active")
+        )
+        val branches = listOf(
+            BranchRecord(id = "br-1", name = "Banjara Hills", city = "Hyderabad", tenantId = "rest-1", isActive = true)
+        )
+
+        val salesPayload = BusinessReportsBuilder.build(
+            type = "sales",
+            periodPreset = "today",
+            orders = orders,
+            restaurants = restaurants,
+            branches = branches,
+            inventory = emptyList(),
+            staffList = emptyList(),
+            reservations = emptyList(),
+            feedbacks = emptyList(),
+            transactions = emptyList(),
+            nowMs = nowMs
+        )
+        assertEquals("Sales Performance Report", salesPayload.title)
+        assertEquals(9, salesPayload.headers.size)
+        assertEquals(2, salesPayload.rows.size)
+        assertEquals("ORD-20261203-01", salesPayload.rows[0][0])
+
+        val csv = BusinessReportsBuilder.toCsvString(salesPayload.headers, salesPayload.rows)
+        assertTrue(csv.contains("\"ORDER ID\""))
+        assertTrue(csv.contains("\"ORD-20261203-01\""))
+
+        val excel = BusinessReportsBuilder.toExcelXmlString(salesPayload.title, salesPayload.headers, salesPayload.rows)
+        assertTrue(excel.contains("<Workbook"))
+        assertTrue(excel.contains("ORD-20261203-01"))
+
+        val restPayload = BusinessReportsBuilder.build(
+            type = "restaurant",
+            periodPreset = "month",
+            orders = orders,
+            restaurants = restaurants,
+            branches = branches,
+            inventory = emptyList(),
+            staffList = emptyList(),
+            reservations = emptyList(),
+            feedbacks = emptyList(),
+            transactions = emptyList(),
+            nowMs = nowMs
+        )
+        assertEquals(2, restPayload.rows.size)
+        assertTrue(restPayload.rows[1][1].contains("Banjara Hills"))
+
+        val cancelPayload = BusinessReportsBuilder.build(
+            type = "cancellations",
+            periodPreset = "month",
+            orders = orders,
+            restaurants = restaurants,
+            branches = branches,
+            inventory = emptyList(),
+            staffList = emptyList(),
+            reservations = emptyList(),
+            feedbacks = emptyList(),
+            transactions = emptyList(),
+            nowMs = nowMs
+        )
+        assertEquals(1, cancelPayload.rows.size)
+    }
+
+    @Test
+    fun testBranchTransfersHelperMetricsAndFiltering() {
+        val list = listOf(
+            BranchTransferRecord(
+                id = "TRF-101",
+                sourceRestaurantId = "rest-1",
+                sourceRestaurantName = "Paradise Biryani",
+                destRestaurantId = "br-2",
+                destRestaurantName = "Banjara Hills",
+                itemName = "Basmati Rice",
+                quantity = 25.0,
+                unit = "kg",
+                status = "Requested"
+            ),
+            BranchTransferRecord(
+                id = "TRF-102",
+                sourceRestaurantId = "rest-1",
+                sourceRestaurantName = "Paradise Biryani",
+                destRestaurantId = "br-3",
+                destRestaurantName = "Jubilee Hills",
+                itemName = "Paneer",
+                quantity = 10.0,
+                unit = "kg",
+                status = "Dispatched"
+            ),
+            BranchTransferRecord(
+                id = "TRF-103",
+                sourceRestaurantId = "br-2",
+                sourceRestaurantName = "Banjara Hills",
+                destRestaurantId = "rest-1",
+                destRestaurantName = "Paradise Biryani",
+                itemName = "Saffron",
+                quantity = 1.0,
+                unit = "kg",
+                status = "Completed"
+            )
+        )
+
+        val summary = BranchTransfersHelper.computeSummary(list)
+        assertEquals(3, summary.totalTransfers)
+        assertEquals(1, summary.pendingApproval)
+        assertEquals(1, summary.inTransit)
+        assertEquals(1, summary.completed)
+
+        assertEquals(1, BranchTransfersHelper.filter(list, "Paneer", "all").size)
+        assertEquals(1, BranchTransfersHelper.filter(list, "", "Completed").size)
+        assertEquals(2, BranchTransfersHelper.filter(list, "", "all", "br-2").size)
+    }
 }
 
 

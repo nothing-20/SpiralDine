@@ -8,6 +8,7 @@ import {
   query,
   where,
   getDocs,
+  onSnapshot,
   orderBy,
 } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
@@ -180,8 +181,29 @@ export const OwnerStaffManager: React.FC = () => {
   }, [user?.tenantId]);
 
   useEffect(() => {
-    fetchEmployees();
-  }, [fetchEmployees]);
+    if (!user?.tenantId) return;
+    setIsLoading(true);
+    const empRef = collection(db, 'employees');
+    const q = query(empRef, where('tenantId', '==', user.tenantId));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list: IEmployee[] = snap.docs
+          .map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<IEmployee, 'id'>),
+          }))
+          .sort((a, b) => new Date(b.invitedAt || 0).getTime() - new Date(a.invitedAt || 0).getTime());
+        setEmployees(list);
+        setIsLoading(false);
+      },
+      (err) => {
+        console.error('[OwnerStaffManager] Live roster sync error:', err);
+        fetchEmployees();
+      }
+    );
+    return () => unsub();
+  }, [user?.tenantId, fetchEmployees]);
 
   const validateForm = () => {
     const next: Partial<IInviteForm> = {};

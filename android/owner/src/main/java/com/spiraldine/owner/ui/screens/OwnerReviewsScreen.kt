@@ -2,6 +2,7 @@ package com.spiraldine.owner.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,10 +17,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,9 +31,23 @@ import com.spiraldine.owner.data.model.ReviewSummaryCalculator
 import com.spiraldine.owner.theme.*
 import com.spiraldine.owner.ui.components.OwnerCard
 import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+
+private val WebDarkForest = Color(0xFF12352D)
+private val WebVerifiedBg = Color(0xFFEAF7EE)
+private val WebVerifiedBorder = Color(0xFFC6ECD2)
+private val WebVerifiedText = Color(0xFF16845B)
+private val WebCoralAccent = Color(0xFFC9533B)
+private val WebCoralSoftBg = Color(0xFFFDF0EC)
+private val WebCoralBorder = Color(0xFFF9D6CD)
+private val WebWarmCream = Color(0xFFFFF8F2)
+private val WebWarmBorder = Color(0xFFEEE7E1)
+private val WebGoldStar = Color(0xFFF4B942)
+private val WebDarkGold = Color(0xFFD98B00)
+private val WebSoftBlueBg = Color(0xFFEAF2FB)
+private val WebSoftBlueBorder = Color(0xFFCBE0F7)
+private val WebBlueText = Color(0xFF1D5D9B)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -43,6 +60,7 @@ fun OwnerReviewsScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedStarFilter by remember { mutableIntStateOf(0) } // 0 = All Stars
     var sortBy by remember { mutableStateOf("newest") } // newest, oldest, highest, lowest
+    var sortMenuExpanded by remember { mutableStateOf(false) }
 
     var deleteTarget by remember { mutableStateOf<ReviewRecord?>(null) }
     var showPurgeDialog by remember { mutableStateOf(false) }
@@ -50,23 +68,14 @@ fun OwnerReviewsScreen(
     val summary = remember(reviews) { ReviewSummaryCalculator.calculate(reviews) }
 
     val filteredReviews = remember(reviews, searchQuery, selectedStarFilter, sortBy) {
-        val base = reviews.filter { rev ->
-            val q = searchQuery.trim().lowercase()
-            val matchesSearch = q.isBlank() ||
-                rev.customerName.lowercase().contains(q) ||
-                rev.comments.lowercase().contains(q) ||
-                rev.orderId.lowercase().contains(q) ||
-                rev.tableNumber.lowercase().contains(q)
+        ReviewSummaryCalculator.filterAndSort(reviews, searchQuery, selectedStarFilter, sortBy)
+    }
 
-            val matchesStar = selectedStarFilter == 0 || rev.rating == selectedStarFilter
-            matchesSearch && matchesStar
-        }
-        when (sortBy) {
-            "oldest" -> base.sortedBy { it.createdAt }
-            "highest" -> base.sortedWith(compareByDescending<ReviewRecord> { it.rating }.thenByDescending { it.createdAt })
-            "lowest" -> base.sortedWith(compareBy<ReviewRecord> { it.rating }.thenByDescending { it.createdAt })
-            else -> base.sortedByDescending { it.createdAt }
-        }
+    val sortLabel = when (sortBy) {
+        "oldest" -> "Oldest First"
+        "highest" -> "Highest Rating"
+        "lowest" -> "Lowest Rating"
+        else -> "Newest First"
     }
 
     Scaffold(
@@ -85,18 +94,18 @@ fun OwnerReviewsScreen(
                 },
                 actions = {
                     Surface(
-                        color = SuccessGreenLight,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, ForestGreen.copy(alpha = 0.25f)),
+                        color = WebVerifiedBg,
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, WebVerifiedBorder),
                         modifier = Modifier.padding(end = 10.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(12.dp))
-                            Text("Live Stream", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = ForestGreen)
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = WebVerifiedText, modifier = Modifier.size(12.dp))
+                            Text("Live Reviews Stream", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = WebVerifiedText)
                         }
                     }
                 },
@@ -112,56 +121,40 @@ fun OwnerReviewsScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Header Banner + Purge Test Reviews
+            // 1. Header Banner + Purge Test Reviews Action
             item {
                 OwnerCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color(0xFF12352D),
+                                shape = RoundedCornerShape(14.dp),
+                                color = WebDarkForest,
                                 modifier = Modifier.size(42.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Star, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(22.dp))
+                                    Icon(Icons.Default.Star, contentDescription = null, tint = WebDarkGold, modifier = Modifier.size(22.dp))
                                 }
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Customer Reviews", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = TextPrimary)
-                                Text("See what your customers think about their dining experience.", fontSize = 11.sp, color = TextSecondary)
+                                Text("Customer Reviews", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = TextPrimary)
+                                Text(
+                                    "See what your customers think about their dining experience.",
+                                    fontSize = 11.sp,
+                                    color = TextSecondary
+                                )
                             }
                         }
 
                         if (reviews.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            OutlinedButton(
+                                onClick = { showPurgeDialog = true },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.35f)),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                             ) {
-                                OutlinedButton(
-                                    onClick = { showPurgeDialog = true },
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.35f)),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = DangerRed, modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Purge Test Reviews", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DangerRed)
-                                }
-
-                                Surface(
-                                    color = SuccessGreenLight,
-                                    shape = RoundedCornerShape(16.dp),
-                                    border = BorderStroke(1.dp, ForestGreen.copy(alpha = 0.25f))
-                                ) {
-                                    Text(
-                                        "Live Reviews Stream",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = ForestGreen,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                    )
-                                }
+                                Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = DangerRed, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text("Purge Test Reviews", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = DangerRed)
                             }
                         }
                     }
@@ -172,72 +165,178 @@ fun OwnerReviewsScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ReviewKpiCard(
-                            title = "AVERAGE RATING",
-                            value = if (summary.totalReviews > 0) "${String.format(Locale.US, "%.1f", summary.averageRating)} / 5.0" else "—",
-                            subtitle = "Based on ${summary.totalReviews} verified reviews",
-                            icon = Icons.Default.Star,
-                            accent = WarningAmber,
+                        // KPI 1: Average Rating
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = SurfaceWhite,
+                            border = BorderStroke(1.dp, DividerStroke),
                             modifier = Modifier.weight(1f)
-                        )
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("AVERAGE RATING", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = TextSecondary, modifier = Modifier.weight(1f))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color(0xFFFFF4DC))
+                                            .border(1.dp, Color(0xFFFDE6B0), RoundedCornerShape(8.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Default.Star, contentDescription = null, tint = WebDarkGold, modifier = Modifier.size(15.dp))
+                                    }
+                                }
+                                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        if (summary.totalReviews > 0) String.format(Locale.US, "%.1f", summary.averageRating) else "—",
+                                        fontSize = 24.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = TextPrimary
+                                    )
+                                    Text(
+                                        if (summary.totalReviews > 0) "/ 5.0" else "No ratings",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextSecondary,
+                                        modifier = Modifier.padding(bottom = 3.dp)
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    val filled = Math.round(summary.averageRating).toInt()
+                                    (1..5).forEach { idx ->
+                                        Icon(
+                                            imageVector = if (idx <= filled) Icons.Default.Star else Icons.Outlined.StarOutline,
+                                            contentDescription = null,
+                                            tint = if (idx <= filled) WebGoldStar else DividerStroke,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                }
+                                HorizontalDivider(color = DividerStroke)
+                                val reviewWord = if (summary.totalReviews == 1) "review" else "reviews"
+                                Text(
+                                    "Based on ${summary.totalReviews} verified $reviewWord",
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        // KPI 2: Total Reviews
                         ReviewKpiCard(
                             title = "TOTAL REVIEWS",
                             value = "${summary.totalReviews}",
+                            valueColor = TextPrimary,
                             subtitle = "Customer submissions",
+                            footerText = "100% verified dining orders",
+                            footerColor = WebBlueText,
                             icon = Icons.Outlined.ChatBubbleOutline,
-                            accent = InfoBlue,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ReviewKpiCard(
-                            title = "REPEAT RATE",
-                            value = if (summary.totalReviews > 0) "${summary.repeatRatePct}%" else "—",
-                            subtitle = "Would dine again",
-                            icon = Icons.Outlined.ThumbUp,
-                            accent = ForestGreen,
-                            modifier = Modifier.weight(1f)
-                        )
-                        ReviewKpiCard(
-                            title = "PENDING REVIEWS",
-                            value = "${summary.pendingReviewsCount}",
-                            subtitle = if (summary.pendingReviewsCount == 0) "All reviews resolved" else "Awaiting follow-up",
-                            icon = Icons.Outlined.Schedule,
-                            accent = DangerRed,
+                            iconBg = WebSoftBlueBg,
+                            iconBorder = WebSoftBlueBorder,
+                            iconTint = WebBlueText,
                             modifier = Modifier.weight(1f)
                         )
                     }
 
-                    // Rating Breakdown Distribution Card
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // KPI 3: Repeat Rate
+                        ReviewKpiCard(
+                            title = "REPEAT RATE",
+                            value = if (summary.totalReviews > 0) "${summary.repeatRatePct}%" else "—",
+                            valueColor = WebVerifiedText,
+                            subtitle = "Would dine again",
+                            footerText = "Positive revisit intention",
+                            footerColor = WebVerifiedText,
+                            icon = Icons.Outlined.ThumbUp,
+                            iconBg = WebVerifiedBg,
+                            iconBorder = WebVerifiedBorder,
+                            iconTint = WebVerifiedText,
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        // KPI 4: Pending Reviews
+                        ReviewKpiCard(
+                            title = "PENDING REVIEWS",
+                            value = "${summary.pendingReviewsCount}",
+                            valueColor = WebCoralAccent,
+                            subtitle = "Awaiting follow-up",
+                            footerText = if (summary.pendingReviewsCount == 0) "All reviews resolved" else "Requires management review",
+                            footerColor = WebCoralAccent,
+                            icon = Icons.Outlined.Schedule,
+                            iconBg = WebCoralSoftBg,
+                            iconBorder = WebCoralBorder,
+                            iconTint = WebCoralAccent,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    // KPI 5: Rating Breakdown Distribution Card
                     OwnerCard(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 2.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("RATING BREAKDOWN", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
-                                Text("Distribution", fontSize = 10.sp, color = TextSecondary)
+                                Text("Distribution", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
                             }
+                            HorizontalDivider(color = DividerStroke)
                             listOf(5, 4, 3, 2, 1).forEach { star ->
                                 val count = summary.starCounts[star] ?: 0
                                 val pct = summary.starPercentages[star] ?: 0
+                                val fraction = (pct / 100f).coerceIn(0f, 1f)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text("${star}★", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextPrimary, modifier = Modifier.width(24.dp))
-                                    LinearProgressIndicator(
-                                        progress = { (pct / 100f).coerceIn(0f, 1f) },
+                                    Text(
+                                        "${star}★",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextPrimary,
+                                        modifier = Modifier.width(24.dp)
+                                    )
+                                    Box(
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(7.dp)
-                                            .clip(RoundedCornerShape(4.dp)),
-                                        color = if (star >= 4) WarningAmber else if (star == 3) InfoBlue else DangerRed,
-                                        trackColor = CreamBeige
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(WebWarmCream)
+                                            .border(0.75.dp, WebWarmBorder, RoundedCornerShape(4.dp))
+                                    ) {
+                                        if (fraction > 0f) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxHeight()
+                                                    .fillMaxWidth(fraction)
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(
+                                                        Brush.horizontalGradient(
+                                                            listOf(Color(0xFFFBBF24), Color(0xFFE85D3F))
+                                                        )
+                                                    )
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        "$count",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextSecondary,
+                                        textAlign = TextAlign.End,
+                                        modifier = Modifier.width(26.dp)
                                     )
-                                    Text("$count", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextSecondary, modifier = Modifier.width(24.dp))
                                 }
                             }
                         }
@@ -246,25 +345,27 @@ fun OwnerReviewsScreen(
             }
 
             // 3. Experience Categories Bar (Food | Service | Cleanliness | Ambience)
-            item {
-                OwnerCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("EXPERIENCE CATEGORIES:", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            CategoryAvgBadge("Food", summary.avgFood, TerracottaOrange)
-                            CategoryAvgBadge("Service", summary.avgService, WarningAmber)
-                            CategoryAvgBadge("Cleanliness", summary.avgCleanliness, ForestGreen)
-                            CategoryAvgBadge("Ambience", summary.avgAmbience, Color(0xFF7C3AED))
+            if (reviews.isNotEmpty()) {
+                item {
+                    OwnerCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("EXPERIENCE CATEGORIES:", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                CategoryAvgBadge("Food", summary.avgFood, Icons.Outlined.Restaurant, Color(0xFFE85D3F))
+                                CategoryAvgBadge("Service", summary.avgService, Icons.Outlined.AutoAwesome, Color(0xFFF59E0B))
+                                CategoryAvgBadge("Cleanliness", summary.avgCleanliness, Icons.Outlined.VerifiedUser, Color(0xFF16A34A))
+                                CategoryAvgBadge("Ambience", summary.avgAmbience, Icons.Outlined.VolunteerActivism, Color(0xFF6366F1))
+                            }
                         }
                     }
                 }
             }
 
-            // 4. Search, Wrapping Star Filters, Sort Options & Count Summary
+            // 4. Search, Compact Rating Filter Pills, Sort Dropdown & Results Summary
             item {
                 OwnerCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -273,6 +374,13 @@ fun OwnerReviewsScreen(
                             onValueChange = { searchQuery = it },
                             placeholder = { Text("Search reviews, diner name, order ID...", fontSize = 12.sp) },
                             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp)) },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(Icons.Default.Close, contentDescription = "Clear search", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
@@ -283,55 +391,80 @@ fun OwnerReviewsScreen(
                             )
                         )
 
-                        // Wrapping Star Filters (All Stars, 5★ .. 1★)
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        // Compact Star Filter Pills Container (matches Web rounded pill bar)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = BackgroundLight,
+                            border = BorderStroke(1.dp, DividerStroke),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            listOf(0 to "All Stars", 5 to "5★", 4 to "4★", 3 to "3★", 2 to "2★", 1 to "1★").forEach { (stars, label) ->
-                                val isSelected = selectedStarFilter == stars
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = { selectedStarFilter = stars },
-                                    label = { Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = Color(0xFF12352D),
-                                        selectedLabelColor = Color.White
-                                    )
-                                )
+                            FlowRow(
+                                modifier = Modifier.padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                listOf(0 to "All Stars", 5 to "5★", 4 to "4★", 3 to "3★", 2 to "2★", 1 to "1★").forEach { (stars, label) ->
+                                    val isSelected = selectedStarFilter == stars
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (isSelected) WebDarkForest else Color.Transparent,
+                                        modifier = Modifier.clickable { selectedStarFilter = stars }
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isSelected) Color.White else TextSecondary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
 
-                        // Sort Pills
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Sort:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        // Compact Sort Dropdown Row
+                        Box {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = BackgroundLight,
+                                border = BorderStroke(1.dp, DividerStroke),
+                                modifier = Modifier.clickable { sortMenuExpanded = true }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(Icons.Default.SwapVert, contentDescription = null, tint = WebCoralAccent, modifier = Modifier.size(15.dp))
+                                    Text("Sort:", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                                    Text(sortLabel, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = sortMenuExpanded,
+                                onDismissRequest = { sortMenuExpanded = false }
+                            ) {
                                 listOf(
                                     "newest" to "Newest First",
-                                    "oldest" to "Oldest",
-                                    "highest" to "Highest ★",
-                                    "lowest" to "Lowest ★"
+                                    "oldest" to "Oldest First",
+                                    "highest" to "Highest Rating",
+                                    "lowest" to "Lowest Rating"
                                 ).forEach { (key, label) ->
-                                    val sel = sortBy == key
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (sel) TerracottaOrangeLight else CreamBeige,
-                                        border = BorderStroke(1.dp, if (sel) TerracottaOrange else DividerStroke),
-                                        modifier = Modifier.clickable { sortBy = key }
-                                    ) {
-                                        Text(
-                                            label,
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (sel) TerracottaOrange else TextPrimary,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                label,
+                                                fontSize = 12.sp,
+                                                fontWeight = if (sortBy == key) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (sortBy == key) WebDarkForest else TextPrimary
+                                            )
+                                        },
+                                        onClick = {
+                                            sortBy = key
+                                            sortMenuExpanded = false
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -342,17 +475,22 @@ fun OwnerReviewsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            val suffix = buildString {
+                                if (selectedStarFilter != 0) append(" (${selectedStarFilter}★ only)")
+                                if (searchQuery.isNotBlank()) append(" matching \"${searchQuery.trim()}\"")
+                            }
                             Text(
-                                "Showing ${filteredReviews.size} of ${reviews.size} reviews",
+                                "Showing ${filteredReviews.size} of ${reviews.size} reviews$suffix",
                                 fontSize = 11.sp,
                                 color = TextSecondary,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
                             )
                             if (selectedStarFilter != 0 || searchQuery.isNotBlank()) {
                                 Text(
                                     "Reset filters",
                                     fontSize = 11.sp,
-                                    color = TerracottaOrange,
+                                    color = WebCoralAccent,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.clickable {
                                         selectedStarFilter = 0
@@ -365,17 +503,74 @@ fun OwnerReviewsScreen(
                 }
             }
 
-            // 5. Reviews List
-            if (filteredReviews.isEmpty()) {
+            // 5. Reviews List / Empty States
+            if (reviews.isEmpty()) {
                 item {
                     OwnerCard(modifier = Modifier.fillMaxWidth()) {
-                        Box(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(32.dp),
-                            contentAlignment = Alignment.Center
+                                .padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text("No reviews match your filter", color = TextSecondary, fontSize = 13.sp)
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(WebWarmCream)
+                                    .border(1.dp, WebWarmBorder, RoundedCornerShape(16.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Star, contentDescription = null, tint = WebGoldStar, modifier = Modifier.size(28.dp))
+                            }
+                            Text("No customer reviews yet.", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            Text(
+                                "When customers submit reviews, they will appear here. Guest ratings from digital receipts and dining feedback will be automatically synced in real time.",
+                                fontSize = 11.5.sp,
+                                color = TextSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            } else if (filteredReviews.isEmpty()) {
+                item {
+                    OwnerCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(BackgroundLight)
+                                    .border(1.dp, DividerStroke, RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(22.dp))
+                            }
+                            Text("No reviews match your filters", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            Text(
+                                "Try adjusting your search keywords or select \"All Stars\" to see all customer feedback.",
+                                fontSize = 11.5.sp,
+                                color = TextSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                            Button(
+                                onClick = {
+                                    selectedStarFilter = 0
+                                    searchQuery = ""
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = WebDarkForest),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Clear Filters", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -391,10 +586,16 @@ fun OwnerReviewsScreen(
     }
 
     if (deleteTarget != null) {
+        val targetOrder = ReviewSummaryCalculator.formatOrderId(deleteTarget?.orderId.orEmpty()).ifBlank { "Direct" }
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("Delete Review?", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
-            text = { Text("Delete review from ${deleteTarget?.customerName}? This removes it from Firestore.", fontSize = 12.5.sp) },
+            title = { Text("Delete Customer Review?", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
+            text = {
+                Text(
+                    "Are you sure you want to permanently delete this review for Order #$targetOrder from Firestore?",
+                    fontSize = 12.5.sp
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
@@ -403,7 +604,7 @@ fun OwnerReviewsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = DangerRed)
                 ) {
-                    Text("Delete", fontWeight = FontWeight.Bold)
+                    Text("Delete Review", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -416,11 +617,11 @@ fun OwnerReviewsScreen(
         val testCount = remember(reviews) { reviews.count { ReviewSummaryCalculator.isTestReview(it) } }
         AlertDialog(
             onDismissRequest = { showPurgeDialog = false },
-            title = { Text("Purge Test Reviews?", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
+            title = { Text("Purge All Test Reviews?", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
             text = {
                 Text(
-                    if (testCount > 0) "Remove $testCount test/sample review(s) from Firestore?"
-                    else "No sample/test reviews detected right now.",
+                    if (testCount > 0) "Remove $testCount test/sample review(s) from Firestore? Only genuine diner reviews will remain."
+                    else "No sample or test reviews detected right now.",
                     fontSize = 12.5.sp
                 )
             },
@@ -433,7 +634,7 @@ fun OwnerReviewsScreen(
                     enabled = testCount > 0,
                     colors = ButtonDefaults.buttonColors(containerColor = DangerRed)
                 ) {
-                    Text("Purge Now", fontWeight = FontWeight.Bold)
+                    Text("Purge Test Reviews", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -447,18 +648,23 @@ fun OwnerReviewsScreen(
 private fun ReviewKpiCard(
     title: String,
     value: String,
+    valueColor: Color,
     subtitle: String,
+    footerText: String,
+    footerColor: Color,
     icon: ImageVector,
-    accent: Color,
+    iconBg: Color,
+    iconBorder: Color,
+    iconTint: Color,
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = SurfaceWhite,
         border = BorderStroke(1.dp, DividerStroke),
         modifier = modifier
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -467,34 +673,43 @@ private fun ReviewKpiCard(
                 Text(title, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = TextSecondary, modifier = Modifier.weight(1f))
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(28.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(accent.copy(alpha = 0.14f)),
+                        .background(iconBg)
+                        .border(1.dp, iconBorder, RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
+                    Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(15.dp))
                 }
             }
-            Text(value, fontSize = 18.sp, fontWeight = FontWeight.Black, color = TextPrimary)
-            Text(subtitle, fontSize = 10.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, fontSize = 24.sp, fontWeight = FontWeight.Black, color = valueColor)
+            Text(subtitle, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            HorizontalDivider(color = DividerStroke)
+            Text(footerText, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = footerColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
-private fun CategoryAvgBadge(label: String, avg: Double, accent: Color) {
+private fun CategoryAvgBadge(label: String, avg: Double, icon: ImageVector, iconTint: Color) {
     Surface(
-        color = accent.copy(alpha = 0.10f),
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f))
+        color = WebWarmCream,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, WebWarmBorder)
     ) {
-        Text(
-            "$label: ${String.format(Locale.US, "%.1f", avg)} / 5",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextPrimary,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(13.dp))
+            Text(
+                "$label: ${String.format(Locale.US, "%.1f", avg)} / 5",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary
+            )
+        }
     }
 }
 
@@ -504,17 +719,24 @@ private fun ReviewCard(
     review: ReviewRecord,
     onDeleteClick: () -> Unit
 ) {
-    val initialChar = review.customerName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "G"
+    val displayName = remember(review.isAnonymous, review.customerName) {
+        ReviewSummaryCalculator.effectiveDisplayName(review)
+    }
+    val initialChar = displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "G"
     val formattedDate = remember(review.createdAt) { formatReviewTimestamp(review.createdAt) }
+    val cleanOrderId = remember(review.orderId) { ReviewSummaryCalculator.formatOrderId(review.orderId) }
+    val cleanTable = remember(review.tableNumber) { ReviewSummaryCalculator.formatTableLabel(review.tableNumber) }
+
     val subtitleParts = buildList {
-        if (review.orderId.isNotBlank()) add("Order #${review.orderId}")
+        if (cleanOrderId.isNotBlank()) add("Order #$cleanOrderId")
         if (formattedDate.isNotBlank()) add(formattedDate)
-        if (review.tableNumber.isNotBlank()) add("Table ${review.tableNumber}")
-        else if (review.diningOption.isNotBlank()) add(review.diningOption)
+        if (cleanTable.isNotBlank()) add("Table $cleanTable")
     }.joinToString(" • ")
 
+    val validComment = remember(review.comments) { ReviewSummaryCalculator.validCommentOrNull(review.comments) }
+
     OwnerCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -526,29 +748,58 @@ private fun ReviewCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(38.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(TerracottaOrangeLight),
+                            .background(if (review.isAnonymous) Color(0xFFF1F5F9) else WebWarmCream)
+                            .border(
+                                1.dp,
+                                if (review.isAnonymous) Color(0xFFE2E8F0) else WebWarmBorder,
+                                RoundedCornerShape(10.dp)
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(initialChar, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = TerracottaOrange)
+                        if (review.isAnonymous) {
+                            Icon(Icons.Outlined.Shield, contentDescription = null, tint = Color(0xFF475569), modifier = Modifier.size(16.dp))
+                        } else {
+                            Text(initialChar, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = Color(0xFFE85D3F))
+                        }
                     }
                     Spacer(modifier = Modifier.width(10.dp))
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(review.customerName, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = TextPrimary)
-                            if (review.orderId.isNotBlank()) {
-                                Surface(color = SuccessGreenLight, shape = RoundedCornerShape(6.dp)) {
-                                    Text(
-                                        "Verified",
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = ForestGreen,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
+                            Text(displayName, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = TextPrimary)
+                            if (review.isAnonymous) {
+                                Surface(
+                                    color = Color(0xFFF1F5F9),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.Shield, contentDescription = null, tint = Color(0xFF475569), modifier = Modifier.size(10.dp))
+                                        Text("Anonymous", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    color = WebVerifiedBg,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, WebVerifiedBorder)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.HowToReg, contentDescription = null, tint = WebVerifiedText, modifier = Modifier.size(10.dp))
+                                        Text("Verified", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = WebVerifiedText)
+                                    }
                                 }
                             }
                         }
@@ -558,19 +809,30 @@ private fun ReviewCard(
                     }
                 }
 
+                Spacer(modifier = Modifier.width(6.dp))
+
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Surface(
-                        color = WarningAmberLight,
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, WarningYellow.copy(alpha = 0.35f))
+                        color = WebWarmCream,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, WebWarmBorder)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            horizontalArrangement = Arrangement.spacedBy(1.5.dp)
                         ) {
-                            Icon(Icons.Default.Star, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(12.dp))
-                            Text("${review.rating}.0", fontSize = 11.sp, fontWeight = FontWeight.Black, color = TextPrimary)
+                            (1..5).forEach { s ->
+                                val filled = s <= review.rating
+                                Icon(
+                                    imageVector = if (filled) Icons.Default.Star else Icons.Outlined.StarOutline,
+                                    contentDescription = null,
+                                    tint = if (filled) WebDarkGold else Color(0xFFDAD2CA),
+                                    modifier = Modifier.size(11.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("${review.rating}.0", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                         }
                     }
                     IconButton(onClick = onDeleteClick, modifier = Modifier.size(28.dp)) {
@@ -579,40 +841,63 @@ private fun ReviewCard(
                 }
             }
 
-            // Category Pills + Revisit Badge (Food | Service | Clean | Ambience | Would visit again)
+            // Subcategory Scores Chips + "Would visit again" pill
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                MiniScoreChip("Food", review.foodQuality)
-                MiniScoreChip("Service", review.serviceSpeed)
-                MiniScoreChip("Clean", review.cleanliness)
-                MiniScoreChip("Ambience", review.ambience)
+                if (review.foodQuality in 1..5) {
+                    MiniScoreChip("Food", review.foodQuality, Icons.Outlined.Restaurant, Color(0xFFB33E26))
+                }
+                if (review.serviceSpeed in 1..5) {
+                    MiniScoreChip("Service", review.serviceSpeed, Icons.Outlined.AutoAwesome, Color(0xFFD97706))
+                }
+                if (review.cleanliness in 1..5) {
+                    MiniScoreChip("Clean", review.cleanliness, Icons.Outlined.VerifiedUser, Color(0xFF047857))
+                }
+                if (review.ambience in 1..5) {
+                    MiniScoreChip("Ambience", review.ambience, Icons.Outlined.VolunteerActivism, Color(0xFF4338CA))
+                }
 
                 if (review.revisitIntention.equals("Yes", true) || review.wouldRecommend) {
-                    Surface(color = SuccessGreenLight, shape = RoundedCornerShape(6.dp)) {
-                        Text(
-                            "Would visit again",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = ForestGreen,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                        )
+                    Surface(
+                        color = WebVerifiedBg,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, WebVerifiedBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = WebVerifiedText, modifier = Modifier.size(11.dp))
+                            Text(
+                                "Would visit again",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = WebVerifiedText
+                            )
+                        }
                     }
                 }
             }
 
+            // Written Comment / Fallback
             Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = CreamBeige,
+                shape = RoundedCornerShape(10.dp),
+                color = if (validComment != null) Color(0xFFF8F6F2) else Color(0xFFF9F9F8),
+                border = BorderStroke(
+                    1.dp,
+                    if (validComment != null) DividerStroke else DividerStroke.copy(alpha = 0.5f)
+                ),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = review.comments.ifBlank { "No written comment" },
+                    text = if (validComment != null) "\"$validComment\"" else "No written comment",
                     fontSize = 12.sp,
-                    color = if (review.comments.isBlank()) TextSecondary else TextPrimary,
-                    fontStyle = if (review.comments.isBlank()) FontStyle.Italic else FontStyle.Normal,
+                    color = if (validComment != null) TextPrimary else TextSecondary,
+                    fontStyle = FontStyle.Italic,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                 )
             }
@@ -621,19 +906,25 @@ private fun ReviewCard(
 }
 
 @Composable
-private fun MiniScoreChip(label: String, score: Int) {
+private fun MiniScoreChip(label: String, score: Int, icon: ImageVector, iconTint: Color) {
     Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = CreamBeige,
+        shape = RoundedCornerShape(8.dp),
+        color = Color(0xFFF8F6F2),
         border = BorderStroke(1.dp, DividerStroke)
     ) {
-        Text(
-            "$label: ${score}★",
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextPrimary,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(11.dp))
+            Text(
+                "$label: ${score}★",
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary
+            )
+        }
     }
 }
 

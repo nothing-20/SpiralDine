@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { 
   collection, 
-  getDocs, 
+  onSnapshot,
   query, 
   where, 
   limit 
@@ -76,208 +76,213 @@ export const OwnerCustomers: React.FC = () => {
   const [selectedCustomer, setSelectedCustomer] = useState<ICustomerAggregated | null>(null);
   const [activeProfileTab, setActiveProfileTab] = useState<'info' | 'orders' | 'reservations' | 'feedback' | 'rewards'>('info');
 
-  // 1. Fetch authentic data and aggregate metrics
+  // 1. Live real-time CRM subscriptions across customers, orders, reservations & reviews
   useEffect(() => {
     if (!user) return;
     setIsLoading(true);
 
-    const loadCustomerCrm = async () => {
-      try {
-        const targetTenant = tenantId || 'default';
-        const customerMap = new Map<string, Partial<ICustomerAggregated> & { orderCount: number }>();
+    const targetTenant = tenantId || 'default';
+    let rootCustomers: any[] = [];
+    let rawOrders: any[] = [];
+    let rawReservations: any[] = [];
+    let rawFeedbacks: any[] = [];
 
-        // 1. Fetch customer profiles from root customers collection
-        try {
-          const custSnap = await getDocs(query(collection(db, 'customers'), limit(150)));
-          custSnap.forEach((d) => {
-            const data = d.data() as ICustomerProfile;
-            const phone = data.phoneNumber || '';
-            const email = data.email || '';
-            const key = data.uid || phone || email;
+    const recomputeCrm = () => {
+      const customerMap = new Map<string, Partial<ICustomerAggregated> & { orderCount: number }>();
 
-            if (key) {
-              customerMap.set(key, {
-                id: d.id,
-                name: data.fullName || data.displayName || 'Customer',
-                phone: phone,
-                email: email,
-                loyaltyPoints: data.loyaltyPoints || data.walletBalance || 0,
-                orderCount: 0,
-                totalSpend: 0,
-                orders: [],
-                reservations: [],
-                feedback: []
-              });
-            }
+      rootCustomers.forEach((data: any) => {
+        const phone = data.phoneNumber || '';
+        const email = data.email || '';
+        const key = data.uid || phone || email;
+        if (key) {
+          customerMap.set(key, {
+            id: data.id,
+            name: data.fullName || data.displayName || 'Customer',
+            phone,
+            email,
+            loyaltyPoints: data.loyaltyPoints || data.walletBalance || 0,
+            orderCount: 0,
+            totalSpend: 0,
+            orders: [],
+            reservations: [],
+            feedback: []
           });
-        } catch (_) {}
+        }
+      });
 
-        // 2. Fetch orders to aggregate authentic spend and frequency
-        try {
-          const ordersSnap = await getDocs(query(collection(db, 'restaurants', targetTenant, 'orders'), limit(300)));
-          ordersSnap.forEach((docSnap) => {
-            const order = { id: docSnap.id, ...docSnap.data() } as any;
+      rawOrders.forEach((order: any) => {
+        if (order.id?.startsWith('ORD-SEED') || (order.orderId && order.orderId.startsWith('ORD-SEED'))) {
+          return;
+        }
+        const rawName = (order.customerName || '').trim();
+        const lowerName = rawName.toLowerCase();
+        const isAnonymousPlaceholder = !order.customerId && !order.phone && !order.customerPhone && (
+          !rawName ||
+          ['guest diner', 'guest', 'walk-in guest', 'walk-in', 'diner guest'].includes(lowerName)
+        );
+        if (isAnonymousPlaceholder) return;
 
-            // Strictly skip any seed or mock orders
-            if (docSnap.id.startsWith('ORD-SEED') || (order.orderId && order.orderId.startsWith('ORD-SEED'))) {
-              return;
-            }
+        const key = order.customerId || order.phone || order.customerPhone || rawName;
+        if (!key) return;
 
-            const rawName = (order.customerName || '').trim();
-            const lowerName = rawName.toLowerCase();
-
-            // Do not create artificial customer CRM entities from anonymous table placeholders
-            const isAnonymousPlaceholder = !order.customerId && !order.phone && !order.customerPhone && (
-              !rawName || 
-              ['guest diner', 'guest', 'walk-in guest', 'walk-in', 'diner guest'].includes(lowerName)
-            );
-            if (isAnonymousPlaceholder) return;
-
-            const key = order.customerId || order.phone || order.customerPhone || rawName;
-            if (!key) return;
-
-            let existing = customerMap.get(key);
-            if (!existing) {
-              existing = {
-                id: key,
-                name: rawName || 'Customer',
-                phone: order.phone || order.customerPhone || '',
-                email: order.email || '',
-                loyaltyPoints: 0,
-                orderCount: 0,
-                totalSpend: 0,
-                orders: [],
-                reservations: [],
-                feedback: []
-              };
-              customerMap.set(key, existing);
-            }
-
-            const rawTotal = Number(order.total || 0);
-            const total = rawTotal;
-            existing.totalSpend = (existing.totalSpend || 0) + total;
-            existing.orderCount = (existing.orderCount || 0) + 1;
-            existing.orders?.push(order);
-
-            // Track last visit
-            const orderDate = order.createdAt || order.updatedAt;
-            if (orderDate && (!existing.lastVisit || new Date(orderDate) > new Date(existing.lastVisit))) {
-              existing.lastVisit = orderDate;
-            }
-          });
-        } catch (_) {}
-
-        // 3. Fetch reservations to enrich booking history
-        try {
-          const resSnap = await getDocs(collection(db, 'restaurants', targetTenant, 'reservations'));
-          resSnap.forEach((docSnap) => {
-            const res = { id: docSnap.id, ...docSnap.data() } as any;
-            const key = res.customerId || res.customerPhone || res.customerName;
-            if (!key) return;
-
-            const existing = customerMap.get(key);
-            if (existing) {
-              existing.reservations?.push(res);
-              if (res.date && (!existing.lastVisit || new Date(res.date) > new Date(existing.lastVisit))) {
-                existing.lastVisit = res.date;
-              }
-            }
-          });
-        } catch (_) {}
-
-        // 4. Fetch satisfaction reviews
-        try {
-          const feedSnap = await getDocs(collection(db, 'restaurants', targetTenant, 'satisfactionRatings'));
-          feedSnap.forEach((docSnap) => {
-            const rev = { id: docSnap.id, ...docSnap.data() } as any;
-            const key = rev.submittedBy || rev.submittedByName;
-            if (!key) return;
-
-            const existing = customerMap.get(key);
-            if (existing) {
-              existing.feedback?.push(rev);
-            }
-          });
-        } catch (_) {}
-
-        // Filter only authentic diners who have real history with this restaurant
-        const tenantDiners = Array.from(customerMap.values()).filter((c) => {
-          const hasOrders = (c.orderCount || 0) > 0;
-          const hasReservations = (c.reservations && c.reservations.length > 0);
-          const hasFeedback = (c.feedback && c.feedback.length > 0);
-          return hasOrders || hasReservations || hasFeedback;
-        });
-
-        // Now compute derived metrics and segments
-        const nowMs = Date.now();
-        const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
-
-        const aggregated: ICustomerAggregated[] = tenantDiners.map((c) => {
-          const visits = c.orderCount || 0;
-          const spend = c.totalSpend || 0;
-          const aov = visits > 0 ? Math.round(spend / visits) : 0;
-
-          // Compute top ordered items from actual order history
-          const itemCounts: Record<string, number> = {};
-          c.orders?.forEach((o) => {
-            o.items?.forEach((item: any) => {
-              const name = item.name || item.itemName;
-              if (name) {
-                itemCounts[name] = (itemCounts[name] || 0) + (item.count || item.quantity || 1);
-              }
-            });
-          });
-          const sortedItems = Object.entries(itemCounts)
-            .sort((a, b) => b[1] - a[1])
-            .map(([name]) => name)
-            .slice(0, 3);
-
-          // Determine customer segment based on authentic frequency
-          const lastVisitMs = c.lastVisit ? new Date(c.lastVisit).getTime() : 0;
-          const isInactive = lastVisitMs > 0 && nowMs - lastVisitMs > thirtyDaysMs;
-
-          let segment: 'New' | 'Returning' | 'Frequent' | 'Inactive' = 'New';
-          if (isInactive) {
-            segment = 'Inactive';
-          } else if (visits >= 5 || spend > 250) {
-            segment = 'Frequent';
-          } else if (visits >= 2) {
-            segment = 'Returning';
-          } else {
-            segment = 'New';
-          }
-
-          return {
-            id: c.id || `CUST-${Math.random().toString(36).substr(2, 6)}`,
-            name: c.name || 'Customer',
-            phone: c.phone || '',
-            email: c.email || '',
-            totalVisits: visits,
-            totalSpend: spend,
-            averageOrderValue: aov,
-            lastVisit: c.lastVisit ? new Date(c.lastVisit).toLocaleDateString() : '—',
-            favoriteRestaurant: '',
-            topItems: sortedItems,
-            loyaltyPoints: c.loyaltyPoints || 0,
-            segment,
-            orders: c.orders || [],
-            reservations: c.reservations || [],
-            feedback: c.feedback || []
+        let existing = customerMap.get(key);
+        if (!existing) {
+          existing = {
+            id: key,
+            name: rawName || 'Customer',
+            phone: order.phone || order.customerPhone || '',
+            email: order.email || '',
+            loyaltyPoints: 0,
+            orderCount: 0,
+            totalSpend: 0,
+            orders: [],
+            reservations: [],
+            feedback: []
           };
+          customerMap.set(key, existing);
+        }
+
+        const total = Number(order.total || 0);
+        existing.totalSpend = (existing.totalSpend || 0) + total;
+        existing.orderCount = (existing.orderCount || 0) + 1;
+        existing.orders?.push(order);
+
+        const orderDate = order.createdAt || order.updatedAt;
+        if (orderDate && (!existing.lastVisit || new Date(orderDate) > new Date(existing.lastVisit))) {
+          existing.lastVisit = orderDate;
+        }
+      });
+
+      rawReservations.forEach((res: any) => {
+        const key = res.customerId || res.customerPhone || res.customerName;
+        if (!key) return;
+        const existing = customerMap.get(key);
+        if (existing) {
+          existing.reservations?.push(res);
+          if (res.date && (!existing.lastVisit || new Date(res.date) > new Date(existing.lastVisit))) {
+            existing.lastVisit = res.date;
+          }
+        }
+      });
+
+      rawFeedbacks.forEach((rev: any) => {
+        const key = rev.submittedBy || rev.submittedByName;
+        if (!key) return;
+        const existing = customerMap.get(key);
+        if (existing) {
+          existing.feedback?.push(rev);
+        }
+      });
+
+      const tenantDiners = Array.from(customerMap.values()).filter((c) => {
+        const hasOrders = (c.orderCount || 0) > 0;
+        const hasReservations = (c.reservations && c.reservations.length > 0);
+        const hasFeedback = (c.feedback && c.feedback.length > 0);
+        return hasOrders || hasReservations || hasFeedback;
+      });
+
+      const nowMs = Date.now();
+      const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+
+      const aggregated: ICustomerAggregated[] = tenantDiners.map((c) => {
+        const visits = c.orderCount || 0;
+        const spend = c.totalSpend || 0;
+        const aov = visits > 0 ? Math.round(spend / visits) : 0;
+
+        const itemCounts: Record<string, number> = {};
+        c.orders?.forEach((o) => {
+          o.items?.forEach((item: any) => {
+            const name = item.name || item.itemName;
+            if (name) {
+              itemCounts[name] = (itemCounts[name] || 0) + (item.count || item.quantity || 1);
+            }
+          });
         });
+        const sortedItems = Object.entries(itemCounts)
+          .sort((a, b) => b[1] - a[1])
+          .map(([name]) => name)
+          .slice(0, 3);
 
-        // Sort by total spend
-        aggregated.sort((a, b) => b.totalSpend - a.totalSpend);
+        const lastVisitMs = c.lastVisit ? new Date(c.lastVisit).getTime() : 0;
+        const isInactive = lastVisitMs > 0 && nowMs - lastVisitMs > thirtyDaysMs;
 
-        setCustomers(aggregated);
-        setIsLoading(false);
-      } catch (err) {
-        console.error('Error loading CRM:', err);
-        setIsLoading(false);
-      }
+        let segment: 'New' | 'Returning' | 'Frequent' | 'Inactive' = 'New';
+        if (isInactive) {
+          segment = 'Inactive';
+        } else if (visits >= 5 || spend > 250) {
+          segment = 'Frequent';
+        } else if (visits >= 2) {
+          segment = 'Returning';
+        } else {
+          segment = 'New';
+        }
+
+        return {
+          id: c.id || `CUST-${Math.random().toString(36).substr(2, 6)}`,
+          name: c.name || 'Customer',
+          phone: c.phone || '',
+          email: c.email || '',
+          totalVisits: visits,
+          totalSpend: spend,
+          averageOrderValue: aov,
+          lastVisit: c.lastVisit ? new Date(c.lastVisit).toLocaleDateString() : '—',
+          favoriteRestaurant: '',
+          topItems: sortedItems,
+          loyaltyPoints: c.loyaltyPoints || 0,
+          segment,
+          orders: c.orders || [],
+          reservations: c.reservations || [],
+          feedback: c.feedback || []
+        };
+      });
+
+      aggregated.sort((a, b) => b.totalSpend - a.totalSpend);
+      setCustomers(aggregated);
+      setIsLoading(false);
     };
 
-    loadCustomerCrm();
+    const unsubCust = onSnapshot(
+      query(collection(db, 'customers'), limit(150)),
+      (snap) => {
+        rootCustomers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        recomputeCrm();
+      },
+      () => {}
+    );
+
+    const unsubOrders = onSnapshot(
+      query(collection(db, 'restaurants', targetTenant, 'orders'), limit(300)),
+      (snap) => {
+        rawOrders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        recomputeCrm();
+      },
+      () => setIsLoading(false)
+    );
+
+    const unsubRes = onSnapshot(
+      collection(db, 'restaurants', targetTenant, 'reservations'),
+      (snap) => {
+        rawReservations = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        recomputeCrm();
+      },
+      () => {}
+    );
+
+    const unsubFeed = onSnapshot(
+      collection(db, 'restaurants', targetTenant, 'satisfactionRatings'),
+      (snap) => {
+        rawFeedbacks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        recomputeCrm();
+      },
+      () => {}
+    );
+
+    return () => {
+      unsubCust();
+      unsubOrders();
+      unsubRes();
+      unsubFeed();
+    };
   }, [user, tenantId]);
 
   // Filtered customers

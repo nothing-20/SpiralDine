@@ -975,13 +975,54 @@ fun OwnerApp(repository: OwnerRepository) {
                 OwnerNavDestination.Promotions -> {
                     OwnerPromotionsScreen(
                         promotions = promotions,
+                        categories = categories,
                         onBack = { navigateBack() },
-                        onAddPromotion = { title, code, type, value, minOrder ->
-                            repository.savePromotion(title, code, type, value, minOrder)
-                            coroutineScope.launch { snackbarHostState.showSnackbar("Offer $code created") }
+                        onSavePromotion = { promo ->
+                            val isEdit = promo.id.isNotBlank()
+                            repository.saveFullPromotion(promo) { ok, err ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) {
+                                            if (isEdit) "Promotion updated successfully!" else "Promotion created and published!"
+                                        } else {
+                                            err ?: "Failed to save promotion"
+                                        }
+                                    )
+                                }
+                            }
                         },
-                        onTogglePromotion = { promoId, currentActive ->
-                            repository.togglePromotion(promoId, currentActive)
+                        onTogglePromotionStatus = { promo ->
+                            repository.togglePromotionStatus(promo) { ok, newStatus ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Promotion ${if (newStatus == "active") "activated" else "paused"}"
+                                        else "Failed to change status"
+                                    )
+                                }
+                            }
+                        },
+                        onDuplicatePromotion = { promo ->
+                            repository.duplicatePromotion(promo) { ok ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Promotion duplicated as Draft" else "Failed to duplicate promotion"
+                                    )
+                                }
+                            }
+                        },
+                        onDeletePromotion = { promo ->
+                            repository.deletePromotion(promo) { ok ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Promotion deleted" else "Failed to delete promotion"
+                                    )
+                                }
+                            }
+                        },
+                        onCodeCopied = { code ->
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar("Copied \"$code\" to clipboard")
+                            }
                         }
                     )
                 }
@@ -1100,19 +1141,24 @@ fun OwnerApp(repository: OwnerRepository) {
                     OwnerBranchTransfersScreen(
                         transfers = branchTransfers,
                         branches = branches,
+                        restaurants = authorizedRestaurants,
                         ingredients = inventory,
                         onBack = { navigateBack() },
                         onCreateTransfer = { transfer ->
-                            repository.saveBranchTransfer(transfer) {
+                            repository.saveBranchTransfer(transfer) { ok ->
                                 coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Transfer requested for ${transfer.itemName}")
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Branch transfer request created" else "Failed to create transfer request"
+                                    )
                                 }
                             }
                         },
                         onUpdateStatus = { transferId, newStatus ->
-                            repository.updateTransferStatus(transferId, newStatus) {
+                            repository.updateTransferStatus(transferId, newStatus) { ok ->
                                 coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Transfer status updated to $newStatus")
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Transfer status updated to $newStatus" else "Failed to update status"
+                                    )
                                 }
                             }
                         }
@@ -1129,11 +1175,34 @@ fun OwnerApp(repository: OwnerRepository) {
                 OwnerNavDestination.Feedback -> {
                     OwnerFeedbackScreen(
                         feedbacks = feedback,
+                        staff = staff,
                         onBack = { navigateBack() },
-                        onUpdateStatus = { feedbackId, newStatus, assignedTo, notes ->
-                            repository.updateFeedbackStatus(feedbackId, newStatus, assignedTo, notes) {
+                        onUpdateStatus = { feedbackId, newStatus, assignedTo, notes, assignedToId ->
+                            repository.updateFeedbackStatus(feedbackId, newStatus, assignedTo, notes, assignedToId) { ok ->
                                 coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Feedback marked as $newStatus")
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Feedback status & resolution recorded"
+                                        else "Failed to update resolution"
+                                    )
+                                }
+                            }
+                        },
+                        onDeleteFeedback = { feedbackId ->
+                            repository.deleteReview(feedbackId) { ok ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Feedback record deleted" else "Failed to delete feedback"
+                                    )
+                                }
+                            }
+                        },
+                        onPurgeTestFeedback = {
+                            repository.purgeTestReviews { ok, count ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Purged $count test feedback record(s)"
+                                        else "Failed to purge test feedback"
+                                    )
                                 }
                             }
                         }
@@ -1167,21 +1236,37 @@ fun OwnerApp(repository: OwnerRepository) {
                 OwnerNavDestination.Marketing -> {
                     OwnerMarketingScreen(
                         campaigns = campaigns,
+                        branches = branches,
                         onBack = { navigateBack() },
                         onSaveCampaign = { campaign ->
-                            repository.saveCampaign(campaign) {
+                            val isEdit = campaign.id.isNotBlank()
+                            repository.saveCampaign(campaign) { ok ->
                                 coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Campaign \"${campaign.name}\" created")
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) {
+                                            if (isEdit) "Campaign updated" else "Campaign created & activated"
+                                        } else {
+                                            "Failed to save campaign"
+                                        }
+                                    )
                                 }
                             }
                         },
-                        onToggleStatus = { campaignId, isActive ->
-                            repository.toggleCampaignStatus(campaignId, isActive)
+                        onUpdateCampaignStatus = { campaign, newStatus ->
+                            repository.updateCampaignStatus(campaign, newStatus) { ok ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Campaign $newStatus" else "Failed to perform campaign action"
+                                    )
+                                }
+                            }
                         },
                         onDeleteCampaign = { campaignId ->
-                            repository.deleteCampaign(campaignId) {
+                            repository.deleteCampaign(campaignId) { ok ->
                                 coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Campaign deleted")
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Campaign deleted" else "Failed to perform campaign action"
+                                    )
                                 }
                             }
                         }
@@ -1191,36 +1276,107 @@ fun OwnerApp(repository: OwnerRepository) {
                 OwnerNavDestination.Alerts -> {
                     OwnerAlertsScreen(
                         alerts = alerts,
+                        staffList = staff,
                         onBack = { navigateBack() },
-                        onMarkRead = { alertId ->
-                            repository.markAlertRead(alertId)
-                        },
-                        onMarkResolved = { alertId ->
-                            repository.markAlertResolved(alertId) {
+                        onMarkAllRead = { ids ->
+                            repository.markAlertsReadBatch(ids) { ok, count ->
                                 coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Alert marked as resolved")
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Marked $count alert(s) as read" else "Failed to mark alerts as read"
+                                    )
                                 }
                             }
                         },
-                        onAssignAlert = { alertId, staffName ->
-                            repository.assignAlert(alertId, staffName) {
+                        onToggleResolved = { alert, newResolved ->
+                            repository.toggleAlertResolved(alert.id, newResolved) { ok ->
                                 coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Alert assigned to $staffName")
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) {
+                                            if (newResolved) "Alert resolved" else "Alert reopened"
+                                        } else {
+                                            "Failed to update resolution status"
+                                        }
+                                    )
                                 }
+                            }
+                        },
+                        onResolveBatch = { ids ->
+                            repository.resolveAlertsBatch(ids) { ok, count ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Resolved $count selected alert(s)" else "Failed to resolve selected alerts"
+                                    )
+                                }
+                            }
+                        },
+                        onAssignAlertStaff = { alert, staffId, staffName ->
+                            repository.assignAlertStaff(alert.id, staffId, staffName) { ok ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) {
+                                            if (!staffName.isNullOrBlank()) "Alert assigned to $staffName"
+                                            else "Alert unassigned"
+                                        } else {
+                                            "Failed to assign alert"
+                                        }
+                                    )
+                                }
+                            }
+                        },
+                        onDeleteAlert = { alertId ->
+                            repository.deleteAlert(alertId) { ok ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Alert deleted from Firestore" else "Failed to delete alert"
+                                    )
+                                }
+                            }
+                        },
+                        onDeleteAlertsBatch = { ids ->
+                            repository.deleteAlertsBatch(ids) { ok, count ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Deleted $count alert(s)" else "Failed to delete selected alerts"
+                                    )
+                                }
+                            }
+                        },
+                        onPurgeAlerts = { filterType ->
+                            repository.purgeAlerts(filterType) { ok, count ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Purge completed: removed $count alert(s)" else "Failed to purge alerts"
+                                    )
+                                }
+                            }
+                        },
+                        onNavigateEntity = { path ->
+                            when {
+                                path.contains("inventory", ignoreCase = true) -> navigateTo(OwnerNavDestination.Inventory)
+                                path.contains("feedback", ignoreCase = true) -> navigateTo(OwnerNavDestination.Feedback)
+                                path.contains("orders", ignoreCase = true) -> navigateTo(OwnerNavDestination.Orders)
+                                path.contains("tables", ignoreCase = true) -> navigateTo(OwnerNavDestination.Tables)
+                                path.contains("staff", ignoreCase = true) -> navigateTo(OwnerNavDestination.Staff)
+                                path.contains("billing", ignoreCase = true) -> navigateTo(OwnerNavDestination.Billing)
                             }
                         }
                     )
                 }
 
                 OwnerNavDestination.Reports -> {
-                    val initialReport = remember(orders, inventory, staff, tables, customers) {
-                        repository.generateReportSummary("sales", "This Month")
+                    val initialPayload = remember(orders, inventory, staff, tables, customers, reservations, feedback, transactions, branches) {
+                        repository.generateReportPayload("sales", "month")
                     }
                     OwnerReportsScreen(
-                        currentReport = initialReport,
+                        initialPayload = initialPayload,
                         onBack = { navigateBack() },
-                        onGenerateReport = { type, period ->
-                            repository.generateReportSummary(type, period)
+                        onBuildReport = { type, preset, cStart, cEnd ->
+                            repository.generateReportPayload(type, preset, cStart, cEnd)
+                        },
+                        onExportNotice = { msg ->
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar(msg)
+                            }
                         }
                     )
                 }
