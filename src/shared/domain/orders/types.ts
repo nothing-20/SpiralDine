@@ -1,9 +1,35 @@
+export type TItemPreparationStatus = 'NOT_STARTED' | 'PREPARING' | 'READY' | 'SERVED' | 'ON_HOLD' | 'CANCELLED';
+export type TItemServingStatus = 'WAITING_FOR_READY' | 'READY_TO_SERVE' | 'SERVED';
+
 export interface IOrderItem {
   itemId: string;
+  id?: string;
+  orderItemId?: string;
+  menuItemId?: string;
   name: string;
   count: number;
   notes: string;
   pricePerUnit: number; // in cents snapshotted at purchase
+  price?: number;
+  seatNumber?: number; // 1-based guest seat mapping for Seat-wise split billing
+  seatLabel?: string;
+  
+  // Item-level KDS preparation & Waiter serving fields
+  status?: TItemPreparationStatus;
+  prepStatus?: TItemPreparationStatus;
+  servingStatus?: TItemServingStatus;
+  preparationStartedAt?: string; // ISO string
+  readyAt?: string; // ISO string
+  servedAt?: string; // ISO string
+  servedBy?: string;
+  servedByUid?: string;
+  pausedAt?: string;
+  course?: 'Starters' | 'Main Course' | 'Desserts' | 'Beverages' | string;
+  station?: string;
+  assignedChefId?: string;
+  assignedChefName?: string;
+  prepTimeMinutes?: number; // expected minutes
+  itemNotes?: string;
   
   // Complimentary items fields
   isComplimentary?: boolean;
@@ -60,7 +86,7 @@ export interface IOrder {
   items: IOrderItem[];
   subtotal: number; // in cents
   tax: number; // in cents
-  taxPercent?: number; // raw % (e.g. 5)
+  taxPercent?: number; // raw %
   total: number; // in cents
   totalAmount?: number; // for backward compatibility
   status: TOrderStatus;
@@ -126,7 +152,7 @@ export interface IOrder {
   discountPercent?: number;       // raw % entered (0-100)
   discountLabel?: string;         // e.g. 'Staff 10%', 'Coupon SAVE20'
   serviceCharge?: number;         // in cents
-  serviceChargePercent?: number;  // raw % (e.g. 5)
+  serviceChargePercent?: number;  // raw %
   roundOff?: number;              // in cents — can be negative
   billRequestedAt?: string;       // ISO — when waiter clicked Request Bill
   diningCompletedAt?: string;     // ISO — when customer or staff marked dining completed
@@ -141,6 +167,11 @@ export interface IOrder {
   heldAt?: string;
   resumedAt?: string;
 
+  // Inventory tracking
+  preparedInventoryDeducted?: boolean;
+  batchServingsDeducted?: boolean;
+  batchServingsRestocked?: boolean;
+
   // Invoice Reprint Log
   reprintCount?: number;
   reprintsLog?: Array<{
@@ -153,10 +184,10 @@ export interface IOrder {
 
 // ── KDS / Kitchen Specific Types ─────────────────────────────────────────────
 
-export type TKdsTab = 'table' | 'category' | 'station' | 'item-queue' | 'queue' | 'inventory' | 'reservations';
+export type TKdsTab = 'table' | 'station' | 'course' | 'queue' | 'completed' | 'category' | 'item-queue' | 'inventory' | 'reservations';
 
 export type TOrderStatus =
-  | 'NEW' | 'PLACED' | 'ACCEPTED' | 'CHEF_ASSIGNED' | 'PREPARING' | 'PAUSED'
+  | 'NEW' | 'PLACED' | 'ACCEPTED' | 'CHEF_ASSIGNED' | 'PREPARING' | 'PAUSED' | 'PARTIALLY_READY'
   | 'READY' | 'PICKED_UP' | 'DELIVERED' | 'SERVED' | 'DINING_COMPLETED' | 'COMPLETED' | 'PAID' | 'CLOSED' | 'ARCHIVED' | 'CANCELLED'
   | 'CREATED' | 'VERIFIED' | 'SENT_TO_KITCHEN' | 'DELIVERING' | 'DINING' | 'BILL_REQUESTED' | 'PAYMENT_COMPLETED' | 'TABLE_CLEANING' | 'TABLE_AVAILABLE';
 
@@ -326,7 +357,7 @@ export interface IKitchenTicket {
   isSupplementary: boolean;
   items: IKotItem[];
   specialInstructions?: string;
-  station: string;                 // Station assignment (e.g. 'Main Kitchen', 'Grill', etc.)
+  station: string;                 // Station assignment
   status: TKotStatus;
   source: 'customer_qr' | 'customer_app' | 'waiter' | 'pos';
   customerName?: string;

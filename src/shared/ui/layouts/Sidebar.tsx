@@ -40,7 +40,8 @@ import {
   ShieldCheck,
   UtensilsCrossed,
   Star,
-  Gift
+  Gift,
+  Layers
 } from 'lucide-react';
 
 interface ISidebarLink {
@@ -69,8 +70,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
   // Live active counts for badges
   const [activeCookingCount, setActiveCookingCount] = useState<number>(0);
   const [activeWaiterAlertsCount, setActiveWaiterAlertsCount] = useState<number>(0);
-  const [restaurantName, setRestaurantName] = useState<string>('Bawarchi Restaurant');
-  const [restaurantCity, setRestaurantCity] = useState<string>('Hyderabad');
+  const [restaurantName, setRestaurantName] = useState<string>(() => (user as any)?.restaurantName || '');
+  const [restaurantCity, setRestaurantCity] = useState<string>('');
   const [unreadAlertsCount, setUnreadAlertsCount] = useState<number>(0);
 
   useEffect(() => {
@@ -97,6 +98,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
         const data = d.data();
         if (data.requestType === 'New Order Placed' || data.type === 'New Order Placed') return;
         const s = (data.status || '').toLowerCase();
+        // Shift boundary: Ignore requests older than 24h
+        if (data.createdAt && (Date.now() - new Date(data.createdAt).getTime() > 24 * 60 * 60 * 1000)) return;
         if (s !== 'completed' && s !== 'cancelled' && s !== 'rejected') {
           count++;
         }
@@ -149,14 +152,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
           icon: ChefHat, 
           badge: activeCookingCount > 0 ? activeCookingCount : undefined 
         },
-        { to: '/dashboard/kitchen/inventory', label: 'Inventory', icon: Package },
-        { to: '/dashboard/kitchen/menu-control', label: 'Menu Operations', icon: PackageX },
-        { to: 'divider-1', label: '', icon: () => null },
-        { to: '/dashboard/kitchen/order-history', label: 'Order History', icon: History },
-        { to: '/dashboard/kitchen/item-history', label: 'Item History', icon: ListOrdered },
-        { to: '/dashboard/kitchen/chef-performance', label: 'Chef Performance', icon: Sparkles },
+        { to: '/dashboard/kitchen?tab=station', label: 'Stations', icon: Layers },
+        { to: '/dashboard/kitchen?tab=queue', label: 'Order Queue', icon: ListOrdered },
         { to: '/dashboard/kitchen/timeline', label: 'Kitchen Timeline', icon: Clock },
-        { to: 'divider-2', label: '', icon: () => null },
+        { to: '/dashboard/kitchen/chef-performance', label: 'Performance', icon: Sparkles },
+        { to: '/dashboard/kitchen/inventory', label: 'Inventory', icon: Package },
         { to: '/dashboard/kitchen/settings', label: 'Kitchen Settings', icon: Settings },
       ];
     }
@@ -293,7 +293,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
             <div className="flex items-center justify-between text-left cursor-default">
               <div className="min-w-0 pr-2">
                 <p className="text-xs font-bold text-white truncate leading-tight font-serif tracking-wide">
-                  {restaurantName}
+                  {restaurantName || (user as any)?.restaurantName || 'SpiralDine'}
                 </p>
                 <p className="text-[11px] text-[#8D9B95] truncate mt-0.5 flex items-center space-x-1 font-sans">
                   <span>{restaurantCity}</span>
@@ -339,7 +339,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
                         <span className="truncate">{link.label}</span>
                       </div>
 
-                      {/* Badge (e.g. active tickets or alerts count) */}
+                      {/* Badge */}
                       {link.badge !== undefined && (
                         <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-full transition-all ${
                           isActive 
@@ -423,7 +423,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
             <div className="flex items-center justify-between text-left cursor-default">
               <div className="min-w-0 pr-2">
                 <p className="text-xs font-bold text-white truncate leading-tight font-serif tracking-wide">
-                  {restaurantName}
+                  {restaurantName || (user as any)?.restaurantName || 'SpiralDine'}
                 </p>
                 <p className="text-[11px] text-[#8FA59F] truncate mt-0.5 flex items-center space-x-1 font-sans">
                   <span>{restaurantCity}</span>

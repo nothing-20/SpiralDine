@@ -3,6 +3,8 @@ import {
   collection, 
   onSnapshot, 
   doc, 
+  getDoc,
+  setDoc,
   deleteDoc, 
   updateDoc, 
   addDoc, 
@@ -18,6 +20,7 @@ import { formatPrice } from '../../../utils/format';
 import toast from 'react-hot-toast';
 import { billingService } from '../../../shared/services/billingService';
 import CanonicalBillModal from '../../../shared/ui/billing/CanonicalBillModal';
+import { useWaiterData } from './useWaiterData';
 import { 
   Coffee, 
   DollarSign, 
@@ -44,6 +47,24 @@ type TAlertsTab = 'orders' | 'assistance' | 'history';
 
 export const WaiterAlerts: React.FC = () => {
   const { user } = useAuth();
+  const { tables } = useWaiterData();
+
+  const formatTableLabel = (rawNum?: string | number, tableId?: string, tableName?: string): string => {
+    if (tableName && !tableName.toLowerCase().startsWith('table ')) {
+      return tableName;
+    }
+    const str = String(rawNum || '').trim();
+    const matched = (tables || []).find(t => 
+      t.id === str || 
+      t.id === `TBL-${str}` || 
+      t.id === tableId || 
+      String(t.number) === str || 
+      String((t as any).tableNumber) === str
+    );
+    if (matched?.number) return `TABLE ${matched.number}`;
+    if (matched?.tableName) return matched.tableName.toUpperCase();
+    return `TABLE ${str.replace(/^TBL-/i, '')}`;
+  };
   
   const [activeTab, setActiveTab] = useState<TAlertsTab>('assistance');
   const [orders, setOrders] = useState<IOrder[]>([]);
@@ -128,8 +149,9 @@ export const WaiterAlerts: React.FC = () => {
 
           const item = { id: docSnap.id, ...data };
           const status = (data.status || 'Pending').toLowerCase();
+          const isStale = data.createdAt && (Date.now() - new Date(data.createdAt).getTime() > 24 * 60 * 60 * 1000);
 
-          if (status === 'completed' || status === 'cancelled' || status === 'rejected') {
+          if (status === 'completed' || status === 'cancelled' || status === 'rejected' || isStale) {
             histList.push(item);
           } else {
             activeList.push(item);
@@ -305,6 +327,31 @@ export const WaiterAlerts: React.FC = () => {
 
     setIsConfirmingCashId(item.id);
     try {
+      // Self-heal: ensure users/{uid} IAM document exists in Firestore so security rules recognize authorized staff
+      if (user?.uid && user?.tenantId) {
+        try {
+          const uRef = doc(db, 'users', user.uid);
+          const uSnap = await getDoc(uRef);
+          if (!uSnap.exists()) {
+            await setDoc(uRef, {
+              uid: user.uid,
+              displayName: user.displayName || 'Staff Waiter',
+              fullName: user.displayName || 'Staff Waiter',
+              email: user.email || '',
+              role: user.role || 'waiter',
+              tenantId: user.tenantId,
+              branchId: 'main',
+              department: '',
+              status: 'active',
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString()
+            }, { merge: true });
+          }
+        } catch (_userSyncErr) {
+          console.warn('[WaiterAlerts] Staff profile verification notice:', _userSyncErr);
+        }
+      }
+
       await billingService.settleBillPayment(user.tenantId, billId, {
         method: 'cash',
         transactionRef: `CASH-WAITER-${Date.now().toString(36).toUpperCase()}`,
@@ -317,7 +364,7 @@ export const WaiterAlerts: React.FC = () => {
         }
       });
 
-      // Update waiterRequest doc to Completed
+      // Update waiterRequest / request doc to Completed
       try {
         const docRef = doc(db, 'restaurants', user.tenantId, 'waiterRequests', item.id);
         await updateDoc(docRef, {
@@ -325,7 +372,16 @@ export const WaiterAlerts: React.FC = () => {
           resolvedBy: user.displayName || user.email || 'Waiter',
           resolvedAt: new Date().toISOString()
         });
-      } catch (_) {}
+      } catch (_) {
+        try {
+          const reqRef = doc(db, 'restaurants', user.tenantId, 'requests', item.id);
+          await updateDoc(reqRef, {
+            status: 'Completed',
+            resolvedBy: user.displayName || user.email || 'Waiter',
+            resolvedAt: new Date().toISOString()
+          });
+        } catch (_2) {}
+      }
 
       // Immediately update local state without needing manual reload
       setActiveAssistance(prev => prev.filter(a => a.id !== item.id));
@@ -894,7 +950,7 @@ export const WaiterAlerts: React.FC = () => {
                           <div className="min-w-0">
                             <div className="flex items-center space-x-1.5 flex-wrap">
                               <span className="font-bold text-base md:text-lg text-[#18201D] tracking-tight">
-                                TABLE {item.tableNumber}
+                                {formatTableLabel(item.tableNumber, item.tableId, item.tableName)}
                               </span>
                               <span className="text-[10px] font-mono text-[#5F6762] bg-[#F7F4EE] px-1.5 py-0.5 rounded border border-[#E3DED5]">
                                 {item.id.substring(0, 10)}
@@ -926,6 +982,12 @@ export const WaiterAlerts: React.FC = () => {
                         <p className="font-medium leading-relaxed">
                           {item.description || `Customer at Table ${item.tableNumber} requested ${reqType}.`}
                         </p>
+                        {(item.discountFunding === 'platform' || (item.discountLabel && item.discountLabel.toLowerCase().includes('special member'))) && (
+                          <div className="mt-2 p-2 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-900 font-bold flex items-center gap-1.5">
+                            <span>⭐</span>
+                            <span>Special Member: 50% discount is 100% platform-funded by SpiralDine. Restaurant receives full amount!</span>
+                          </div>
+                        )}
                       </div>
 
                       {/* Lifecycle Status & Server Assignment */}
@@ -1080,7 +1142,7 @@ export const WaiterAlerts: React.FC = () => {
                           </td>
                           <td className="p-3.5">
                             <span className="font-extrabold text-[#18201D] bg-[#F7F4EE] border border-[#E3DED5] px-2 py-0.5 rounded">
-                              Table {item.tableNumber}
+                              {formatTableLabel(item.tableNumber, item.tableId, item.tableName)}
                             </span>
                           </td>
                           <td className="p-3.5 text-[#5F6762]">

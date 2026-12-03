@@ -127,27 +127,35 @@ export function getCurrencySymbol(currencyCode?: string): string {
 
 /**
  * Formats a currency value (in main unit, e.g. rupees or dollars)
- * using dynamic currency and locale settings.
+ * using standard currency and locale settings (defaults to INR / en-IN).
+ * Examples:
+ *   1250 -> ₹1,250.00
+ *   450 -> ₹450.00
+ *   4.5 -> ₹4.50
+ *   0 -> ₹0.00
  */
-export function formatCurrency(value: number, currencyCode?: string, locale?: string): string {
-  const code = currencyCode || currentCurrency;
-  const loc = locale || SUPPORTED_CURRENCIES[code]?.locale || currentLocale;
+export function formatCurrency(value: number | string | null | undefined, currencyCode?: string, locale?: string): string {
+  const num = typeof value === 'number' && !isNaN(value) ? value : Number(value) || 0;
+  const code = currencyCode || currentCurrency || 'INR';
+  const loc = locale || SUPPORTED_CURRENCIES[code]?.locale || currentLocale || 'en-IN';
 
   try {
     return new Intl.NumberFormat(loc, {
       style: 'currency',
-      currency: code
-    }).format(value);
+      currency: code,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    }).format(num);
   } catch (e) {
     const symbol = getCurrencySymbol(code);
-    return `${symbol}${value.toFixed(2)}`;
+    return `${symbol}${num.toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
 }
 
 /**
  * Formats a price in cents to a human-readable currency string.
- * @param priceInCents The price amount in cents/paisa (e.g. 1250 for ₹12.50)
- * @param currencyCode Optional override for the currency code (e.g. 'INR', 'USD')
+ * @param priceInCents The price amount in cents/paisa
+ * @param currencyCode Optional override for the currency code
  * @param locale Optional override for the formatting locale
  */
 export function formatPrice(priceInCents: number, currencyCode?: string, locale?: string): string {
@@ -228,4 +236,25 @@ export function isWithinDaysInTimezone(isoString?: string, days: number = 7, tim
   } catch {
     return false;
   }
+}
+
+/**
+ * Safely formats an address whether it is stored as a string or an object.
+ */
+export function formatAddress(addr: any): string {
+  if (!addr) return '';
+  if (typeof addr === 'string') return addr.trim();
+  if (typeof addr === 'object') {
+    const parts = [
+      addr.street || addr.addressLine1 || '',
+      addr.city || '',
+      addr.state || '',
+      addr.zipCode || addr.postalCode || '',
+      addr.country || ''
+    ]
+      .map(p => (typeof p === 'string' ? p.trim() : ''))
+      .filter(Boolean);
+    return parts.join(', ');
+  }
+  return String(addr).trim();
 }

@@ -1,5 +1,31 @@
 import { IOrderItem, TPaymentStatus, IPaymentBreakdown } from '../orders/types';
 
+export type TSplitType = 'EQUAL' | 'BY_ITEM' | 'CUSTOM_AMOUNT' | 'BY_SEAT';
+
+export interface ICoverSplitItem {
+  orderItemId: string;
+  name: string;
+  count: number;
+  unitPriceCents: number;
+  totalPriceCents: number;
+  seatNumber?: number;
+}
+
+export interface ICoverSplit {
+  coverId: string;
+  coverNumber: number;
+  coverName: string;
+  seatNumber?: number;
+  allocatedAmountCents: number;
+  paidAmountCents: number;
+  isPaid: boolean;
+  paymentMethod?: string;
+  paymentRef?: string;
+  paidAt?: string;
+  itemIds: string[];
+  items?: ICoverSplitItem[];
+}
+
 export interface IBill {
   id?: string;
   billId?: string;
@@ -8,6 +34,7 @@ export interface IBill {
   branchId?: string;
   tableId?: string;
   tableNumber: string;
+  sessionId?: string;
   customerId?: string;
   customerName?: string;
   customerPhone?: string;
@@ -38,8 +65,14 @@ export interface IBill {
   processedBy?: string;
   processedByName?: string;
   processedByRole?: string;
+  isSplit?: boolean;
+  splitType?: TSplitType;
+  splits?: ICoverSplit[];
+  paidAmountCents?: number;
+  remainingAmountCents?: number;
   createdAt: string;
   paidAt?: string;
+  updatedAt?: string;
 }
 
 export interface IRefund {

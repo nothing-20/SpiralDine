@@ -44,66 +44,86 @@ class KotFirestoreListener(
     }
 
 
-    private var registration: ListenerRegistration? = null
+    private var ticketsRegistration: ListenerRegistration? = null
+    private var printJobsRegistration: ListenerRegistration? = null
     private val listenerStartTimeMs: Long = System.currentTimeMillis()
 
     fun start() {
-        if (registration != null) {
+        if (ticketsRegistration != null || printJobsRegistration != null) {
             Log.d(TAG, "Listener already active for tenant: $tenantId")
             return
         }
 
         try {
             val firestore = firestoreProvider()
-            val collectionPath = "restaurants/$tenantId/kitchenTickets"
-            Log.i(TAG, "Starting KotFirestoreListener on $collectionPath")
+            val ticketsPath = "restaurants/$tenantId/kitchenTickets"
+            val printJobsPath = "restaurants/$tenantId/printJobs"
+            Log.i(TAG, "Starting KotFirestoreListener on $ticketsPath and $printJobsPath")
 
-            val collectionRef = firestore
+            onSyncStateChanged(SyncState.Listening)
+
+            // 1. Primary Listener: Kitchen Order Tickets (Fallback / Legacy & Direct KOT generation)
+            val ticketsRef = firestore
                 .collection("restaurants")
                 .document(tenantId)
                 .collection("kitchenTickets")
 
-            onSyncStateChanged(SyncState.Listening)
-
-            registration = collectionRef.addSnapshotListener { snapshot, error ->
+            ticketsRegistration = ticketsRef.addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     val errMsg = error.localizedMessage ?: "Firestore listener error"
-                    Log.e(TAG, "Firestore snapshot listener ERROR for $collectionPath: $errMsg", error)
+                    Log.e(TAG, "Firestore snapshot listener ERROR for $ticketsPath: $errMsg", error)
                     onSyncStateChanged(SyncState.Error(errMsg))
                     return@addSnapshotListener
                 }
 
-                if (snapshot == null) {
-                    Log.w(TAG, "Firestore snapshot was null for $collectionPath")
+                if (snapshot == null || snapshot.isEmpty) {
                     return@addSnapshotListener
                 }
 
-                val docCount = snapshot.size()
-                val changeCount = snapshot.documentChanges.size
-                Log.i(TAG, "Firestore snapshot received on $collectionPath: $docCount total docs, $changeCount changes")
-
-                if (snapshot.isEmpty) {
-                    Log.d(TAG, "Collection $collectionPath is currently empty")
-                    return@addSnapshotListener
-                }
-
-                // Process document changes safely
                 scope.launch {
                     try {
                         for (change in snapshot.documentChanges) {
                             if (change.type == DocumentChange.Type.ADDED || change.type == DocumentChange.Type.MODIFIED) {
-                                Log.d(TAG, "Processing change type=${change.type} for docId=${change.document.id}")
                                 processDocumentChange(change.document)
                             }
                         }
                     } catch (e: Exception) {
-                        Log.e(TAG, "Unexpected error processing snapshot changes on $collectionPath: ${e.message}", e)
+                        Log.e(TAG, "Unexpected error processing snapshot changes on $ticketsPath: ${e.message}", e)
+                    }
+                }
+            }
+
+            // 2. Canonical Listener: Print Jobs Collection (Multi-station routing & legitimate reprints)
+            val printJobsRef = firestore
+                .collection("restaurants")
+                .document(tenantId)
+                .collection("printJobs")
+
+            printJobsRegistration = printJobsRef.addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.w(TAG, "PrintJobs listener non-fatal notice for $printJobsPath: ${error.localizedMessage}")
+                    return@addSnapshotListener
+                }
+
+                if (snapshot == null || snapshot.isEmpty) {
+                    return@addSnapshotListener
+                }
+
+                scope.launch {
+                    try {
+                        for (change in snapshot.documentChanges) {
+                            if (change.type == DocumentChange.Type.ADDED || change.type == DocumentChange.Type.MODIFIED) {
+                                processPrintJobDocumentChange(change.document)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Unexpected error processing printJob changes on $printJobsPath: ${e.message}", e)
                     }
                 }
             }
         } catch (e: Exception) {
             val errMsg = e.localizedMessage ?: "Failed to start listener"
-            Log.e(TAG, "Failed to register listener on restaurants/$tenantId/kitchenTickets: $errMsg", e)
+            Log.e(TAG, "Failed to register listeners for $tenantId: $errMsg", e)
             onSyncStateChanged(SyncState.Error(errMsg))
         }
     }
@@ -147,10 +167,46 @@ class KotFirestoreListener(
         }
     }
 
+    suspend fun processPrintJobDocumentChange(doc: DocumentSnapshot) {
+        try {
+            val status = doc.getString("status") ?: "PENDING"
+            if (status != "PENDING") {
+                return
+            }
+
+            val createdAt = doc.getString("createdAt") ?: ""
+            if (!shouldEnqueueTicket(createdAt, status, listenerStartTimeMs)) {
+                Log.i(TAG, "SKIPPED historical print job: ${doc.id} (createdAt=$createdAt, status=$status)")
+                return
+            }
+
+            val data = doc.data ?: return
+            val ticket = parsePrintJobTicketData(data, doc.id) ?: return
+            val jobId = doc.getString("jobId") ?: doc.id
+
+            val result = printJobRepository.enqueuePrintJob(jobId, ticket)
+            when (result) {
+                is EnqueueResult.Enqueued -> {
+                    Log.i(TAG, "SUCCESS ENQUEUED PRINT JOB: $jobId (Ticket: ${ticket.ticketNumber})")
+                }
+                is EnqueueResult.AlreadyQueued -> {
+                    Log.d(TAG, "ALREADY QUEUED PRINT JOB: $jobId")
+                }
+                is EnqueueResult.ReprintEnqueued -> {
+                    Log.i(TAG, "REPRINT ENQUEUED PRINT JOB: $jobId")
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error processing printJob document change for doc ${doc.id}: ${e.message}", e)
+        }
+    }
+
     fun stop() {
-        Log.i(TAG, "Stopping KotFirestoreListener on restaurants/$tenantId/kitchenTickets")
-        registration?.remove()
-        registration = null
+        Log.i(TAG, "Stopping KotFirestoreListener on restaurants/$tenantId")
+        ticketsRegistration?.remove()
+        ticketsRegistration = null
+        printJobsRegistration?.remove()
+        printJobsRegistration = null
         onSyncStateChanged(SyncState.Stopped)
     }
 
@@ -244,6 +300,74 @@ class KotFirestoreListener(
                 primaryStation = station,
                 items = itemsList,
                 createdAt = createdAt
+            )
+        }
+
+        /**
+         * Maps Firestore map data from canonical printJobs collection into KotTicket domain model.
+         */
+        fun parsePrintJobTicketData(data: Map<String, Any?>, fallbackId: String): KotTicket? {
+            val jobId = (data["jobId"] as? String) ?: (data["id"] as? String) ?: fallbackId
+            val ticketId = (data["ticketId"] as? String)?.takeIf { it.isNotBlank() } ?: jobId
+            val orderId = data["orderId"] as? String ?: return null
+
+            val ticketNumber = data["ticketNumber"] as? String ?: "KOT #0"
+            val tableNumber = data["tableNumber"] as? String ?: "Walk-in"
+            val tableName = data["tableName"] as? String
+            val orderType = "DINE-IN"
+            val customerName = data["customerName"] as? String
+            val round = ((data["round"] as? Number)?.toInt()) ?: 1
+            val isSupplementary = (data["isSupplementary"] as? Boolean) ?: (round > 1)
+            val station = data["station"] as? String ?: "ALL"
+            val createdAt = data["createdAt"] as? String ?: ""
+            val printType = data["printType"] as? String ?: "INITIAL"
+            val attemptNumber = ((data["attemptNumber"] as? Number)?.toInt()) ?: 1
+            val isReprint = printType == "REPRINT" || attemptNumber > 1
+            val reprintCount = if (isReprint) (attemptNumber - 1).coerceAtLeast(1) else 0
+
+            val rawItems = data["items"] as? List<*> ?: emptyList<Any>()
+            val itemsList = mutableListOf<KotItem>()
+
+            for ((idx, rawItem) in rawItems.withIndex()) {
+                if (rawItem is Map<*, *>) {
+                    val itemId = rawItem["itemId"]?.toString() ?: rawItem["orderItemId"]?.toString() ?: "item-$idx"
+                    val name = rawItem["name"]?.toString() ?: "Item"
+                    val count = (rawItem["count"] as? Number)?.toInt() ?: 1
+                    val notes = rawItem["notes"]?.toString()
+                    val itemStation = rawItem["station"]?.toString()
+
+                    itemsList.add(
+                        KotItem(
+                            itemId = itemId,
+                            name = name,
+                            quantity = count,
+                            notes = notes,
+                            station = itemStation
+                        )
+                    )
+                }
+            }
+
+            if (itemsList.isEmpty()) {
+                return null
+            }
+
+            return KotTicket(
+                ticketId = ticketId,
+                ticketNumber = ticketNumber,
+                orderId = orderId,
+                tableNumber = tableNumber,
+                tableName = tableName,
+                orderType = orderType,
+                serverName = null,
+                customerName = customerName,
+                round = round,
+                isSupplementary = isSupplementary,
+                primaryStation = station,
+                items = itemsList,
+                createdAt = createdAt,
+                isReprint = isReprint,
+                reprintCount = reprintCount
             )
         }
 

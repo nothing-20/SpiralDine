@@ -81,6 +81,7 @@ fun OrdersScreen(
     onSelectOrder: (OrderRecord?) -> Unit,
     onOpenServiceAssistance: () -> Unit = {},
     onPayOnline: (OrderRecord) -> Unit = {},
+    onPaySplitCoverOnline: ((OrderRecord, String, Long) -> Unit)? = null,
     isGuest: Boolean = false,
     onLinkAccountClick: () -> Unit = {},
     onRetry: () -> Unit = {},
@@ -96,6 +97,7 @@ fun OrdersScreen(
             onBack = { onSelectOrder(null) },
             onOpenServiceAssistance = onOpenServiceAssistance,
             onPayOnline = { onPayOnline(it) },
+            onPaySplitCoverOnline = onPaySplitCoverOnline,
             orderRepository = orderRepository,
             reviewRepository = reviewRepository,
             user = user,
@@ -602,6 +604,7 @@ fun OrderDetailsView(
     onBack: () -> Unit,
     onOpenServiceAssistance: () -> Unit = {},
     onPayOnline: (OrderRecord) -> Unit = {},
+    onPaySplitCoverOnline: ((OrderRecord, String, Long) -> Unit)? = null,
     orderRepository: OrderRepository? = null,
     reviewRepository: com.spiralworld.spiraldine.data.repository.ReviewRepository? = null,
     user: CustomerUser? = null,
@@ -1388,6 +1391,14 @@ fun OrderDetailsView(
             onPayOnline = {
                 isBillModalOpen = false
                 onPayOnline(liveOrder)
+            },
+            onPayCoverOnline = { coverId, amountPaise ->
+                isBillModalOpen = false
+                if (onPaySplitCoverOnline != null) {
+                    onPaySplitCoverOnline(liveOrder, coverId, amountPaise)
+                } else {
+                    onPayOnline(liveOrder)
+                }
             }
         )
     }

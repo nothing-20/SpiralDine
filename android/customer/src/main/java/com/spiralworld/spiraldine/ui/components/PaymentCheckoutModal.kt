@@ -35,6 +35,7 @@ fun PaymentCheckoutModal(
     amountInRupees: Double,
     customer: CustomerUser?,
     paymentRepository: PaymentRepository,
+    coverId: String? = null,
     onPaymentSuccess: (reference: String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -42,13 +43,14 @@ fun PaymentCheckoutModal(
     val uiState by paymentRepository.uiState.collectAsState()
 
     // Automatically initiate backend payment order creation when modal opens
-    LaunchedEffect(orderId) {
+    LaunchedEffect(orderId, coverId) {
         if (uiState is PaymentUiState.Idle) {
             paymentRepository.startPayment(
                 tenantId = tenantId,
                 orderId = orderId,
                 billId = billId,
-                customer = customer
+                customer = customer,
+                coverId = coverId
             )
         }
     }

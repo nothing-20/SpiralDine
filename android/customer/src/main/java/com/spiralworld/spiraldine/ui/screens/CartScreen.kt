@@ -85,7 +85,8 @@ fun CartScreen(
     onApplyCoupon: (String) -> Unit,
     onRemoveCoupon: () -> Unit,
     onPlaceOrder: (notes: String) -> Unit,
-    onClearCart: (() -> Unit)? = null
+    onClearCart: (() -> Unit)? = null,
+    onUpdateSeat: ((String, Int?) -> Unit)? = null
 ) {
     var manualCouponInput by remember { mutableStateOf("") }
     var specialNotes by remember { mutableStateOf("") }
@@ -293,6 +294,38 @@ fun CartScreen(
                                     fontSize = 11.sp,
                                     color = TextSecondary
                                 )
+
+                                if (onUpdateSeat != null) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text("Seat:", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
+                                        listOf(null to "Any", 1 to "S1", 2 to "S2", 3 to "S3", 4 to "S4").forEach { (seatVal, label) ->
+                                            val selected = cartItem.seatNumber == seatVal
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(if (selected) SpiralDineOrange else SurfaceMuted)
+                                                    .border(
+                                                        1.dp,
+                                                        if (selected) SpiralDineOrange else CardBorder,
+                                                        RoundedCornerShape(6.dp)
+                                                    )
+                                                    .clickable { onUpdateSeat(cartItem.lineId, seatVal) }
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (selected) SurfaceWhite else TextSecondary
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 

@@ -28,8 +28,7 @@ import com.spiraldine.owner.data.model.StaffRecord
 import com.spiraldine.owner.theme.*
 import com.spiraldine.owner.ui.components.OwnerCard
 
-@OptIn(ExperimentalMaterial3Api::class)
-
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun OwnerStaffScreen(
     staffList: List<StaffRecord>,
@@ -129,13 +128,13 @@ fun OwnerStaffScreen(
                 singleLine = true
             )
 
-            // Role Filter Chips
-            Row(
+            // Role Filter Chips (wrapping grid)
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 roleOptions.forEach { (key, label) ->
                     FilterChip(
@@ -150,13 +149,13 @@ fun OwnerStaffScreen(
                 }
             }
 
-            // Status Filter Chips
-            Row(
+            // Status Filter Chips (wrapping grid)
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 statusOptions.forEach { st ->
                     val label = when (st) {
@@ -392,7 +391,7 @@ fun OwnerStaffScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun InviteEmployeeDialog(
     onDismiss: () -> Unit,
@@ -448,7 +447,11 @@ fun InviteEmployeeDialog(
                 )
 
                 Text("Assigned Role", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     roles.forEach { r ->
                         FilterChip(
                             selected = role == r,
@@ -503,6 +506,7 @@ fun InviteEmployeeDialog(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditEmployeeDialog(
     staff: StaffRecord,
@@ -549,7 +553,11 @@ fun EditEmployeeDialog(
                 )
 
                 Text("Role", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     roles.forEach { r ->
                         FilterChip(
                             selected = role == r,

@@ -19,7 +19,8 @@ import {
   Sparkles, 
   X, 
   Check, 
-  RefreshCw 
+  RefreshCw,
+  ArrowLeftRight 
 } from 'lucide-react';
 import { 
   collection, 
@@ -423,6 +424,14 @@ export const MobileInventory: React.FC = () => {
 
         <div className="flex items-center gap-1.5">
           <button
+            onClick={() => navigate('/owner/branch-transfers')}
+            className="w-8 h-8 rounded-full bg-[#FAF8F4] text-[#D94F2B] border border-[#D8DDD6] flex items-center justify-center hover:bg-[#F3E8DF]"
+            title="Inter-Branch Stock Transfers"
+            aria-label="Branch Transfers"
+          >
+            <ArrowLeftRight className="w-3.5 h-3.5" />
+          </button>
+          <button
             onClick={() => {
               if (ingredients.length > 0) {
                 setWasteIngId(ingredients[0].id);
@@ -530,6 +539,13 @@ export const MobileInventory: React.FC = () => {
           }`}
         >
           Replenishment
+        </button>
+        <button
+          onClick={() => navigate('/owner/branch-transfers')}
+          className="flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition-all bg-[#FAF8F4] text-[#D94F2B] border border-[#D8DDD6] flex items-center gap-1.5"
+        >
+          <ArrowLeftRight className="w-3 h-3" />
+          <span>Branch Transfers</span>
         </button>
       </div>
 
@@ -875,7 +891,6 @@ export const MobileInventory: React.FC = () => {
                   required
                   value={ingName}
                   onChange={(e) => setIngName(e.target.value)}
-                  placeholder="e.g. Tomatoes, Cheddar Cheese"
                   className="w-full h-10 px-3.5 rounded-xl bg-[#F7F7F7] border border-transparent focus:border-[#FF7518] focus:bg-white text-xs text-[#202124] outline-none"
                 />
               </div>
@@ -973,7 +988,6 @@ export const MobileInventory: React.FC = () => {
                   type="text"
                   value={ingSupplier}
                   onChange={(e) => setIngSupplier(e.target.value)}
-                  placeholder="e.g. Metro Produce"
                   className="w-full h-10 px-3.5 rounded-xl bg-[#F7F7F7] border border-transparent focus:border-[#FF7518] focus:bg-white text-xs text-[#202124] outline-none"
                 />
               </div>
@@ -1039,7 +1053,6 @@ export const MobileInventory: React.FC = () => {
                   required
                   value={wasteQty}
                   onChange={(e) => setWasteQty(e.target.value)}
-                  placeholder="e.g. 1.5"
                   className="w-full h-10 px-3.5 rounded-xl bg-[#F7F7F7] border border-transparent focus:border-[#DC2626] focus:bg-white text-xs text-[#202124] outline-none"
                 />
               </div>
@@ -1065,7 +1078,6 @@ export const MobileInventory: React.FC = () => {
                   type="text"
                   value={wasteNotes}
                   onChange={(e) => setWasteNotes(e.target.value)}
-                  placeholder="e.g. Refrigerator temperature failure"
                   className="w-full h-10 px-3.5 rounded-xl bg-[#F7F7F7] text-xs text-[#202124] outline-none"
                 />
               </div>
@@ -1105,7 +1117,6 @@ export const MobileInventory: React.FC = () => {
                   required
                   value={supName}
                   onChange={(e) => setSupName(e.target.value)}
-                  placeholder="e.g. Organic Farms Co"
                   className="w-full h-10 px-3.5 rounded-xl bg-[#F7F7F7] text-xs text-[#202124] outline-none"
                 />
               </div>
@@ -1116,7 +1127,6 @@ export const MobileInventory: React.FC = () => {
                   type="tel"
                   value={supPhone}
                   onChange={(e) => setSupPhone(e.target.value)}
-                  placeholder="+91 98765 00000"
                   className="w-full h-10 px-3.5 rounded-xl bg-[#F7F7F7] text-xs text-[#202124] outline-none"
                 />
               </div>
@@ -1127,7 +1137,6 @@ export const MobileInventory: React.FC = () => {
                   type="email"
                   value={supEmail}
                   onChange={(e) => setSupEmail(e.target.value)}
-                  placeholder="orders@organicfarms.com"
                   className="w-full h-10 px-3.5 rounded-xl bg-[#F7F7F7] text-xs text-[#202124] outline-none"
                 />
               </div>

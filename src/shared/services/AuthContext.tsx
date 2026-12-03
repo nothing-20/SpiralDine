@@ -74,17 +74,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         try {
-          // Check if customer profile exists at customers/{uid}
+          const userDocRef = doc(db, 'users', fUser.uid);
           const custDocRef = doc(db, 'customers', fUser.uid);
-          let isCustomerProfile = false;
+
+          // Precedence check: If an authoritative staff or owner profile exists in users/{uid},
+          // it MUST take precedence over customer auto-detection (even if fUser.phoneNumber is present).
+          let isStaffOrOwner = false;
           try {
-            const custSnap = await getDoc(custDocRef);
-            if (custSnap.exists()) {
-              isCustomerProfile = true;
+            const userSnap = await getDoc(userDocRef);
+            if (userSnap.exists()) {
+              const uData = userSnap.data();
+              if (uData.role && uData.role !== 'customer') {
+                isStaffOrOwner = true;
+              }
             }
           } catch (_err) {}
 
-          const profileDocRef = isCustomerProfile ? custDocRef : doc(db, 'users', fUser.uid);
+          let isCustomerProfile = false;
+          if (!isStaffOrOwner) {
+            if (fUser.phoneNumber) {
+              isCustomerProfile = true;
+            } else {
+              try {
+                const custSnap = await getDoc(custDocRef);
+                if (custSnap.exists()) {
+                  isCustomerProfile = true;
+                }
+              } catch (_err) {}
+            }
+          }
+
+          const profileDocRef = isCustomerProfile ? custDocRef : userDocRef;
 
           // Real-time listener for user or customer profile updates
           unsubscribeUserDoc = onSnapshot(
@@ -107,7 +127,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     displayName: data.fullName || data.displayName || fUser.displayName || (resolvedRole === 'customer' ? 'Customer' : 'User'),
                     tenantId: data.tenantId || '',
                     role: resolvedRole,
-                    status: (data.status === 'inactive' ? 'inactive' : 'active') as 'active' | 'inactive',
+                    status: (['inactive', 'pending_approval', 'rejected', 'more_info_required'].includes(data.status) ? data.status : 'active') as any,
                     phoneNumber: data.phoneNumber || data.phone || '',
                     createdAt: data.createdAt || fUser.metadata.creationTime || new Date().toISOString()
                   };
@@ -135,7 +155,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                       displayName: profile.displayName,
                       tenantId: profile.tenantId,
                       role: resolvedRole,
-                      status: (profile.status === 'inactive' ? 'inactive' : 'active') as 'active' | 'inactive',
+                      status: (['inactive', 'pending_approval', 'rejected', 'more_info_required'].includes(profile.status as string) ? (profile.status as any) : 'active'),
                       phoneNumber: profile.phoneNumber || '',
                       createdAt: profile.createdAt
                     };

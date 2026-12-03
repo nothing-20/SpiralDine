@@ -4,7 +4,7 @@ import { useCart } from '../../../context/CartContext';
 import { useAuth } from '../../../context/AuthContext';
 import { useCurrency } from '../../../context/CurrencyContext';
 import { doc, getDoc, setDoc, collection, getDocs, query, where } from 'firebase/firestore';
-import { db } from '../../../config/firebase';
+import { db, auth } from '../../../config/firebase';
 import { generateUniqueOrderId, isOrderActive } from '../../../shared/utils/orderUtils';
 import { getMenuItemPath } from '../../../shared/firebase/collections';
 import TableSelectionModal, { ITableData } from '../components/TableSelectionModal';
@@ -21,11 +21,13 @@ import {
   ShoppingBag, Trash2, ArrowLeft, ArrowRight, Minus, Plus, 
   Tag, Check, Sparkles, ShieldCheck, Utensils, Heart, 
   MapPin, Store, AlertCircle, RefreshCw, FileText, CheckCircle2,
-  Lock
+  Lock,
+  Award
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { IPromotion } from '../../../shared/domain/promotions/types';
 import { promotionService, validateCoupon, isPromotionActive } from '../../../shared/services/promotionEngine';
+import { clientSpecialBenefitsService } from '../../../shared/services/clientSpecialBenefitsService';
 
 
 // Safe Food Thumbnail with Graceful Fallback
@@ -86,6 +88,9 @@ export const CartPage: React.FC = () => {
     cartSubtotal 
   } = useCart();
 
+  // Optional Seat Number tags per cart item (for Seat-wise Split Bill)
+  const [seatMap, setSeatMap] = useState<Record<string, number>>({});
+
   // Restaurant, Table, and Session context
   const [activeTenantId, setActiveTenantId] = useState<string>('');
   const [restaurantName, setRestaurantName] = useState<string>('');
@@ -110,6 +115,16 @@ export const CartPage: React.FC = () => {
   const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
   const [specialInstructions, setSpecialInstructions] = useState('');
   const [waiterTip, setWaiterTip] = useState<number>(0);
+
+  // Special Benefits membership state
+  const [specialBenefit, setSpecialBenefit] = useState<{
+    eligible: boolean;
+    benefitId?: string;
+    discountPercentage?: number;
+    discountAmount?: number;
+    label?: string;
+  } | null>(null);
+  const [, setIsLoadingBenefit] = useState(false);
 
   // Table selection modal state for Dine-In ordering
   const [isChangeTableOpen, setIsChangeTableOpen] = useState(false);
@@ -263,9 +278,89 @@ export const CartPage: React.FC = () => {
     }
   }, [cartSubtotal, cartItems, appliedPromotion, user?.uid]);
 
+  // Auto-resolve Special Benefits for authenticated member
+  useEffect(() => {
+    let isCancelled = false;
+    const checkSpecialBenefit = async () => {
+      if (!user || user.isAnonymous) {
+        setSpecialBenefit(null);
+        return;
+      }
+      try {
+        setIsLoadingBenefit(true);
+
+        // 1. Direct authoritative evaluation via client Firestore
+        const directResult = await clientSpecialBenefitsService.checkEligibility(
+          user,
+          activeTenantId,
+          cartSubtotal
+        );
+
+        if (directResult.eligible && !isCancelled) {
+          setSpecialBenefit(directResult);
+          setAppliedPromotion(null);
+          setAppliedCouponCode('');
+          setCouponDiscountVal(0);
+          return;
+        }
+
+        // 2. Secondary API fallback
+        const idToken = await auth.currentUser?.getIdToken();
+        if (!idToken) {
+          if (!isCancelled) setSpecialBenefit(null);
+          return;
+        }
+
+        const res = await fetch('/api/special-benefits/eligibility', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            tenantId: activeTenantId,
+            subtotal: cartSubtotal,
+          }),
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          if (!isCancelled) {
+            if (data.eligible) {
+              setSpecialBenefit(data);
+              setAppliedPromotion(null);
+              setAppliedCouponCode('');
+              setCouponDiscountVal(0);
+            } else {
+              setSpecialBenefit(null);
+            }
+          }
+        } else {
+          if (!isCancelled) setSpecialBenefit(null);
+        }
+      } catch (err) {
+        console.warn('[CartPage] Special benefit check notice:', err);
+        if (!isCancelled) setSpecialBenefit(null);
+      } finally {
+        if (!isCancelled) setIsLoadingBenefit(false);
+      }
+    };
+
+    if (cartSubtotal > 0) {
+      checkSpecialBenefit();
+    }
+    return () => {
+      isCancelled = true;
+    };
+  }, [user, activeTenantId, cartSubtotal]);
+
   // 2. Pricing & Calculation Engine
   const subtotal = cartSubtotal; // in cents / minor currency
-  const discountVal = couponDiscountVal; // in cents / minor currency
+  const memberBenefitDiscount = specialBenefit?.eligible && specialBenefit.discountPercentage
+    ? Math.round(subtotal * (specialBenefit.discountPercentage / 100))
+    : 0;
+  const effectiveDiscount = memberBenefitDiscount > 0 ? memberBenefitDiscount : couponDiscountVal;
+  const discountVal = effectiveDiscount; // in cents / minor currency
   const taxedSubtotal = Math.max(0, subtotal - discountVal);
 
   // Configured tax & fee rates (fallback: tax 5%, service fee 5%)
@@ -289,17 +384,17 @@ export const CartPage: React.FC = () => {
   }, [currency, currencySymbol]);
 
   // 3. Coupon Application Handler
-  const handleApplyCoupon = async (e?: React.FormEvent, codeOverride?: string) => {
+  const handleApplyCoupon = async (e?: React.FormEvent, codeOverride?: string, promoOverride?: IPromotion) => {
     if (e) e.preventDefault();
-    const rawCode = (codeOverride || couponCode).trim().toUpperCase();
-    if (!rawCode) {
+    let promo = promoOverride || (codeOverride ? availableCoupons.find(p => (p.code || p.couponCode)?.toUpperCase() === codeOverride.toUpperCase()) : null);
+    const rawCode = (codeOverride || promo?.code || promo?.couponCode || promo?.badgeText || promo?.name || couponCode).trim().toUpperCase();
+    if (!promo && !rawCode) {
       setCouponError('Please enter a coupon code.');
       return;
     }
     setCouponError('');
     setIsApplyingCoupon(true);
     try {
-      let promo = availableCoupons.find(p => (p.code || p.couponCode)?.toUpperCase() === rawCode);
       if (!promo && activeTenantId) {
         const onlineRes = await promotionService.validateCouponOnline(activeTenantId, rawCode, subtotal, cartItems, user?.uid);
         if (onlineRes.valid && onlineRes.promotion) {
@@ -324,12 +419,13 @@ export const CartPage: React.FC = () => {
         return;
       }
 
+      const appliedDisplayCode = promo.code || promo.couponCode || promo.badgeText || rawCode;
       setAppliedPromotion(promo);
-      setAppliedCouponCode(rawCode);
+      setAppliedCouponCode(appliedDisplayCode);
       setCouponDiscountVal(val.discountAmount || 0);
       setCouponCode('');
       setCouponError('');
-      toast.success(`${rawCode} applied! Savings: ${formatPrice(val.discountAmount || 0)}`);
+      toast.success(`${appliedDisplayCode} applied! Savings: ${formatPrice(val.discountAmount || 0)}`);
     } catch (err: any) {
       console.error('Error applying coupon:', err);
       setCouponError('Unable to apply coupon. Please try again.');
@@ -533,7 +629,7 @@ export const CartPage: React.FC = () => {
         isAdditionalOrder: isAdditional,
         customerId: authenticUid,
         customerName: user?.displayName || 'Guest Diner',
-        phone: user?.phoneNumber || '+91 98765 43210',
+        phone: user?.phoneNumber || '',
         orderType: 'dine_in',
         orderSource: currentSession?.orderSource || 'app',
         specialInstructions: specialInstructions.trim(),
@@ -542,7 +638,8 @@ export const CartPage: React.FC = () => {
         items: cartItems.map(item => ({
           itemId: item.itemId,
           count: item.count,
-          notes: item.notes || ''
+          notes: item.notes || '',
+          ...(seatMap[item.itemId] ? { seatNumber: seatMap[item.itemId] } : {})
         }))
       }, { dbInstance: db });
 
@@ -558,6 +655,33 @@ export const CartPage: React.FC = () => {
           discountVal
         ).catch(err => {
           console.warn('[CartPage] Non-blocking promo redemption record warning:', err);
+        });
+      }
+
+      // If Special Benefit was applied, auto-bind memberUid and record redemption
+      if (specialBenefit?.eligible && specialBenefit.benefitId && authenticUid) {
+        clientSpecialBenefitsService.bindMemberUid(specialBenefit.benefitId, authenticUid).catch((bErr) => {
+          console.warn('[CartPage] Bind member UID notice:', bErr);
+        });
+        clientSpecialBenefitsService.recordRedemption(specialBenefit.benefitId, {
+          benefitId: specialBenefit.benefitId,
+          orderId,
+          tenantId,
+          restaurantName: restaurantName || restaurantData?.name || tenantId,
+          customerUid: authenticUid,
+          customerEmail: user?.email || '',
+          customerPhone: user?.phoneNumber || '',
+          originalSubtotal: subtotal,
+          discountPercentage: specialBenefit.discountPercentage || 50,
+          discountAmount: memberBenefitDiscount,
+          finalPayableAmount: grandTotal,
+          fundingModel: (specialBenefit as any).fundingModel || 'platform_funded',
+          platformFundedAmount: (specialBenefit as any).fundingModel === 'platform_funded' ? memberBenefitDiscount : 0,
+          restaurantFundedAmount: (specialBenefit as any).fundingModel === 'restaurant_funded' ? memberBenefitDiscount : 0,
+          status: 'reserved',
+          reservedAt: new Date().toISOString(),
+        }).catch((rErr) => {
+          console.warn('[CartPage] Record redemption notice:', rErr);
         });
       }
 
@@ -577,12 +701,21 @@ export const CartPage: React.FC = () => {
             tenantId,
             restaurantName: restaurantName || restaurantData?.name || tenantId,
             tableNumber: tableNumber || 'Walk-in',
+            customerName: orderPayload.customerName,
+            sessionId: orderPayload.sessionId,
+            items: orderPayload.items,
+            subtotal: orderPayload.subtotal,
+            tax: orderPayload.tax,
+            serviceCharge: orderPayload.serviceCharge,
+            discount: orderPayload.discount || 0,
             total: grandTotal,
+            totalAmount: grandTotal,
             status: 'NEW',
+            paymentStatus: 'pending',
             itemsCount: cartItems.length,
             createdAt: orderPayload.createdAt,
             updatedAt: orderPayload.updatedAt
-          });
+          }, { merge: true });
         } catch (custOrderErr) {
           console.warn('[CartPage] Failed to save customer profile order ref:', custOrderErr);
         }
@@ -892,6 +1025,35 @@ export const CartPage: React.FC = () => {
                               </span>
                             </div>
                           )}
+
+                          {/* Optional Seat Tagging (for Seat-wise bill split) */}
+                          <div className="flex flex-wrap items-center gap-1 pt-1.5">
+                            <span className="text-[10px] font-bold text-[#756B64] mr-0.5">Seat:</span>
+                            {[1, 2, 3, 4].map(seatNum => {
+                              const isSeatActive = seatMap[item.itemId] === seatNum;
+                              return (
+                                <button
+                                  key={seatNum}
+                                  type="button"
+                                  onClick={() =>
+                                    setSeatMap(prev => {
+                                      const next = { ...prev };
+                                      if (next[item.itemId] === seatNum) delete next[item.itemId];
+                                      else next[item.itemId] = seatNum;
+                                      return next;
+                                    })
+                                  }
+                                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                                    isSeatActive
+                                      ? 'bg-[#202124] text-white border-[#202124]'
+                                      : 'bg-[#FCFAF7] text-[#756B64] border-[#E5DCD5] hover:border-[#C85A3F]'
+                                  }`}
+                                >
+                                  S{seatNum}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
 
@@ -966,7 +1128,6 @@ export const CartPage: React.FC = () => {
               <textarea
                 value={specialInstructions}
                 onChange={(e) => setSpecialInstructions(e.target.value.slice(0, 200))}
-                placeholder="e.g. No onions, extra spicy, separate packing, less oil..."
                 className="w-full p-3 bg-white border border-[#E5DCD5] rounded-xl text-xs text-[#202124] placeholder-[#756B64]/60 focus:outline-none focus:border-[#C85A3F] focus:ring-1 focus:ring-[#C85A3F] h-24 resize-none transition-all"
               />
             </div>
@@ -988,20 +1149,47 @@ export const CartPage: React.FC = () => {
                 </h2>
               </div>
 
+              {/* Special Benefits Automatic Membership Discount Banner */}
+              {specialBenefit?.eligible && (
+                <div className="p-3.5 bg-gradient-to-r from-amber-500/10 via-amber-500/15 to-amber-600/10 border border-amber-500/30 rounded-2xl flex items-center justify-between gap-3 animate-fade-in shadow-xs">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-700 flex items-center justify-center shrink-0">
+                      <Award className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <span className="text-xs font-bold text-amber-950 block">
+                        Special member discount applied
+                      </span>
+                      <span className="text-[11px] text-amber-800">
+                        {specialBenefit.discountPercentage}% automatic membership benefit deducted at checkout
+                      </span>
+                    </div>
+                  </div>
+                  <span className="text-xs font-black text-amber-700 bg-amber-100/80 px-2 py-1 rounded-lg shrink-0">
+                    -{specialBenefit.discountPercentage}%
+                  </span>
+                </div>
+              )}
+
               {/* Coupon / Voucher Input */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <label className="text-[11px] font-extrabold uppercase tracking-wider text-[#756B64] block">
                     Offers & Coupons
                   </label>
-                  {availableCoupons.length > 0 && !appliedPromotion && (
+                  {availableCoupons.length > 0 && !appliedPromotion && !specialBenefit?.eligible && (
                     <span className="text-[10px] font-bold text-[#C85A3F] bg-[#F3E8DF] px-2 py-0.5 rounded-full">
                       {availableCoupons.length} available
                     </span>
                   )}
                 </div>
 
-                {appliedPromotion ? (
+                {specialBenefit?.eligible ? (
+                  <div className="p-3 bg-[#FAF8F5] border border-[#E5DCD5] rounded-xl text-[11px] text-[#756B64] flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>Special member discount ({specialBenefit.discountPercentage}%) is applied. Restaurant coupons cannot be stacked.</span>
+                  </div>
+                ) : appliedPromotion ? (
                   <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl space-y-1">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
@@ -1094,7 +1282,7 @@ export const CartPage: React.FC = () => {
                               </div>
                               <button
                                 type="button"
-                                onClick={() => handleApplyCoupon(undefined, c.code || c.couponCode || '')}
+                                onClick={() => handleApplyCoupon(undefined, c.code || c.couponCode || '', c)}
                                 disabled={isApplyingCoupon}
                                 className="px-2.5 py-1 text-[11px] font-extrabold text-[#C85A3F] bg-white hover:bg-[#F3E8DF] border border-[#C85A3F]/40 rounded-lg shrink-0 transition-all cursor-pointer active:scale-95"
                               >
@@ -1145,12 +1333,17 @@ export const CartPage: React.FC = () => {
                   <span className="font-bold text-[#202124]">{formatPrice(subtotal)}</span>
                 </div>
                 
-                {discountVal > 0 && (
+                {memberBenefitDiscount > 0 ? (
+                  <div className="flex justify-between text-emerald-600 font-semibold">
+                    <span>Membership Discount ({specialBenefit?.discountPercentage}%)</span>
+                    <span>-{formatPrice(memberBenefitDiscount)}</span>
+                  </div>
+                ) : discountVal > 0 ? (
                   <div className="flex justify-between text-[#2E8B57] font-semibold">
                     <span>Coupon Savings ({appliedCouponCode})</span>
                     <span>-{formatPrice(discountVal)}</span>
                   </div>
-                )}
+                ) : null}
 
                 {vatTax > 0 && (
                   <div className="flex justify-between">

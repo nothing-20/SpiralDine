@@ -33,3 +33,5 @@ rootProject.name = "SpiralDine Print Bridge"
 include(":app")
 include(":customer")
 include(":owner")
+include(":kitchen")
+include(":waiter")

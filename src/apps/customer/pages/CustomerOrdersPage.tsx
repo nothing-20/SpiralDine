@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { collection, query, where, onSnapshot, doc, getDoc, setDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, doc, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
 import { useAuth } from '../../../context/AuthContext';
 import { useCurrency } from '../../../context/CurrencyContext';
@@ -8,9 +8,9 @@ import {
   Utensils, Clock, ChevronRight, ShoppingBag, 
   CheckCircle2, ArrowRight, RefreshCw, Calendar,
   MapPin, Search, Sparkles, ExternalLink, RotateCcw,
-  Receipt, ShieldCheck, Heart, Star
+  Receipt, ShieldCheck, Heart, Star, Trash2
 } from 'lucide-react';
-import { isOrderActive, isOrderTerminal } from '../../../shared/utils/orderUtils';
+import { isOrderActive, isOrderTerminal, parseOrderTimestampMs } from '../../../shared/utils/orderUtils';
 
 interface OrderItem {
   itemId?: string;
@@ -66,10 +66,49 @@ export const CustomerOrdersPage: React.FC = () => {
 
   // Unified orders storage map keyed by orderId/id
   const [ordersMap, setOrdersMap] = useState<Record<string, CustomerOrder>>({});
+  const [unresolvableOrders, setUnresolvableOrders] = useState<Record<string, 'missing' | 'denied'>>({});
   const [restaurantMeta, setRestaurantMeta] = useState<Record<string, { name: string; locality?: string; logo?: string }>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'all' | 'active' | 'past'>('all');
   const [searchFilter, setSearchFilter] = useState('');
+
+  // Remove a stale/inaccessible order from customer archive & local cache
+  const removeStaleOrder = async (order: CustomerOrder) => {
+    const oId = order.orderId || order.id;
+    if (!oId) return;
+
+    setOrdersMap(prev => {
+      const next = { ...prev };
+      delete next[oId];
+      if (order.id && order.id !== oId) delete next[order.id];
+      return next;
+    });
+    setUnresolvableOrders(prev => {
+      const next = { ...prev };
+      delete next[oId];
+      return next;
+    });
+
+    try {
+      const localOrdersStr = localStorage.getItem('restaurantos_customer_orders');
+      if (localOrdersStr) {
+        const list = JSON.parse(localOrdersStr);
+        if (Array.isArray(list)) {
+          const filtered = list.filter((it: any) => it.orderId !== oId && it.id !== oId);
+          localStorage.setItem('restaurantos_customer_orders', JSON.stringify(filtered));
+          window.dispatchEvent(new Event('storage'));
+        }
+      }
+    } catch (_) {}
+
+    if (user?.uid) {
+      try {
+        await deleteDoc(doc(db, 'customers', user.uid, 'orders', oId));
+      } catch (err) {
+        console.warn(`[OrdersPage] Could not delete archived order ${oId}:`, err);
+      }
+    }
+  };
 
   // 1. Unified Multi-Source Real-Time Subscriptions
   useEffect(() => {
@@ -96,7 +135,7 @@ export const CustomerOrdersPage: React.FC = () => {
             };
           } else {
             // Non-authoritative snapshot (from customers/{uid}/orders or initial localStorage cache)
-            // NEVER allow a stale status (e.g. 'NEW') to overwrite an already terminal order!
+            // NEVER allow a stale status to overwrite an already terminal order!
             if (isOrderTerminal(existing) && !isOrderTerminal(order)) {
               next[key] = {
                 ...order,
@@ -123,6 +162,12 @@ export const CustomerOrdersPage: React.FC = () => {
       const orderDocRef = doc(db, 'restaurants', tenantId, 'orders', orderId);
       const unsubDoc = onSnapshot(orderDocRef, (snap) => {
         if (snap.exists()) {
+          setUnresolvableOrders(prev => {
+            if (!prev[orderId]) return prev;
+            const next = { ...prev };
+            delete next[orderId];
+            return next;
+          });
           const data = snap.data() as CustomerOrder;
           const mergedItem: CustomerOrder = {
             ...data,
@@ -158,9 +203,15 @@ export const CustomerOrdersPage: React.FC = () => {
               }
             }
           } catch (_) {}
+        } else {
+          setUnresolvableOrders(prev => ({ ...prev, [orderId]: 'missing' }));
         }
-      }, (err) => {
+      }, (err: any) => {
         console.warn(`[OrdersPage] Document stream warning for ${orderId}:`, err);
+        setUnresolvableOrders(prev => ({
+          ...prev,
+          [orderId]: err?.code === 'permission-denied' ? 'denied' : 'missing'
+        }));
       });
       unsubs.push(unsubDoc);
     };
@@ -200,8 +251,16 @@ export const CustomerOrdersPage: React.FC = () => {
                     tenantId: sessionTenantId,
                     restaurantName: data.restaurantName || sessionTenantId,
                     tableNumber: data.tableNumber || '',
+                    sessionId: data.sessionId || '',
+                    items: data.items || [],
+                    subtotal: data.subtotal || data.total || 0,
+                    tax: data.tax || 0,
+                    serviceCharge: data.serviceCharge || 0,
+                    discount: data.discount || 0,
                     total: data.total || 0,
+                    totalAmount: data.totalAmount || data.total || 0,
                     status: data.status || 'NEW',
+                    paymentStatus: data.paymentStatus || 'pending',
                     itemsCount: Array.isArray(data.items) ? data.items.length : 1,
                     createdAt: data.createdAt || new Date().toISOString(),
                     updatedAt: new Date().toISOString()
@@ -330,15 +389,24 @@ export const CustomerOrdersPage: React.FC = () => {
   const allOrdersList = useMemo(() => {
     const list = Object.values(ordersMap);
     return list.sort((a, b) => {
-      const timeA = new Date(a.createdAt || 0).getTime();
-      const timeB = new Date(b.createdAt || 0).getTime();
-      return timeB - timeA;
+      const timeA = parseOrderTimestampMs(a.createdAt || a.updatedAt);
+      const timeB = parseOrderTimestampMs(b.createdAt || b.updatedAt);
+      return (isNaN(timeB) ? 0 : timeB) - (isNaN(timeA) ? 0 : timeA);
     });
   }, [ordersMap]);
 
+  const isStaleUnresolvable = (order: CustomerOrder) => {
+    const oId = order.orderId || order.id;
+    if (!oId || !unresolvableOrders[oId]) return false;
+    const ms = parseOrderTimestampMs(order.createdAt || order.updatedAt);
+    const isOlderThan24h = !isNaN(ms) && (Date.now() - ms > 24 * 60 * 60 * 1000);
+    const hasNoItems = !Array.isArray(order.items) || order.items.length === 0;
+    return isOlderThan24h || hasNoItems;
+  };
+
   // Active Orders: Consolidated by dining session for dine-in visits to avoid duplicate fragmented cards
   const activeOrders = useMemo(() => {
-    const raw = allOrdersList.filter(o => isOrderActive(o));
+    const raw = allOrdersList.filter(o => isOrderActive(o) && !isStaleUnresolvable(o));
 
     // Group active dine-in orders by session key: `${tenantId}_${sessionId}_${table}`
     const consolidatedMap: Record<string, CustomerOrder> = {};
@@ -414,16 +482,16 @@ export const CustomerOrdersPage: React.FC = () => {
 
     const consolidatedList = [...Object.values(consolidatedMap), ...standaloneActiveOrders];
     return consolidatedList.sort((a, b) => {
-      const timeA = new Date(a.createdAt || 0).getTime();
-      const timeB = new Date(b.createdAt || 0).getTime();
-      return timeB - timeA;
+      const timeA = parseOrderTimestampMs(a.createdAt || a.updatedAt);
+      const timeB = parseOrderTimestampMs(b.createdAt || b.updatedAt);
+      return (isNaN(timeB) ? 0 : timeB) - (isNaN(timeA) ? 0 : timeA);
     });
-  }, [allOrdersList]);
+  }, [allOrdersList, unresolvableOrders]);
 
-  // Past Orders: Successfully completed, paid, or cancelled historical orders
+  // Past Orders: Successfully completed, paid, cancelled, or stale archived historical orders
   const pastOrders = useMemo(() => {
-    return allOrdersList.filter(o => isOrderTerminal(o));
-  }, [allOrdersList]);
+    return allOrdersList.filter(o => isOrderTerminal(o) || (!isOrderActive(o)) || isStaleUnresolvable(o));
+  }, [allOrdersList, unresolvableOrders]);
 
   // Filtered list based on active tab and search filter
   const displayedOrders = useMemo(() => {
@@ -445,10 +513,11 @@ export const CustomerOrdersPage: React.FC = () => {
   }, [activeOrders, pastOrders, activeTab, searchFilter, restaurantMeta]);
 
   // Helpers
-  const formatOrderTime = (isoString?: string) => {
-    if (!isoString) return 'Recent order';
+  const formatOrderTime = (val?: unknown) => {
+    const ms = parseOrderTimestampMs(val);
+    if (isNaN(ms)) return 'Recent order';
     try {
-      const date = new Date(isoString);
+      const date = new Date(ms);
       return date.toLocaleDateString('en-US', {
         month: 'short',
         day: 'numeric',
@@ -731,17 +800,30 @@ export const CustomerOrdersPage: React.FC = () => {
                       </strong>
                     </div>
 
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        navigate(`/customer/restaurant/${targetTenant}/order/${targetOrderId}`);
-                      }}
-                      className="px-5 py-2.5 bg-[#C85A3F] hover:bg-[#A94332] text-white text-xs font-extrabold rounded-xl transition-all shadow-md shadow-[#C85A3F]/20 flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Receipt className="w-3.5 h-3.5" />
-                      <span>{((order.paymentStatus || '').toLowerCase() !== 'paid' && ['SERVED', 'DELIVERED', 'DINING_COMPLETED', 'BILL_REQUESTED', 'COMPLETED'].includes((order.status || '').toUpperCase())) ? 'Pay Now' : ['SERVED', 'DINING_COMPLETED', 'BILL_REQUESTED'].includes((order.status || '').toUpperCase()) ? 'View Bill' : 'Track Live Status'}</span>
-                      <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                    </button>
+                    {unresolvableOrders[targetOrderId] ? (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeStaleOrder(order);
+                        }}
+                        className="px-4 py-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[#A94332] text-xs font-extrabold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove Unavailable Order</span>
+                      </button>
+                    ) : (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(`/customer/restaurant/${targetTenant}/order/${targetOrderId}`);
+                        }}
+                        className="px-5 py-2.5 bg-[#C85A3F] hover:bg-[#A94332] text-white text-xs font-extrabold rounded-xl transition-all shadow-md shadow-[#C85A3F]/20 flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Receipt className="w-3.5 h-3.5" />
+                        <span>{((order.paymentStatus || '').toLowerCase() !== 'paid' && ['SERVED', 'DELIVERED', 'DINING_COMPLETED', 'BILL_REQUESTED', 'COMPLETED'].includes((order.status || '').toUpperCase())) ? 'Pay Now' : ['SERVED', 'DINING_COMPLETED', 'BILL_REQUESTED'].includes((order.status || '').toUpperCase()) ? 'View Bill' : 'Track Live Status'}</span>
+                        <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -814,14 +896,17 @@ export const CustomerOrdersPage: React.FC = () => {
               const tableNum = rawTable && !String(rawTable).toLowerCase().includes('walk') ? `Table #${rawTable}` : 'Walk-in';
               const isPaid = (order.paymentStatus || '').toLowerCase() === 'paid';
               const isCancelled = (order.status || '').toUpperCase() === 'CANCELLED';
-              const orderIsActive = isOrderActive(order);
-              const orderIsTerminal = isOrderTerminal(order);
+              const isUnresolvable = Boolean(unresolvableOrders[targetOrderId]);
+              const orderIsActive = isOrderActive(order) && !isUnresolvable;
+              const orderIsTerminal = isOrderTerminal(order) || isUnresolvable;
 
               return (
                 <div
                   key={targetOrderId}
                   onClick={() => {
-                    if (orderIsTerminal && !isCancelled) {
+                    if (isUnresolvable) {
+                      navigate(`/customer/restaurant/${targetTenant}/order/${targetOrderId}?view=receipt`);
+                    } else if (orderIsTerminal && !isCancelled) {
                       navigate(`/customer/restaurant/${targetTenant}/order/${targetOrderId}?view=receipt`);
                     } else if (isCancelled) {
                       navigate(`/customer/restaurant/${targetTenant}/menu`);
@@ -891,16 +976,18 @@ export const CustomerOrdersPage: React.FC = () => {
                         </button>
                       ) : orderIsTerminal && !isCancelled ? (
                         <>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              navigate(`/customer/restaurant/${targetTenant}/order/${targetOrderId}`);
-                            }}
-                            className="min-h-[36px] px-3 py-1.5 bg-[#FFF8F2] border border-[#C85A3F]/30 hover:border-[#C85A3F] active:scale-95 text-[#C85A3F] text-[11px] font-extrabold rounded-xl transition-all cursor-pointer flex items-center gap-1 shadow-2xs"
-                          >
-                            <Star className="w-3 h-3 fill-[#C85A3F]" />
-                            <span>Rate</span>
-                          </button>
+                          {!isUnresolvable && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigate(`/customer/restaurant/${targetTenant}/order/${targetOrderId}`);
+                              }}
+                              className="min-h-[36px] px-3 py-1.5 bg-[#FFF8F2] border border-[#C85A3F]/30 hover:border-[#C85A3F] active:scale-95 text-[#C85A3F] text-[11px] font-extrabold rounded-xl transition-all cursor-pointer flex items-center gap-1 shadow-2xs"
+                            >
+                              <Star className="w-3 h-3 fill-[#C85A3F]" />
+                              <span>Rate</span>
+                            </button>
+                          )}
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -921,6 +1008,18 @@ export const CustomerOrdersPage: React.FC = () => {
                             <RotateCcw className="w-3 h-3 text-[#C85A3F]" />
                             <span>Order Again</span>
                           </button>
+                          {isUnresolvable && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                removeStaleOrder(order);
+                              }}
+                              className="min-h-[36px] px-3 py-1.5 bg-rose-50 border border-rose-200 hover:bg-rose-100 active:scale-95 text-[#A94332] text-[11px] font-extrabold rounded-xl transition-all cursor-pointer flex items-center gap-1 shadow-2xs"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Remove</span>
+                            </button>
+                          )}
                         </>
                       ) : (
                         <button

@@ -1,13 +1,14 @@
-import { 
-  collection, 
-  doc, 
-  getDoc, 
-  getDocs, 
-  setDoc, 
-  updateDoc, 
-  query, 
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  updateDoc,
+  query,
   where,
-  addDoc
+  addDoc,
+  writeBatch
 } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { tablesService } from '../firebase/firestore';
@@ -33,14 +34,28 @@ export const tableService = {
     const rawStr = String(tableIdentifier).trim();
     const cleanNum = cleanTableIdentifier(rawStr);
 
+    const isTableDocArchived = (t: any) => {
+      if (!t) return true;
+      if (t.isArchived === true || t.archived === true || t.isActive === false) return true;
+      const s = (t.status || t.tableStatus || '').toLowerCase();
+      if (s === 'disabled' || s === 'archived' || s === 'deleted') return true;
+      const num = t.number ?? t.tableNumber;
+      const name = t.tableName ?? t.name;
+      if (!num && !name) return true;
+      return false;
+    };
+
     // 1. Check direct doc ref by exact identifier
     try {
       const directRef = doc(db, 'restaurants', tenantId, 'tables', rawStr);
       const directSnap = await getDoc(directRef);
       if (directSnap.exists()) {
-        return { id: directSnap.id, table: { id: directSnap.id, ...directSnap.data() } as ITable };
+        const data = directSnap.data();
+        if (!isTableDocArchived(data)) {
+          return { id: directSnap.id, table: { id: directSnap.id, ...data } as ITable };
+        }
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // 2. Check TBL- prefix if not already present
     if (!rawStr.toUpperCase().startsWith('TBL-') && cleanNum) {
@@ -48,29 +63,40 @@ export const tableService = {
         const tblRef = doc(db, 'restaurants', tenantId, 'tables', `TBL-${cleanNum}`);
         const tblSnap = await getDoc(tblRef);
         if (tblSnap.exists()) {
-          return { id: tblSnap.id, table: { id: tblSnap.id, ...tblSnap.data() } as ITable };
+          const data = tblSnap.data();
+          if (!isTableDocArchived(data)) {
+            return { id: tblSnap.id, table: { id: tblSnap.id, ...data } as ITable };
+          }
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     // 3. Query collection by fields: number, tableNumber, tableName, name
     if (cleanNum) {
       const colRef = collection(db, 'restaurants', tenantId, 'tables');
-      
+
       // Try query by number
       const qNum = query(colRef, where('number', '==', cleanNum));
       const snapNum = await getDocs(qNum);
       if (!snapNum.empty) {
-        const d = snapNum.docs[0];
-        return { id: d.id, table: { id: d.id, ...d.data() } as ITable };
+        for (const d of snapNum.docs) {
+          const data = d.data();
+          if (!isTableDocArchived(data)) {
+            return { id: d.id, table: { id: d.id, ...data } as ITable };
+          }
+        }
       }
 
       // Try query by tableNumber
       const qTblNum = query(colRef, where('tableNumber', '==', cleanNum));
       const snapTblNum = await getDocs(qTblNum);
       if (!snapTblNum.empty) {
-        const d = snapTblNum.docs[0];
-        return { id: d.id, table: { id: d.id, ...d.data() } as ITable };
+        for (const d of snapTblNum.docs) {
+          const data = d.data();
+          if (!isTableDocArchived(data)) {
+            return { id: d.id, table: { id: d.id, ...data } as ITable };
+          }
+        }
       }
 
       // Try numeric comparison if numeric
@@ -79,8 +105,12 @@ export const tableService = {
         const qNumStrict = query(colRef, where('number', '==', numericVal));
         const snapNumStrict = await getDocs(qNumStrict);
         if (!snapNumStrict.empty) {
-          const d = snapNumStrict.docs[0];
-          return { id: d.id, table: { id: d.id, ...d.data() } as ITable };
+          for (const d of snapNumStrict.docs) {
+            const data = d.data();
+            if (!isTableDocArchived(data)) {
+              return { id: d.id, table: { id: d.id, ...data } as ITable };
+            }
+          }
         }
       }
 
@@ -88,6 +118,7 @@ export const tableService = {
       const allSnap = await getDocs(colRef);
       for (const d of allSnap.docs) {
         const data = d.data() as ITable;
+        if (isTableDocArchived(data)) continue;
         const dNum = cleanTableIdentifier(data.number || data.tableNumber || data.tableName || data.name);
         if (dNum === cleanNum || d.id === rawStr || d.id === `TBL-${cleanNum}`) {
           return { id: d.id, table: { ...data, id: d.id } as ITable };
@@ -112,12 +143,16 @@ export const tableService = {
 
     try {
       const match = await this.findTableByNumberOrId(tenantId, tableIdentifier);
+      if (!match) {
+        console.warn(`[tableService] Table ${tableIdentifier} not found in restaurant ${tenantId}. Skipping state update.`);
+        return;
+      }
       const cleanNum = cleanTableIdentifier(tableIdentifier);
-      const targetTableId = match ? match.id : (String(tableIdentifier).startsWith('TBL-') ? String(tableIdentifier) : `TBL-${cleanNum}`);
+      const targetTableId = match.id;
       const tableRef = doc(db, 'restaurants', tenantId, 'tables', targetTableId);
 
       const nowIso = new Date().toISOString();
-      const currentTable = match?.table;
+      const currentTable = match.table;
 
       // 1. Release any previous tables this diner was browsing in this restaurant to prevent multi-table ghost occupancy
       if (customerInfo?.name || customerInfo?.phone || customerInfo?.customerId) {
@@ -138,7 +173,7 @@ export const tableService = {
               }
             }
           }
-        } catch (_) {}
+        } catch (_) { }
       }
 
       // 2. Only transition to browsing if table is currently available or unseated
@@ -176,7 +211,7 @@ export const tableService = {
             read: false,
             createdAt: nowIso
           });
-        } catch (_) {}
+        } catch (_) { }
       } else {
         // Just touch lastActiveAt and update customer name if available
         await updateDoc(tableRef, {
@@ -184,7 +219,7 @@ export const tableService = {
           updatedAt: nowIso,
           ...(customerInfo?.name ? { customerName: customerInfo.name } : {}),
           ...(customerInfo?.phone ? { customerPhone: customerInfo.phone } : {})
-        }).catch(() => {});
+        }).catch(() => { });
       }
     } catch (err) {
       console.warn('[tableService] setTableBrowsing warning:', err);
@@ -239,8 +274,8 @@ export const tableService = {
       const tableRef = doc(db, 'restaurants', tenantId, 'tables', match.id);
       await updateDoc(tableRef, {
         lastActiveAt: new Date().toISOString()
-      }).catch(() => {});
-    } catch (_) {}
+      }).catch(() => { });
+    } catch (_) { }
   },
 
   /**
@@ -258,12 +293,12 @@ export const tableService = {
 
       for (const t of allTables) {
         const hasOrder = Boolean(t.activeOrderId || (t as any)?.currentOrderId);
+        const isSeated = t.subStatus === 'seated' || t.diningStatus === 'seated' || t.customerPresent === true || ((t.guestsCount || 0) > 0);
         const isBrowsingOnly = (
-          t.subStatus === 'browsing' || 
-          t.diningStatus === 'browsing' || 
-          t.status === 'browsing' || 
-          (t.status === 'occupied' && !hasOrder)
-        ) && !hasOrder;
+          t.subStatus === 'browsing' ||
+          t.diningStatus === 'browsing' ||
+          t.status === 'browsing'
+        ) && !hasOrder && !isSeated;
 
         if (isBrowsingOnly) {
           const timestamp = t.lastActiveAt || t.seatedAt || t.occupiedAt || (t as any).updatedAt;
@@ -296,8 +331,12 @@ export const tableService = {
 
     try {
       const match = await this.findTableByNumberOrId(tenantId, tableIdentifier);
+      if (!match) {
+        console.warn(`[tableService] Table ${tableIdentifier} not found in restaurant ${tenantId}. Skipping table order assignment.`);
+        return;
+      }
       const cleanNum = cleanTableIdentifier(tableIdentifier);
-      const targetTableId = match ? match.id : (String(tableIdentifier).startsWith('TBL-') ? String(tableIdentifier) : `TBL-${cleanNum}`);
+      const targetTableId = match.id;
       const tableRef = doc(db, 'restaurants', tenantId, 'tables', targetTableId);
 
       const nowIso = new Date().toISOString();
@@ -332,7 +371,7 @@ export const tableService = {
           priority: 'high',
           createdAt: nowIso
         });
-      } catch (_) {}
+      } catch (_) { }
     } catch (err) {
       console.warn('[tableService] setTableOccupiedWithOrder warning:', err);
     }
@@ -350,8 +389,12 @@ export const tableService = {
 
     try {
       const match = await this.findTableByNumberOrId(tenantId, tableIdentifier);
+      if (!match) {
+        console.warn(`[tableService] Table ${tableIdentifier} not found in restaurant ${tenantId}. Skipping table order assignment.`);
+        return;
+      }
       const cleanNum = cleanTableIdentifier(tableIdentifier);
-      const targetTableId = match ? match.id : (String(tableIdentifier).startsWith('TBL-') ? String(tableIdentifier) : `TBL-${cleanNum}`);
+      const targetTableId = match.id;
       const tableRef = doc(db, 'restaurants', tenantId, 'tables', targetTableId);
 
       const nowIso = new Date().toISOString();
@@ -370,18 +413,46 @@ export const tableService = {
         updatedAt: nowIso
       }, { merge: true });
 
-      // Post high-priority sanitization request for waiter
+      // Post high-priority sanitization request for waiter (deduplicated & canonical table number)
       try {
+        const canonicalNum = String(match.table.number || match.table.tableNumber || cleanNum || '').trim();
+        const canonicalName = String(match.table.tableName || match.table.name || `Table ${canonicalNum}`).trim();
+
         const waiterReqRef = collection(db, 'restaurants', tenantId, 'waiterRequests');
-        await addDoc(waiterReqRef, {
-          tableNumber: cleanNum,
-          requestType: 'Clean Table',
-          description: `Table ${cleanNum}: Dining completed & bill paid. Needs sanitizing & reset.`,
-          status: 'Pending',
-          priority: 'high',
-          createdAt: nowIso
+        const qExisting = query(waiterReqRef, where('requestType', '==', 'Clean Table'));
+        const existingSnap = await getDocs(qExisting);
+        let alreadyPending = false;
+        existingSnap.forEach(d => {
+          const data = d.data();
+          const s = (data.status || '').toLowerCase();
+          if (s !== 'completed' && s !== 'cancelled' && s !== 'rejected') {
+            const tMatches = (
+              data.tableId === targetTableId ||
+              String(data.tableNumber) === canonicalNum ||
+              String(data.tableNumber) === cleanNum ||
+              String(data.tableNumber) === targetTableId ||
+              String(data.tableNumber) === targetTableId.replace(/^TBL-/i, '')
+            );
+            if (tMatches) {
+              alreadyPending = true;
+            }
+          }
         });
-      } catch (_) {}
+
+        if (!alreadyPending) {
+          await addDoc(waiterReqRef, {
+            tableId: targetTableId,
+            tableNumber: canonicalNum,
+            tableName: canonicalName,
+            requestType: 'Clean Table',
+            type: 'Clean Table',
+            description: `Table ${canonicalNum}: Dining completed & bill paid. Needs sanitizing & reset.`,
+            status: 'Pending',
+            priority: 'high',
+            createdAt: nowIso
+          });
+        }
+      } catch (_) { }
     } catch (err) {
       console.warn('[tableService] setTableCleaning warning:', err);
     }
@@ -398,8 +469,12 @@ export const tableService = {
 
     try {
       const match = await this.findTableByNumberOrId(tenantId, tableIdentifier);
+      if (!match) {
+        console.warn(`[tableService] Table ${tableIdentifier} not found in restaurant ${tenantId}. Skipping table order assignment.`);
+        return;
+      }
       const cleanNum = cleanTableIdentifier(tableIdentifier);
-      const targetTableId = match ? match.id : (String(tableIdentifier).startsWith('TBL-') ? String(tableIdentifier) : `TBL-${cleanNum}`);
+      const targetTableId = match.id;
       const tableRef = doc(db, 'restaurants', tenantId, 'tables', targetTableId);
 
       const nowIso = new Date().toISOString();
@@ -424,6 +499,44 @@ export const tableService = {
         customerPhone: null,
         updatedAt: nowIso
       }, { merge: true });
+
+      // Automatically resolve and complete all pending Clean Table requests for this table
+      try {
+        const waiterReqCol = collection(db, 'restaurants', tenantId, 'waiterRequests');
+        const qReqs = query(waiterReqCol, where('requestType', '==', 'Clean Table'));
+        const reqSnap = await getDocs(qReqs);
+        const batch = writeBatch(db);
+        let count = 0;
+        reqSnap.forEach(d => {
+          const data = d.data();
+          const s = (data.status || '').toLowerCase();
+          if (s !== 'completed' && s !== 'cancelled' && s !== 'rejected') {
+            const matchesTable = (
+              data.tableId === targetTableId ||
+              data.tableId === match.id ||
+              String(data.tableNumber) === String(match.table.number) ||
+              String(data.tableNumber) === String(match.table.tableNumber) ||
+              String(data.tableNumber) === cleanNum ||
+              String(data.tableNumber) === targetTableId ||
+              String(data.tableNumber) === targetTableId.replace(/^TBL-/i, '')
+            );
+            if (matchesTable) {
+              batch.update(d.ref, {
+                status: 'Completed',
+                resolvedAt: nowIso,
+                resolvedBy: 'System / Table Cleaned',
+                completedAt: nowIso
+              });
+              count++;
+            }
+          }
+        });
+        if (count > 0) {
+          await batch.commit();
+        }
+      } catch (reqErr) {
+        console.warn('[tableService] Error resolving clean table requests in setTableAvailable:', reqErr);
+      }
 
       // Trigger canonical reservation lifecycle completion if eligible
       try {
@@ -453,8 +566,12 @@ export const tableService = {
 
     try {
       const match = await this.findTableByNumberOrId(tenantId, tableIdentifier);
+      if (!match) {
+        console.warn(`[tableService] Table ${tableIdentifier} not found in restaurant ${tenantId}. Skipping table order assignment.`);
+        return;
+      }
       const cleanNum = cleanTableIdentifier(tableIdentifier);
-      const targetTableId = match ? match.id : (String(tableIdentifier).startsWith('TBL-') ? String(tableIdentifier) : `TBL-${cleanNum}`);
+      const targetTableId = match.id;
       const tableRef = doc(db, 'restaurants', tenantId, 'tables', targetTableId);
 
       const nowIso = new Date().toISOString();
@@ -474,8 +591,15 @@ export const tableService = {
         patch.subStatus = null;
         patch.diningStatus = null;
         patch.cleaningStartedAt = null;
+        patch.cleaningCompletedAt = nowIso;
+        patch.availableSince = nowIso;
         patch.seatedAt = null;
+        patch.occupiedAt = null;
         patch.guestsCount = 0;
+        patch.tableNotes = '';
+        patch.customerName = null;
+        patch.customerPhone = null;
+        patch.customerId = null;
       } else if (statusLower === 'cleaning') {
         patch.subStatus = 'cleaning';
         patch.cleaningStartedAt = patch.cleaningStartedAt || nowIso;
@@ -496,7 +620,7 @@ export const tableService = {
             actorName: extraData.assignedWaiterName || 'Staff Waiter',
             actorRole: 'waiter'
           });
-        } catch (_) {}
+        } catch (_) { }
       }
     } catch (err) {
       console.error('[tableService] updateTableStatusDirect error:', err);

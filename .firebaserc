@@ -1,6 +1,7 @@
 {
   "projects": {
-    "default": "spiral-restaurant-saas-v1"
+    "default": "spiral-restaurant-saas-v1",
+    "prod": "spiral-restaurant-saas-v1"
   },
   "targets": {},
   "etags": {}

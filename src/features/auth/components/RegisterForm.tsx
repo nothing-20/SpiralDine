@@ -102,11 +102,8 @@ export const RegisterForm: React.FC = () => {
         locale
       );
       
-      addToast('Restaurant registered successfully!', 'success');
-      
-      // Direct route to dashboard
-      const destination = getDashboardRoute('owner');
-      navigate(destination, { replace: true });
+      addToast('Application submitted! Your restaurant registration is pending administrator approval.', 'info');
+      navigate('/application-pending', { replace: true });
     } catch (err: any) {
       console.error(err);
       addToast(err.message || 'Registration failed. Please check parameters.', 'error');
@@ -235,7 +232,6 @@ export const RegisterForm: React.FC = () => {
                 <input
                   id="reg-restaurant-name"
                   type="text"
-                  placeholder="e.g. Bella Tavola Ristorante"
                   value={restaurantName}
                   onChange={(e) => setRestaurantName(e.target.value)}
                   disabled={isLoading}
@@ -260,7 +256,6 @@ export const RegisterForm: React.FC = () => {
                 <input
                   id="reg-owner-name"
                   type="text"
-                  placeholder="e.g. Marco Rossi"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   disabled={isLoading}
@@ -332,7 +327,6 @@ export const RegisterForm: React.FC = () => {
                 <input
                   id="reg-email"
                   type="email"
-                  placeholder="owner@restaurant.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={isLoading}

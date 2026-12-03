@@ -255,9 +255,9 @@ export const CustomerPortal: React.FC = () => {
           };
         }
 
-        if (tableData.isActive === false || tableData.status === 'Disabled') {
+        if (tableData.isActive === false || tableData.status === 'Disabled' || tableData.isArchived === true || tableData.archived === true) {
           setIsInvalidSession(true);
-          setTableError('This table is currently disabled. Please contact restaurant staff.');
+          setTableError('This table is currently disabled or unavailable. Please contact restaurant staff.');
           return;
         }
 
@@ -508,12 +508,20 @@ export const CustomerPortal: React.FC = () => {
             tenantId,
             restaurantName: restaurantName || tenantId,
             tableNumber: tableNumber || 'Walk-in',
+            customerName: orderPayload.customerName || customerName,
+            sessionId: orderPayload.sessionId || currentSession.sessionId,
+            items: orderPayload.items || [],
+            subtotal: orderPayload.subtotal || cartTotalVal,
+            tax: orderPayload.tax || 0,
+            serviceCharge: orderPayload.serviceCharge || 0,
             total: cartTotalVal,
+            totalAmount: cartTotalVal,
             status: 'NEW',
+            paymentStatus: 'pending',
             itemsCount: cartItems.length,
             createdAt: orderPayload.createdAt,
             updatedAt: orderPayload.updatedAt
-          });
+          }, { merge: true });
         } catch (custErr) {
           console.warn('[CustomerPortal] Could not save order to customer collection:', custErr);
         }
@@ -912,7 +920,6 @@ export const CustomerPortal: React.FC = () => {
 
             <TextArea 
               label="Preparation Instructions (optional)"
-              placeholder="E.g. Extra spicy, No onions, Sauce on the side."
               value={itemNotes}
               onChange={(e) => setItemNotes(e.target.value)}
               rows={2}
@@ -1020,7 +1027,6 @@ export const CustomerPortal: React.FC = () => {
           <Input 
             label="Your Name"
             type="text"
-            placeholder="John Doe"
             value={customerName}
             onChange={(e) => setCustomerName(e.target.value)}
             disabled={isPlacingOrder}
@@ -1030,7 +1036,6 @@ export const CustomerPortal: React.FC = () => {
           <Input 
             label="Phone Number"
             type="tel"
-            placeholder="123-456-7890"
             value={phoneNumber}
             onChange={(e) => setPhoneNumber(e.target.value)}
             disabled={isPlacingOrder}
@@ -1048,7 +1053,6 @@ export const CustomerPortal: React.FC = () => {
 
           <TextArea 
             label="Special Cooking Instructions"
-            placeholder="E.g. Ring once ready, Sauce separately."
             value={specialInstructions}
             onChange={(e) => setSpecialInstructions(e.target.value)}
             disabled={isPlacingOrder}

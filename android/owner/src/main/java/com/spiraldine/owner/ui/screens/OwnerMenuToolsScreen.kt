@@ -841,7 +841,24 @@ private fun CombosToolPanel(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(combo.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    if (combo.image.isNotBlank()) {
+                                        AsyncImage(
+                                            model = combo.image,
+                                            contentDescription = combo.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(44.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(BackgroundLight)
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                    }
+                                    Text(combo.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
+                                }
                                 Text(
                                     RevenueCalculator.formatPaise(combo.price),
                                     fontWeight = FontWeight.Black,

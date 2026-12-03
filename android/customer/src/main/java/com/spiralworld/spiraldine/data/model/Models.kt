@@ -134,7 +134,8 @@ data class CartItem(
     var count: Int = 1,
     val selectedVariant: Variant? = null,
     val selectedAddons: List<Addon> = emptyList(),
-    val notes: String = ""
+    val notes: String = "",
+    val seatNumber: Int? = null
 ) {
     val lineId: String
         get() {
@@ -179,12 +180,14 @@ data class CartPricing(
 )
 
 data class OrderItemRecord(
+    val orderItemId: String = "",
     val itemId: String = "",
     val name: String = "",
     val count: Int = 1,
     val pricePerUnit: Double = 0.0,
     val isVeg: Boolean = true,
-    val notes: String = ""
+    val notes: String = "",
+    val seatNumber: Int? = null
 )
 
 data class OrderRecord(
@@ -472,6 +475,30 @@ data class CustomerReservation(
         }
 }
 
+data class CustomerCoverSplitItem(
+    val orderItemId: String = "",
+    val name: String = "",
+    val count: Int = 1,
+    val unitPriceCents: Long = 0L,
+    val totalPriceCents: Long = 0L,
+    val seatNumber: Int? = null
+)
+
+data class CustomerCoverSplit(
+    val coverId: String = "",
+    val coverNumber: Int = 1,
+    val coverName: String = "",
+    val seatNumber: Int? = null,
+    val allocatedAmountCents: Long = 0L,
+    val paidAmountCents: Long = 0L,
+    val isPaid: Boolean = false,
+    val paymentMethod: String? = null,
+    val paymentRef: String? = null,
+    val paidAt: String? = null,
+    val itemIds: List<String> = emptyList(),
+    val items: List<CustomerCoverSplitItem> = emptyList()
+)
+
 data class BillRecord(
     val id: String = "",
     val billId: String = "",
@@ -495,8 +522,13 @@ data class BillRecord(
     val total: Double = 0.0,
     val currency: String = "INR",
     val orderStatus: String = "DINING_COMPLETED",
-    val paymentStatus: String = "pending", // pending, paid, cancelled
+    val paymentStatus: String = "pending", // pending, partially_paid, paid, cancelled
     val paymentMethod: String = "",
+    val isSplit: Boolean = false,
+    val splitType: String? = null,
+    val splits: List<CustomerCoverSplit> = emptyList(),
+    val paidAmountCents: Long = 0L,
+    val remainingAmountCents: Long? = null,
     val createdAt: String = "",
     val paidAt: String? = null
 )

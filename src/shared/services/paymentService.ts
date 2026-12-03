@@ -106,7 +106,8 @@ export const paymentService = {
     tenantId: string,
     orderId: string,
     billId?: string,
-    customer?: IPaymentCustomerDetails
+    customer?: IPaymentCustomerDetails,
+    coverId?: string
   ): Promise<IPaymentOrderResult> => {
     const res = await fetch('/api/payments/create-order', {
       method: 'POST',
@@ -115,7 +116,8 @@ export const paymentService = {
         tenantId,
         orderId,
         billId,
-        customer
+        customer,
+        ...(coverId ? { coverId } : {})
       })
     });
 

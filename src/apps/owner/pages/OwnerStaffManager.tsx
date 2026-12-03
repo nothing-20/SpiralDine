@@ -10,8 +10,8 @@ import {
   getDocs,
   orderBy,
 } from 'firebase/firestore';
-import { sendPasswordResetEmail } from 'firebase/auth';
-import { db, auth as fbAuth } from '../../../config/firebase';
+import { db } from '../../../config/firebase';
+import { authService } from '../../../shared/services/authService';
 import { createStaffInvitation, generateSecureToken, buildStaffActivationLink } from '../../../services/staff/invitationService';
 import { useAuth } from '../../../context/AuthContext';
 import Button from '../../../components/ui/Button/Button';
@@ -25,6 +25,9 @@ import LoadingSpinner from '../../../components/ui/LoadingSpinner/LoadingSpinner
 import toast from 'react-hot-toast';
 import Tabs from '../../../components/ui/Tabs/Tabs';
 import SearchBar from '../../../components/ui/SearchBar/SearchBar';
+import { shiftService } from '../../../shared/services/shiftService';
+import { IShiftClosingRequest } from '../../../shared/domain/staff/types';
+import StaffShiftApprovalsCard from '../components/StaffShiftApprovalsCard';
 import {
   Plus,
   Edit2,
@@ -109,6 +112,15 @@ export const OwnerStaffManager: React.FC = () => {
     return params.get('role') || 'all';
   });
   const [searchQuery, setSearchQuery] = useState('');
+  const [shiftRequests, setShiftRequests] = useState<IShiftClosingRequest[]>([]);
+
+  useEffect(() => {
+    if (!user?.tenantId) return;
+    const unsub = shiftService.subscribeToShiftClosingRequests(user.tenantId, (reqs) => {
+      setShiftRequests(reqs);
+    });
+    return () => unsub();
+  }, [user?.tenantId]);
 
   // Modals
   const [isInviteOpen, setIsInviteOpen] = useState(() => {
@@ -363,7 +375,7 @@ export const OwnerStaffManager: React.FC = () => {
       return;
     }
     try {
-      await sendPasswordResetEmail(fbAuth, emp.email);
+      await authService.resetPassword(emp.email);
       toast.success(`Password reset email sent to ${emp.email}.`);
     } catch (err: any) {
       console.error(err);
@@ -440,7 +452,6 @@ export const OwnerStaffManager: React.FC = () => {
       <Input
         label="Full Name *"
         type="text"
-        placeholder="John Doe"
         value={form.fullName}
         onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
         error={formErrors.fullName}
@@ -450,7 +461,6 @@ export const OwnerStaffManager: React.FC = () => {
       <Input
         label="Email Address *"
         type="email"
-        placeholder="john@restaurant.com"
         value={form.email}
         onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
         error={formErrors.email}
@@ -460,7 +470,6 @@ export const OwnerStaffManager: React.FC = () => {
       <Input
         label="Phone Number *"
         type="tel"
-        placeholder="+91 98765 43210"
         value={form.phone}
         onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
         error={formErrors.phone}
@@ -479,7 +488,6 @@ export const OwnerStaffManager: React.FC = () => {
         <Input
           label="Department (optional)"
           type="text"
-          placeholder="e.g. Main Floor"
           value={form.department}
           onChange={(e) => setForm((f) => ({ ...f, department: e.target.value }))}
           disabled={isSubmitting}
@@ -522,11 +530,19 @@ export const OwnerStaffManager: React.FC = () => {
           { id: 'waiter', label: `Waiters (${roleCounts['waiter'] || 0})`, icon: UserCheck },
           { id: 'kitchen', label: `Kitchen / Chefs (${roleCounts['kitchen'] || 0})`, icon: ChefHat },
           { id: 'manager', label: `Managers (${roleCounts['manager'] || 0})`, icon: Shield },
-          { id: 'admin', label: `Admin Access (${roleCounts['admin'] || 0})`, icon: ShieldCheck }
+          { id: 'admin', label: `Admin Access (${roleCounts['admin'] || 0})`, icon: ShieldCheck },
+          { id: 'shift-approvals', label: `Shift Approvals (${shiftRequests.filter(r => r.status === 'pending').length})`, icon: Clock }
         ]}
       />
 
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {filterRole === 'shift-approvals' ? (
+        <StaffShiftApprovalsCard 
+          requests={shiftRequests}
+          tenantId={user?.tenantId || ''}
+        />
+      ) : (
+        <>
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center space-x-2 flex-wrap gap-y-2">
           {(['all', 'pending', 'active', 'suspended', 'archived'] as const).map((s) => {
             const count = s === 'all' ? (statusCounts['all'] || 0) : (statusCounts[s] || 0);
@@ -713,6 +729,8 @@ export const OwnerStaffManager: React.FC = () => {
             </table>
           </div>
         </Card>
+      )}
+      </>
       )}
 
       <Modal

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { doc, getDoc, updateDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, setDoc, collection, query, where, getDocs, limit } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
 import { useAuth } from '../../../context/AuthContext';
 import Input from '../../../components/ui/Input/Input';
@@ -87,8 +87,8 @@ export const OwnerSettings: React.FC = () => {
   const [coverFileToRetry, setCoverFileToRetry] = useState<File | null>(null);
 
   // Form Fields - Business Settings Tab
-  const [currency, setCurrency] = useState('USD');
-  const [timezone, setTimezone] = useState('GMT');
+  const [currency, setCurrency] = useState('INR');
+  const [timezone, setTimezone] = useState('Asia/Kolkata');
   const [language, setLanguage] = useState('en');
 
   // Form Fields - Tax & Compliance Tab
@@ -160,6 +160,25 @@ export const OwnerSettings: React.FC = () => {
           const userSnap = await getDoc(userRef);
           if (userSnap.exists()) {
             activeTenantId = userSnap.data().tenantId || '';
+          }
+        }
+
+        // Authoritative fallback: if not in user profile, query tenants or restaurants by ownerUid
+        if (!activeTenantId && user.uid) {
+          try {
+            const qTenants = query(collection(db, 'tenants'), where('ownerUid', '==', user.uid), limit(1));
+            const snapTenants = await getDocs(qTenants);
+            if (!snapTenants.empty) {
+              activeTenantId = snapTenants.docs[0].id;
+            } else {
+              const qRest = query(collection(db, 'restaurants'), where('ownerUid', '==', user.uid), limit(1));
+              const snapRest = await getDocs(qRest);
+              if (!snapRest.empty) {
+                activeTenantId = snapRest.docs[0].id;
+              }
+            }
+          } catch (tErr) {
+            console.warn('[OwnerSettings] Fallback ownerUid tenant resolution warning:', tErr);
           }
         }
 
@@ -761,7 +780,6 @@ export const OwnerSettings: React.FC = () => {
                 value={websiteUrl}
                 onChange={(e) => setWebsiteUrl(e.target.value)}
                 onBlur={triggerAutoSave}
-                placeholder="https://gourmet.com"
                 error={errors.websiteUrl}
               />
             </div>
@@ -1163,7 +1181,6 @@ export const OwnerSettings: React.FC = () => {
                 value={gstNumber}
                 onChange={(e) => setGstNumber(e.target.value)}
                 onBlur={triggerAutoSave}
-                placeholder="22AAAAA0000A1Z5"
                 required
               />
               <Input 
@@ -1172,7 +1189,6 @@ export const OwnerSettings: React.FC = () => {
                 value={pan}
                 onChange={(e) => setPan(e.target.value)}
                 onBlur={triggerAutoSave}
-                placeholder="ABCDE1234F"
               />
               <Input 
                 label="FSSAI License *"
@@ -1180,7 +1196,6 @@ export const OwnerSettings: React.FC = () => {
                 value={fssaiNumber}
                 onChange={(e) => setFssaiNumber(e.target.value)}
                 onBlur={triggerAutoSave}
-                placeholder="12345678901234"
                 required
               />
             </div>

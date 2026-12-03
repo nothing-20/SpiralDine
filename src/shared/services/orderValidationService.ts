@@ -22,6 +22,7 @@ export interface IOrderItemRequest {
   notes?: string;
   variantId?: string;
   addonIds?: string[];
+  seatNumber?: number;
   restaurantId?: string;
   tenantId?: string;
   // Untrusted client inputs - will be strictly overridden by canonical values
@@ -44,7 +45,7 @@ export interface IOrderCreationRequest {
   primaryOrderId?: string;
   orderSequence?: number;
   isAdditionalOrder?: boolean;
-  customerId: string;
+  customerId?: string;
   customerName?: string;
   phone?: string;
   orderType?: 'dine_in' | 'takeaway' | 'delivery' | 'walk_in';
@@ -457,7 +458,7 @@ export const orderValidationService = {
       isAdditionalOrder: isAdditional,
       customerId,
       customerName: (request.customerName || 'Guest Diner').trim(),
-      phone: (request.phone || '+91 98765 43210').trim(),
+      phone: (request.phone || '').trim(),
       tenantId,
       restaurantId: tenantId,
       branchId: request.branchId || 'main',

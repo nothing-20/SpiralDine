@@ -361,8 +361,7 @@ export const WaiterAssignedTablesPage: React.FC = () => {
       const cumulativeBill = tableOrders.reduce((sum, o) => sum + (Number(o.total || (o as any).totalAmount) || 0), 0);
 
       let status = 'Available';
-      if (table.status === 'empty') status = 'Available';
-      else if (table.status === 'cleaning') status = 'Needs Attention';
+      if (table.status === 'cleaning') status = 'Needs Attention';
       else if (tableRequests.length > 0) status = 'Needs Attention';
       else if (table.status === 'bill_requested' || (activeOrder && activeOrder.status === 'BILL_REQUESTED')) status = 'Billing';
       else if (activeOrder) {
@@ -373,6 +372,8 @@ export const WaiterAssignedTablesPage: React.FC = () => {
         } else {
           status = 'Serving';
         }
+      } else if (table.status === 'empty') {
+        status = 'Available';
       } else if (table.status === 'occupied') {
         status = 'Ordering';
       }
@@ -427,7 +428,7 @@ export const WaiterAssignedTablesPage: React.FC = () => {
       return;
     }
 
-    const effectiveTenantId = user?.tenantId || (orderTable as any)?.tenantId || localStorage.getItem('lastTenantId') || localStorage.getItem('tenantId') || localStorage.getItem('spiral_tenant_id') || 'bawarchi';
+    const effectiveTenantId = user?.tenantId || (orderTable as any)?.tenantId || localStorage.getItem('lastTenantId') || localStorage.getItem('tenantId') || localStorage.getItem('spiral_tenant_id') || '';
 
     if (!effectiveTenantId) {
       toast.error('Restaurant ID missing. Please refresh or re-login.');
@@ -1280,7 +1281,6 @@ export const WaiterAssignedTablesPage: React.FC = () => {
                   type="text"
                   value={tableNotesInput}
                   onChange={e => setTableNotesInput(e.target.value)}
-                  placeholder="e.g., VIP, peanut allergy, baby high chair"
                   className="w-full px-4 py-2.5 bg-[#FAF8F5] border border-[#E3DED5] text-[#18201D] font-medium placeholder-[#9CA3AF] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#C85A3F]/30 focus:border-[#C85A3F] transition-all"
                 />
               </div>
@@ -1587,7 +1587,6 @@ export const WaiterAssignedTablesPage: React.FC = () => {
                       <label className="text-[10px] font-bold text-[#5F6875] block mb-0.5">Customer Name</label>
                       <input
                         type="text"
-                        placeholder="Ravi Kumar"
                         value={customerName}
                         onChange={e => setCustomerName(e.target.value)}
                         className="w-full px-2.5 py-1 bg-[#F7F4EE] border border-[#E3DED5] rounded-lg text-xs text-[#18201D] outline-none focus:bg-white focus:border-[#C85A3F]"
@@ -1597,7 +1596,6 @@ export const WaiterAssignedTablesPage: React.FC = () => {
                       <label className="text-[10px] font-bold text-[#5F6875] block mb-0.5">Phone (optional)</label>
                       <input
                         type="text"
-                        placeholder="9876543210"
                         value={customerPhone}
                         onChange={e => setCustomerPhone(e.target.value)}
                         className="w-full px-2.5 py-1 bg-[#F7F4EE] border border-[#E3DED5] rounded-lg text-xs text-[#18201D] outline-none focus:bg-white focus:border-[#C85A3F]"
@@ -1684,7 +1682,6 @@ export const WaiterAssignedTablesPage: React.FC = () => {
                     </label>
                     <textarea
                       rows={2}
-                      placeholder="e.g. Less spicy, allergy to nuts, serve drinks first..."
                       value={orderNotes}
                       onChange={e => setOrderNotes(e.target.value)}
                       className="w-full px-2.5 py-1.5 bg-white border border-[#E3DED5] rounded-xl text-xs text-[#18201D] placeholder-[#9CA3AF] outline-none focus:border-[#C85A3F] resize-none"
@@ -1807,7 +1804,6 @@ export const WaiterAssignedTablesPage: React.FC = () => {
               label="Context Notes"
               value={feedbackNotes}
               onChange={e => setFeedbackNotes(e.target.value)}
-              placeholder="e.g. food was amazing, minor wait time"
             />
 
             <div className="flex items-center space-x-2.5">

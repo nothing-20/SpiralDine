@@ -34,8 +34,11 @@ const LoginForm = React.lazy(() => import('../features/auth/components/LoginForm
 const StaffLogin = React.lazy(() => import('../features/auth/components/StaffLogin'));
 const StaffActivate = React.lazy(() => import('../features/auth/components/StaffActivate'));
 const WorkspaceError = React.lazy(() => import('../features/auth/components/WorkspaceError'));
+const ApplicationPendingPage = React.lazy(() => import('../features/auth/components/ApplicationPendingPage'));
 const RegisterForm = React.lazy(() => import('../features/auth/components/RegisterForm'));
 const ForgotPasswordForm = React.lazy(() => import('../features/auth/components/ForgotPasswordForm'));
+const ResetPasswordPage = React.lazy(() => import('../features/auth/components/ResetPasswordPage'));
+const FirebaseAuthActionHandler = React.lazy(() => import('../features/auth/components/FirebaseAuthActionHandler'));
 const VerifyEmail = React.lazy(() => import('../features/auth/components/VerifyEmail'));
 const SessionExpired = React.lazy(() => import('../features/auth/components/SessionExpired'));
 const Maintenance = React.lazy(() => import('../features/auth/components/Maintenance'));
@@ -116,9 +119,11 @@ const SuperAdminLayout = React.lazy(() => import('../apps/super-admin/layouts/Su
 const SuperAdminLogin = React.lazy(() => import('../apps/super-admin/pages/SuperAdminLogin'));
 const SuperAdminSetup = React.lazy(() => import('../apps/super-admin/pages/SuperAdminSetup'));
 const SuperAdminOverview = React.lazy(() => import('../apps/super-admin/pages/SuperAdminOverview'));
+const SuperAdminApplications = React.lazy(() => import('../apps/super-admin/pages/SuperAdminApplications'));
 const SuperAdminRestaurants = React.lazy(() => import('../apps/super-admin/pages/SuperAdminRestaurants'));
 const SuperAdminOwners = React.lazy(() => import('../apps/super-admin/pages/SuperAdminOwners'));
 const SuperAdminCustomers = React.lazy(() => import('../apps/super-admin/pages/SuperAdminCustomers'));
+const SuperAdminSpecialBenefits = React.lazy(() => import('../apps/super-admin/pages/SuperAdminSpecialBenefits'));
 const SuperAdminStaff = React.lazy(() => import('../apps/super-admin/pages/SuperAdminStaff'));
 const SuperAdminOrders = React.lazy(() => import('../apps/super-admin/pages/SuperAdminOrders'));
 const SuperAdminPayments = React.lazy(() => import('../apps/super-admin/pages/SuperAdminPayments'));
@@ -263,9 +268,15 @@ const NotFound: React.FC = () => (
 
 export const AppRoutes: React.FC = () => {
   const { profileError, logout } = useAuth();
-  const isActivatingStaff = typeof window !== 'undefined' && window.location.pathname.startsWith('/staff/activate');
+  const isAuthAction = typeof window !== 'undefined' && (
+    window.location.pathname.startsWith('/staff/activate') ||
+    window.location.pathname.startsWith('/reset-password') ||
+    window.location.pathname.startsWith('/auth/action') ||
+    window.location.pathname.startsWith('/__/auth/action') ||
+    window.location.pathname.startsWith('/forgot-password')
+  );
 
-  if (profileError && !isActivatingStaff) {
+  if (profileError && !isAuthAction) {
     return <ProfileErrorScreen message={profileError} onLogout={logout} />;
   }
 
@@ -308,6 +319,11 @@ export const AppRoutes: React.FC = () => {
         {/* Staff activation — public, no auth guard needed (employee activates before they have an account) */}
         <Route path="/staff/activate" element={<StaffActivate />} />
         
+        {/* Custom Password Reset & Firebase Action Handlers (Accessible whether authenticated or unauthenticated) */}
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/auth/action" element={<FirebaseAuthActionHandler />} />
+        <Route path="/__/auth/action" element={<FirebaseAuthActionHandler />} />
+        
         {/* Customer routes with layout */}
         <Route element={<CustomerLayout />}>
           {/* Public customer routes inside layout (accessible to guest diners and customers) */}
@@ -342,6 +358,7 @@ export const AppRoutes: React.FC = () => {
 
         <Route path="/unauthorized" element={<Unauthorized />} />
         <Route path="/workspace-error" element={<WorkspaceError />} />
+        <Route path="/application-pending" element={<ApplicationPendingPage />} />
 
         {/* 2. Public Auth sub-routes gated by PublicGuard redirect interceptor */}
         <Route element={<PublicGuard />}>
@@ -512,10 +529,12 @@ export const AppRoutes: React.FC = () => {
           <Route element={<SuperAdminLayout />}>
             <Route path="/super-admin" element={<Navigate to="/super-admin/dashboard" replace />} />
             <Route path="/super-admin/dashboard" element={<SuperAdminOverview />} />
+            <Route path="/super-admin/applications" element={<SuperAdminApplications />} />
             <Route path="/super-admin/restaurants" element={<SuperAdminRestaurants />} />
             <Route path="/super-admin/tenants" element={<Navigate to="/super-admin/restaurants" replace />} />
             <Route path="/super-admin/owners" element={<SuperAdminOwners />} />
             <Route path="/super-admin/customers" element={<SuperAdminCustomers />} />
+            <Route path="/super-admin/special-benefits" element={<SuperAdminSpecialBenefits />} />
             <Route path="/super-admin/staff" element={<SuperAdminStaff />} />
             <Route path="/super-admin/orders" element={<SuperAdminOrders />} />
             <Route path="/super-admin/payments" element={<SuperAdminPayments />} />
@@ -524,6 +543,23 @@ export const AppRoutes: React.FC = () => {
             <Route path="/super-admin/analytics" element={<SuperAdminAnalytics />} />
             <Route path="/super-admin/audit-logs" element={<SuperAdminAuditLogs />} />
             <Route path="/super-admin/settings" element={<SuperAdminSettings />} />
+
+            {/* Support underscore aliases for /super_admin/* */}
+            <Route path="/super_admin" element={<Navigate to="/super-admin/dashboard" replace />} />
+            <Route path="/super_admin/dashboard" element={<Navigate to="/super-admin/dashboard" replace />} />
+            <Route path="/super_admin/special-benefits" element={<Navigate to="/super-admin/special-benefits" replace />} />
+            <Route path="/super_admin/special_benefits" element={<Navigate to="/super-admin/special-benefits" replace />} />
+            <Route path="/super_admin/customers" element={<Navigate to="/super-admin/customers" replace />} />
+            <Route path="/super_admin/restaurants" element={<Navigate to="/super-admin/restaurants" replace />} />
+            <Route path="/super_admin/owners" element={<Navigate to="/super-admin/owners" replace />} />
+            <Route path="/super_admin/orders" element={<Navigate to="/super-admin/orders" replace />} />
+            <Route path="/super_admin/payments" element={<Navigate to="/super-admin/payments" replace />} />
+            <Route path="/super_admin/staff" element={<Navigate to="/super-admin/staff" replace />} />
+            <Route path="/super_admin/applications" element={<Navigate to="/super-admin/applications" replace />} />
+            <Route path="/super_admin/support" element={<Navigate to="/super-admin/support" replace />} />
+            <Route path="/super_admin/analytics" element={<Navigate to="/super-admin/analytics" replace />} />
+            <Route path="/super_admin/audit-logs" element={<Navigate to="/super-admin/audit-logs" replace />} />
+            <Route path="/super_admin/settings" element={<Navigate to="/super-admin/settings" replace />} />
           </Route>
         </Route>
 

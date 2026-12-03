@@ -1,0 +1,14 @@
+# SpiralDine Waiter Android App — Production Signing Configuration Template
+# COPY this file to android/config/signing-waiter.properties (ignored by Git)
+# NEVER commit passwords, keys, or keystore files to version control!
+#
+# Alternatively, set the following environment variables in CI/CD (GitHub Secrets / Fastlane):
+# - SPIRALDINE_WAITER_KEYSTORE_PATH (or SPIRALDINE_KEYSTORE_PATH)
+# - SPIRALDINE_WAITER_KEYSTORE_PASSWORD (or SPIRALDINE_KEYSTORE_PASSWORD)
+# - SPIRALDINE_WAITER_KEY_ALIAS (or SPIRALDINE_KEY_ALIAS)
+# - SPIRALDINE_WAITER_KEY_PASSWORD (or SPIRALDINE_KEY_PASSWORD)
+
+KEYSTORE_PATH=/absolute/path/to/spiraldine-waiter-release.jks
+KEYSTORE_PASSWORD=your_keystore_password_here
+KEY_ALIAS=spiraldine-waiter
+KEY_PASSWORD=your_key_password_here

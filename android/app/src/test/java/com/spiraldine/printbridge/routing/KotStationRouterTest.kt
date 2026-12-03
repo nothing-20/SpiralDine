@@ -126,4 +126,35 @@ class KotStationRouterTest {
         assertFalse(KotStationRouter.matchesStation("Grill", KotStationRouter.STATION_BAR))
         assertFalse(KotStationRouter.matchesStation("Drinks", KotStationRouter.STATION_GRILL))
     }
+
+    @Test
+    fun matchesStation_supportsCanonicalTaxonomy() {
+        // Canonical TANDOOR
+        assertTrue(KotStationRouter.matchesStation("TANDOOR", KotStationRouter.STATION_TANDOOR))
+        assertTrue(KotStationRouter.matchesStation("GRILL", KotStationRouter.STATION_TANDOOR))
+        assertTrue(KotStationRouter.matchesStation("Paneer Tikka", KotStationRouter.STATION_TANDOOR))
+
+        // Canonical CHINESE
+        assertTrue(KotStationRouter.matchesStation("CHINESE", KotStationRouter.STATION_CHINESE))
+        assertTrue(KotStationRouter.matchesStation("FRYER", KotStationRouter.STATION_CHINESE))
+        assertTrue(KotStationRouter.matchesStation("Hakka Noodles", KotStationRouter.STATION_CHINESE))
+
+        // Canonical STARTERS
+        assertTrue(KotStationRouter.matchesStation("STARTERS", KotStationRouter.STATION_STARTERS))
+        assertTrue(KotStationRouter.matchesStation("Appetizers", KotStationRouter.STATION_STARTERS))
+        assertTrue(KotStationRouter.matchesStation("Soup & Salad", KotStationRouter.STATION_STARTERS))
+
+        // Canonical BEVERAGES
+        assertTrue(KotStationRouter.matchesStation("BEVERAGES", KotStationRouter.STATION_BEVERAGES))
+        assertTrue(KotStationRouter.matchesStation("BAR", KotStationRouter.STATION_BEVERAGES))
+        assertTrue(KotStationRouter.matchesStation("Fresh Lime Soda", KotStationRouter.STATION_BEVERAGES))
+
+        // Canonical DESSERTS
+        assertTrue(KotStationRouter.matchesStation("DESSERTS", KotStationRouter.STATION_DESSERTS))
+        assertTrue(KotStationRouter.matchesStation("Ice Cream", KotStationRouter.STATION_DESSERTS))
+
+        // Canonical MAIN_KITCHEN
+        assertTrue(KotStationRouter.matchesStation("MAIN_KITCHEN", KotStationRouter.STATION_MAIN_KITCHEN))
+        assertTrue(KotStationRouter.matchesStation("Dal Makhani", KotStationRouter.STATION_MAIN_KITCHEN))
+    }
 }

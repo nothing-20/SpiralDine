@@ -11,7 +11,7 @@ import { db } from '../../config/firebase';
 import {
   IChefAvailability, IKitchenAnnouncement, IShiftRecord,
   IStationConfig, IRecipeValidation, IIngredientCheck,
-  TChefStatus, IKdsOrder, TOrderStatus
+  TChefStatus, IKdsOrder, TOrderStatus, TItemPreparationStatus
 } from '../domain/orders/types';
 
 const ACTIVE_STATUSES: TOrderStatus[] = ['NEW', 'PLACED', 'ACCEPTED', 'CHEF_ASSIGNED', 'PREPARING', 'PAUSED', 'READY', 'PICKED_UP', 'SERVED'];
@@ -275,23 +275,122 @@ function subscribeToActiveShifts(
 
 // ── Station Management ───────────────────────────────────────────────────────
 
-const DEFAULT_STATIONS: IStationConfig[] = [
-  { name: 'Rice Station', assignedCategories: ['Rice', 'Biryani'], assignedChefIds: [], isActive: true, color: '#f59e0b' },
-  { name: 'Grill Station', assignedCategories: ['Starters', 'Kebabs', 'Burgers', 'Grill'], assignedChefIds: [], isActive: true, color: '#ef4444' },
-  { name: 'Fry Station', assignedCategories: ['Fried', 'Chinese', 'Noodles'], assignedChefIds: [], isActive: true, color: '#f97316' },
-  { name: 'Main Kitchen', assignedCategories: ['Main Course', 'Curries', 'Dal'], assignedChefIds: [], isActive: true, color: '#eab308' },
-  { name: 'Dessert Station', assignedCategories: ['Desserts', 'Sweets', 'Ice Cream'], assignedChefIds: [], isActive: true, color: '#ec4899' },
-  { name: 'Drinks Station', assignedCategories: ['Beverages', 'Drinks', 'Juice', 'Shakes'], assignedChefIds: [], isActive: true, color: '#3b82f6' },
+export const DEFAULT_STATIONS: IStationConfig[] = [
+  { name: 'Starters', assignedCategories: ['Starters', 'Appetizers', 'Snacks', 'Salads', 'Soup', 'Fries'], assignedChefIds: [], isActive: true, color: '#16a34a' },
+  { name: 'Tandoor', assignedCategories: ['Tandoor', 'Tikka', 'Kebabs', 'Breads', 'Naan', 'Roti', 'Grill'], assignedChefIds: [], isActive: true, color: '#f97316' },
+  { name: 'Chinese', assignedCategories: ['Chinese', 'Noodles', 'Manchurian', 'Fried Rice', 'Momos'], assignedChefIds: [], isActive: true, color: '#ef4444' },
+  { name: 'Main Course', assignedCategories: ['Main Course', 'Curries', 'Biryani', 'Rice', 'Dal', 'Pizza', 'Burgers'], assignedChefIds: [], isActive: true, color: '#eab308' },
+  { name: 'Beverages', assignedCategories: ['Beverages', 'Drinks', 'Juice', 'Tea', 'Coffee', 'Chai', 'Soda', 'Shakes'], assignedChefIds: [], isActive: true, color: '#3b82f6' },
+  { name: 'Desserts', assignedCategories: ['Desserts', 'Sweets', 'Ice Cream', 'Cakes', 'Jamun', 'Brownie'], assignedChefIds: [], isActive: true, color: '#ec4899' },
 ];
 
-function inferStationForItem(category: string, stations: IStationConfig[]): string {
-  const cat = (category || '').toLowerCase();
+export function inferCourseForItem(itemName: string, category?: string): string {
+  const text = `${itemName} ${category || ''}`.toLowerCase();
+  if (/dessert|sweet|ice cream|cake|jamun|brownie|halwa|kheer|pastry|pudding/i.test(text)) return 'Desserts';
+  if (/beverage|drink|juice|shake|tea|coffee|chai|soda|mojito|lassi|water|smoothie/i.test(text)) return 'Beverages';
+  if (/starter|appetizer|snack|soup|salad|tikka|kebab|roll|crispy|fry|fries|wings|bread|garlic bread|chaat|manchurian/i.test(text)) return 'Starters';
+  return 'Main Course';
+}
+
+export function inferStationForItem(
+  itemName: string,
+  categoryOrStations?: string | IStationConfig[],
+  maybeStations?: IStationConfig[]
+): string {
+  let category: string | undefined;
+  let stations: IStationConfig[] = DEFAULT_STATIONS;
+
+  if (Array.isArray(categoryOrStations)) {
+    stations = categoryOrStations;
+  } else {
+    category = categoryOrStations;
+    if (maybeStations) stations = maybeStations;
+  }
+
+  const text = `${itemName || ''} ${category || ''}`.toLowerCase();
+  
+  if (/tandoor|tikka|kebab|naan|roti|kulcha|paratha/i.test(text)) return 'Tandoor';
+  if (/chinese|noodle|fried rice|manchurian|chilli|schezwan|momos|dim sum/i.test(text)) return 'Chinese';
+  if (/beverage|drink|juice|shake|tea|coffee|chai|soda|mojito|lassi|smoothie/i.test(text)) return 'Beverages';
+  if (/dessert|sweet|ice cream|cake|jamun|brownie|halwa|pastry/i.test(text)) return 'Desserts';
+  if (/starter|appetizer|snack|soup|salad|roll|crispy|fry|fries|wings|bread|garlic bread|finger/i.test(text)) return 'Starters';
+  
   for (const station of stations) {
-    if (station.assignedCategories.some(c => cat.includes(c.toLowerCase()))) {
+    if (station.assignedCategories.some(c => text.includes(c.toLowerCase()))) {
       return station.name;
     }
   }
-  return 'Main Kitchen';
+  return 'Main Course';
+}
+
+/**
+ * Resolves the preparation status for an individual order item.
+ * Strictly maintains item-level independence:
+ * Never infers an item is 'PREPARING' just because parent order.status is 'PREPARING'.
+ */
+export function resolveItemPreparationStatus(
+  item: any,
+  parentOrderStatus?: string
+): TItemPreparationStatus {
+  // 1. Explicit status on item
+  const raw = (item?.status || item?.prepStatus || '').toUpperCase();
+  if (raw === 'READY') return 'READY';
+  if (raw === 'PREPARING' || raw === 'COOKING') return 'PREPARING';
+  if (raw === 'SERVED' || raw === 'DELIVERED' || raw === 'COMPLETED') return 'SERVED';
+  if (raw === 'ON_HOLD' || raw === 'PAUSED') return 'ON_HOLD';
+  if (raw === 'CANCELLED') return 'CANCELLED';
+  if (raw === 'NOT_STARTED') return 'NOT_STARTED';
+
+  // 2. Explicit timestamps on item
+  if (item?.readyAt) return 'READY';
+  if (item?.servedAt) return 'SERVED';
+  if (item?.pausedAt) return 'ON_HOLD';
+  if (item?.preparationStartedAt) return 'PREPARING';
+
+  // 3. Fallback based strictly on final parent order completion (NOT partial/in-flight states)
+  const parent = (parentOrderStatus || '').toUpperCase();
+  if (parent === 'READY') return 'READY';
+  if (['DELIVERED', 'SERVED', 'COMPLETED', 'ARCHIVED'].includes(parent)) return 'SERVED';
+  if (parent === 'CANCELLED') return 'CANCELLED';
+
+  // Any other state (NEW, PLACED, ACCEPTED, PREPARING, PARTIALLY_READY) defaults to NOT_STARTED
+  return 'NOT_STARTED';
+}
+
+/**
+ * Generates or retrieves a unique, stable identifier for an individual order item.
+ * Ensures isolation even when multiple identical dishes are in the same order.
+ */
+export function getOrderItemIdentifier(item: any, index: number, orderId?: string): string {
+  if (item?.id) return String(item.id);
+  if (item?.orderItemId) return String(item.orderItemId);
+  if (item?.uid) return String(item.uid);
+  const orderPrefix = orderId ? `${orderId}-` : '';
+  const itemPrefix = item?.itemId ? `${item.itemId}-` : '';
+  return `${orderPrefix}${itemPrefix}item-${index}`;
+}
+
+export function calculateDerivedOrderStatus(items: any[], currentStatus: TOrderStatus): TOrderStatus {
+  if (!items || items.length === 0) return currentStatus;
+  
+  const activeItems = items.filter(it => (it.status || '').toUpperCase() !== 'CANCELLED');
+  if (activeItems.length === 0) return 'CANCELLED';
+  
+  const statuses = activeItems.map(it => resolveItemPreparationStatus(it, currentStatus));
+  
+  const allServed = statuses.every(s => s === 'SERVED');
+  if (allServed) return 'SERVED';
+  
+  const allReady = statuses.every(s => s === 'READY' || s === 'SERVED');
+  if (allReady) return 'READY';
+  
+  const anyReady = statuses.some(s => s === 'READY');
+  const anyCooking = statuses.some(s => s === 'PREPARING');
+  
+  if (anyReady) return 'PARTIALLY_READY';
+  if (anyCooking) return 'PREPARING';
+  
+  return currentStatus === 'NEW' || currentStatus === 'PLACED' ? currentStatus : 'ACCEPTED';
 }
 
 // ── Kitchen Load ─────────────────────────────────────────────────────────────
@@ -444,9 +543,262 @@ function calculateHeatMapData(orders: IKdsOrder[]): {
   };
 }
 
+// ── Authoritative Atomic Status API Services ──────────────────────────────────
+
+/**
+ * Authoritative single-item status update.
+ * In browser, calls PATCH /api/orders/[id]/items/[itemId]/status with Firebase ID token.
+ * If offline or network error, falls back to an atomic client Firestore transaction.
+ */
+export async function updateOrderItemStatusApi(
+  tenantId: string,
+  orderId: string,
+  orderItemId: string,
+  targetStatus: TItemPreparationStatus,
+  options?: {
+    ifMatchStatus?: string;
+    targetDocId?: string;
+    station?: string;
+  }
+): Promise<{ success: boolean; data?: any; error?: string }> {
+  if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
+    try {
+      const { auth } = await import('../firebase/config');
+      const token = await auth.currentUser?.getIdToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/items/${encodeURIComponent(orderItemId)}/status`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          tenantId,
+          status: targetStatus,
+          ifMatchStatus: options?.ifMatchStatus,
+          station: options?.station,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return { success: true, data };
+      }
+      const errData = await res.json().catch(() => ({}));
+      if (res.status === 409 || res.status === 400 || res.status === 403) {
+        return { success: false, error: errData.error || `Request failed with status ${res.status}` };
+      }
+      throw new Error(errData.error || `Server status update failed with status ${res.status}`);
+    } catch (err: any) {
+      if (err.message && !err.message.includes('Failed to fetch') && !err.message.includes('NetworkError') && !err.message.includes('Load failed')) {
+        return { success: false, error: err.message };
+      }
+      console.warn('[kitchenService] /api/orders/.../status network unreachable, attempting client transaction fallback:', err);
+    }
+  }
+
+  // Client Firestore Transaction fallback (ensures atomic update without full array overwrite)
+  try {
+    const { db, auth } = await import('../firebase/config');
+    const { runTransaction, doc: fsDoc } = await import('firebase/firestore');
+    const docId = options?.targetDocId || orderId;
+    const orderRef = fsDoc(db, 'restaurants', tenantId, 'orders', docId);
+
+    const txResult = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(orderRef);
+      if (!snap.exists()) {
+        throw new Error(`Order ${orderId} does not exist`);
+      }
+      const orderData = snap.data();
+      const items = Array.isArray(orderData.items) ? [...orderData.items] : [];
+
+      const itemIdx = items.findIndex((it, idx) => {
+        const iId = getOrderItemIdentifier(it, idx, orderId);
+        return iId === orderItemId || String(it.orderItemId) === orderItemId || String(it.itemId) === orderItemId || String(idx) === orderItemId;
+      });
+
+      if (itemIdx === -1) {
+        throw new Error(`Item ${orderItemId} not found in order ${orderId}`);
+      }
+
+      const currentItem = items[itemIdx];
+      const currentItemStatus = resolveItemPreparationStatus(currentItem, orderData.status);
+
+      if (options?.ifMatchStatus && currentItemStatus !== options.ifMatchStatus) {
+        throw new Error(`Item status conflict: Expected ${options.ifMatchStatus}, but found ${currentItemStatus}`);
+      }
+
+      const nowIso = new Date().toISOString();
+      const updatedItem = {
+        ...currentItem,
+        status: targetStatus,
+        prepStatus: targetStatus,
+        updatedAt: nowIso,
+      };
+
+      if (targetStatus === 'PREPARING') {
+        updatedItem.preparationStartedAt = nowIso;
+      } else if (targetStatus === 'READY') {
+        updatedItem.readyAt = nowIso;
+      } else if (targetStatus === 'SERVED') {
+        updatedItem.servedAt = nowIso;
+        updatedItem.servedBy = auth.currentUser?.displayName || 'Staff';
+        updatedItem.servedByUid = auth.currentUser?.uid || '';
+      }
+
+      items[itemIdx] = updatedItem;
+
+      const newOrderStatus = calculateDerivedOrderStatus(items, orderData.status);
+      const newVersion = (Number(orderData.orderVersion) || 1) + 1;
+
+      tx.update(orderRef, {
+        items,
+        status: newOrderStatus,
+        orderVersion: newVersion,
+        updatedAt: nowIso,
+      });
+
+      return {
+        orderId,
+        orderItemId,
+        status: targetStatus,
+        derivedOrderStatus: newOrderStatus,
+        orderVersion: newVersion,
+      };
+    });
+
+    return { success: true, data: txResult };
+  } catch (txErr: any) {
+    console.error('[kitchenService] Transaction fallback failed:', txErr);
+    return { success: false, error: txErr.message || 'Transaction failed' };
+  }
+}
+
+/**
+ * Authoritative bulk-item status update.
+ * Calls PATCH /api/orders/[id]/items/bulk-status with Firebase ID token.
+ * Fallback to atomic client transaction.
+ */
+export async function updateBulkItemStatusApi(
+  tenantId: string,
+  orderId: string,
+  targetStatus: TItemPreparationStatus,
+  options?: {
+    orderItemIds?: string[];
+    station?: string;
+    targetDocId?: string;
+  }
+): Promise<{ success: boolean; data?: any; error?: string }> {
+  if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
+    try {
+      const { auth } = await import('../firebase/config');
+      const token = await auth.currentUser?.getIdToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/items/bulk-status`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          tenantId,
+          status: targetStatus,
+          orderItemIds: options?.orderItemIds,
+          station: options?.station,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return { success: true, data };
+      }
+      const errData = await res.json().catch(() => ({}));
+      if (res.status === 400 || res.status === 403 || res.status === 409) {
+        return { success: false, error: errData.error || `Request failed with status ${res.status}` };
+      }
+      throw new Error(errData.error || `Server bulk status update failed with status ${res.status}`);
+    } catch (err: any) {
+      if (err.message && !err.message.includes('Failed to fetch') && !err.message.includes('NetworkError') && !err.message.includes('Load failed')) {
+        return { success: false, error: err.message };
+      }
+      console.warn('[kitchenService] /api/orders/.../bulk-status network unreachable, attempting client transaction fallback:', err);
+    }
+  }
+
+  // Client Firestore Transaction fallback
+  try {
+    const { db, auth } = await import('../firebase/config');
+    const { runTransaction, doc: fsDoc } = await import('firebase/firestore');
+    const docId = options?.targetDocId || orderId;
+    const orderRef = fsDoc(db, 'restaurants', tenantId, 'orders', docId);
+
+    const txResult = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(orderRef);
+      if (!snap.exists()) {
+        throw new Error(`Order ${orderId} does not exist`);
+      }
+      const orderData = snap.data();
+      const items = Array.isArray(orderData.items) ? [...orderData.items] : [];
+      const targetIdsSet = options?.orderItemIds ? new Set(options.orderItemIds.map(String)) : null;
+      const targetStation = options?.station;
+      const nowIso = new Date().toISOString();
+      let updatedCount = 0;
+
+      const updatedItems = items.map((it, idx) => {
+        const iId = getOrderItemIdentifier(it, idx, orderId);
+        const matchesId = !targetIdsSet || targetIdsSet.has(iId) || targetIdsSet.has(String(it.orderItemId)) || targetIdsSet.has(String(it.itemId)) || targetIdsSet.has(String(idx));
+        const matchesStation = !targetStation || (it.station || '').toUpperCase() === targetStation.toUpperCase();
+
+        if (matchesId && matchesStation) {
+          updatedCount++;
+          const updated = {
+            ...it,
+            status: targetStatus,
+            prepStatus: targetStatus,
+            updatedAt: nowIso,
+          };
+          if (targetStatus === 'PREPARING') updated.preparationStartedAt = nowIso;
+          else if (targetStatus === 'READY') updated.readyAt = nowIso;
+          else if (targetStatus === 'SERVED') {
+            updated.servedAt = nowIso;
+            updated.servedBy = auth.currentUser?.displayName || 'Staff';
+          }
+          return updated;
+        }
+        return it;
+      });
+
+      const newOrderStatus = calculateDerivedOrderStatus(updatedItems, orderData.status);
+      const newVersion = (Number(orderData.orderVersion) || 1) + 1;
+
+      tx.update(orderRef, {
+        items: updatedItems,
+        status: newOrderStatus,
+        orderVersion: newVersion,
+        updatedAt: nowIso,
+      });
+
+      return {
+        orderId,
+        updatedCount,
+        status: targetStatus,
+        derivedOrderStatus: newOrderStatus,
+        orderVersion: newVersion,
+      };
+    });
+
+    return { success: true, data: txResult };
+  } catch (txErr: any) {
+    console.error('[kitchenService] Bulk transaction fallback failed:', txErr);
+    return { success: false, error: txErr.message || 'Bulk transaction failed' };
+  }
+}
+
 // ── Export ────────────────────────────────────────────────────────────────────
 
 export const kitchenService = {
+  // Authoritative Atomic Status Updates
+  updateOrderItemStatusApi,
+  updateBulkItemStatusApi,
+
   // Role & Eligibility
   isKitchenStaffRole,
   filterKitchenStaff,
@@ -472,6 +824,10 @@ export const kitchenService = {
   // Stations
   DEFAULT_STATIONS,
   inferStationForItem,
+  inferCourseForItem,
+  calculateDerivedOrderStatus,
+  resolveItemPreparationStatus,
+  getOrderItemIdentifier,
 
   // Kitchen Load
   calculateKitchenLoad,

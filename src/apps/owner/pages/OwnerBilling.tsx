@@ -153,7 +153,11 @@ export const OwnerBilling: React.FC = () => {
     const tablesRef = collection(db, 'restaurants', user.tenantId, 'tables');
     const unsubTables = onSnapshot(tablesRef, (snap) => {
       const list: ITable[] = [];
-      snap.forEach((d) => list.push({ id: d.id, ...(d.data() as any) } as ITable));
+      snap.forEach((d) => {
+        const data = d.data();
+        if (data.isArchived === true || data.archived === true || data.isActive === false) return;
+        list.push({ id: d.id, ...(data as any) } as ITable);
+      });
       setTables(list);
     });
 
@@ -2335,9 +2339,22 @@ export const OwnerBilling: React.FC = () => {
                   <span>{formatVal(selectedOrder.subtotal)}</span>
                 </div>
                 {selectedOrder.discount ? (
-                  <div className="flex justify-between text-red-400">
-                    <span>Discount ({selectedOrder.discountLabel || 'Offer'}):</span>
-                    <span>-{formatVal(selectedOrder.discount)}</span>
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-emerald-400">
+                      <span>Discount ({selectedOrder.discountLabel || 'Offer'}):</span>
+                      <span>-{formatVal(selectedOrder.discount)}</span>
+                    </div>
+                    {((selectedOrder as any).discountFunding === 'platform' || (selectedOrder.discountLabel && selectedOrder.discountLabel.toLowerCase().includes('special member'))) && (
+                      <div className="p-2 bg-amber-500/10 border border-amber-500/30 rounded-lg text-[10px] space-y-0.5 text-left">
+                        <div className="flex items-center justify-between text-amber-300 font-bold">
+                          <span>⭐ Special Member (50% Platform Subsidized)</span>
+                          <span className="bg-amber-500/20 text-amber-200 px-1 py-0.5 rounded text-[9px]">100% Reimbursed</span>
+                        </div>
+                        <p className="text-slate-300 text-[9px] leading-tight">
+                          This discount is covered 100% by SpiralDine. Restaurant receives full bill amount: <strong className="text-white">{formatVal((selectedOrder.subtotal || 0) + (selectedOrder.tax || 0) + (selectedOrder.serviceCharge || 0))}</strong>
+                        </p>
+                      </div>
+                    )}
                   </div>
                 ) : null}
                 <div className="flex justify-between">
@@ -2487,7 +2504,6 @@ export const OwnerBilling: React.FC = () => {
           <Input 
             label="Manager Approval PIN *" 
             type="password" 
-            placeholder="E.g. 1234" 
             value={managerPin}
             onChange={(e) => setManagerPin(e.target.value)}
             className="py-2"
@@ -2577,8 +2593,7 @@ export const OwnerBilling: React.FC = () => {
 
             <Input 
               label="Auditable Return Reason *" 
-              type="text" 
-              placeholder="E.g. Guest complained about cold food / wrong order"
+              type="text"
               value={refundReason}
               onChange={(e) => setRefundReason(e.target.value)}
               className="py-2"
@@ -2749,8 +2764,7 @@ export const OwnerBilling: React.FC = () => {
             <p className="text-xs text-slate-400">Marking items as complimentary will set their pricing effect to ₹0 on this bill check. This action will be audited.</p>
             <Input 
               label="Complimentary Reason / Occasion *" 
-              type="text" 
-              placeholder="E.g. Guest Birthday / VIP Customer / Customer Satisfaction recovery"
+              type="text"
               value={complimentaryReason}
               onChange={(e) => setComplimentaryReason(e.target.value)}
               className="py-2"
@@ -2793,8 +2807,7 @@ export const OwnerBilling: React.FC = () => {
           <p className="text-xs text-slate-400">Specify reason to reprint invoice for audit logging tracking files.</p>
           <Input 
             label="Reprint Reason (Optional)" 
-            type="text" 
-            placeholder="E.g. Customer copy damaged / Print correction"
+            type="text"
             value={reprintReason}
             onChange={(e) => setReprintReason(e.target.value)}
             className="py-2"

@@ -167,6 +167,23 @@ class CartRepository(context: Context? = null) {
     }
 
     /**
+     * Updates optional seat tag (1..30 or null) for a cart line.
+     */
+    fun updateSeatNumber(identifier: String, seatNumber: Int?) {
+        val cleanSeat = seatNumber?.takeIf { it in 1..30 }
+        val currentList = _items.value.toMutableList()
+        val lineIndex = currentList.indexOfFirst { it.lineId == identifier }
+        val targetIndex = if (lineIndex != -1) lineIndex else currentList.indexOfFirst { it.item.id == identifier }
+
+        if (targetIndex != -1) {
+            val existing = currentList[targetIndex]
+            currentList[targetIndex] = existing.copy(seatNumber = cleanSeat)
+            _items.value = currentList
+            persistCart()
+        }
+    }
+
+    /**
      * Remove a specific cart line by lineId or all lines matching itemId.
      */
     fun removeItem(identifier: String) {
@@ -272,6 +289,9 @@ class CartRepository(context: Context? = null) {
                     put("imageUrl", cartItem.item.imageUrl)
                     put("count", cartItem.count)
                     put("notes", cartItem.notes)
+                    if (cartItem.seatNumber != null) {
+                        put("seatNumber", cartItem.seatNumber)
+                    }
 
                     if (cartItem.selectedVariant != null) {
                         val vObj = JSONObject().apply {
@@ -373,7 +393,8 @@ class CartRepository(context: Context? = null) {
                         count = obj.getInt("count"),
                         selectedVariant = selectedVariant,
                         selectedAddons = addons,
-                        notes = obj.optString("notes", "")
+                        notes = obj.optString("notes", ""),
+                        seatNumber = if (obj.has("seatNumber") && !obj.isNull("seatNumber")) obj.optInt("seatNumber").takeIf { it in 1..30 } else null
                     )
                 )
             }

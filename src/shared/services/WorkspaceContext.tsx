@@ -60,10 +60,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       console.info('[WorkspaceValidation] Start');
       console.info('[WorkspaceValidation] Authenticated user', { uid: user.uid });
 
-      // MOCK SESSION SHORTCUT: If this is a dev mock user (uid starts with 'mock-uid-'),
-      // skip ALL Firestore lookups and build a synthetic workspace directly from the user object.
-      // This keeps the dev workflow functional without requiring Firestore documents for mock roles.
-      if (user.uid.startsWith('mock-uid-')) {
+      // MOCK SESSION SHORTCUT: Only enabled in local Vite development builds.
+      // Cannot execute in staging or production builds where import.meta.env.DEV is false.
+      if (import.meta.env.DEV && user.uid.startsWith('mock-uid-')) {
         const mockRole = user.role;
         let permissions: string[] = [];
         if (mockRole === 'owner') permissions = ['full-access'];
@@ -129,8 +128,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return;
       }
 
-      // Step 2: Validate Account Status == "active"
-      if (userData.status && userData.status !== 'active') {
+      // Step 2: Validate Account Status == "active" or "approved"
+      const isUserStatusActive = !userData.status || userData.status === 'active' || userData.status === 'approved';
+      if (!isUserStatusActive) {
+        if (['pending_approval', 'rejected', 'more_info_required'].includes(userData.status)) {
+          console.info('[WorkspaceValidation] Result', { allowed: false, reason: 'APPLICATION_PENDING', status: userData.status });
+          setValidationError('application-pending');
+          setIsLoading(false);
+          return;
+        }
         console.info('[WorkspaceValidation] Result', { allowed: false, reason: 'USER_SUSPENDED' });
         setValidationError('user-suspended');
         setIsLoading(false);
@@ -204,8 +210,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       }
 
-      // Self-heal missing restaurant document for authenticated owner
-      if (!tenantData && isOwner) {
+      // Self-heal missing restaurant document for authenticated active owner
+      if (!tenantData && isOwner && !['pending_approval', 'rejected', 'more_info_required'].includes(userData.status)) {
         tenantId = tenantId || `restaurant-${user.uid.slice(0, 8)}`;
         tenantData = {
           id: tenantId,
@@ -251,12 +257,21 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       }
 
-      // Validate Tenant Status (owners are never locked out with 'tenant-suspended')
-      if (tenantData.status && tenantData.status !== 'active' && !isOwner) {
-        console.info('[WorkspaceValidation] Result', { allowed: false, reason: 'TENANT_DISABLED' });
-        setValidationError('tenant-suspended');
-        setIsLoading(false);
-        return;
+      // Validate Tenant Status (owners are never locked out with 'tenant-suspended', but pending applications must be blocked)
+      const isTenantStatusActive = !tenantData.status || tenantData.status === 'active' || tenantData.status === 'approved';
+      if (!isTenantStatusActive) {
+        if (['pending_approval', 'rejected', 'more_info_required'].includes(tenantData.status)) {
+          console.info('[WorkspaceValidation] Result', { allowed: false, reason: 'APPLICATION_PENDING', status: tenantData.status });
+          setValidationError('application-pending');
+          setIsLoading(false);
+          return;
+        }
+        if (!isOwner) {
+          console.info('[WorkspaceValidation] Result', { allowed: false, reason: 'TENANT_DISABLED' });
+          setValidationError('tenant-suspended');
+          setIsLoading(false);
+          return;
+        }
       }
 
       // Step 5: Validate Subscription
@@ -318,7 +333,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       }
 
-      // 6b. If branchData is not yet resolved (e.g. branchId was 'main', not found in subcollection, or not on profile)
+      // 6b. If branchData is not yet resolved
       if (!branchData) {
         try {
           const branchesSnap = await getDocs(collection(db, 'restaurants', tenantId, 'branches'));
@@ -429,7 +444,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   useEffect(() => {
     fetchAndValidateWorkspace();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.uid, user?.role, user?.tenantId, authStatus, authLoading]);
+  }, [user?.uid, user?.role, user?.tenantId, user?.status, authStatus, authLoading]);
 
   return (
     <WorkspaceContext.Provider 

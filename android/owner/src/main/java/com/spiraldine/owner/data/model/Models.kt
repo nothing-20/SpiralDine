@@ -1,10 +1,34 @@
 package com.spiraldine.owner.data.model
 
 data class OrderItemRecord(
+    val orderItemId: String = "",
     val name: String = "",
     val quantity: Int = 1,
     val price: Double = 0.0,
-    val notes: String = ""
+    val notes: String = "",
+    val seatNumber: Int? = null
+)
+
+data class OwnerCoverSplitItem(
+    val orderItemId: String = "",
+    val name: String = "",
+    val count: Int = 1,
+    val unitPriceCents: Long = 0L,
+    val totalPriceCents: Long = 0L,
+    val seatNumber: Int? = null
+)
+
+data class OwnerCoverSplit(
+    val coverId: String = "",
+    val coverNumber: Int = 1,
+    val coverName: String = "",
+    val seatNumber: Int? = null,
+    val allocatedAmountCents: Long = 0L,
+    val paidAmountCents: Long = 0L,
+    val isPaid: Boolean = false,
+    val paymentMethod: String? = null,
+    val itemIds: List<String> = emptyList(),
+    val items: List<OwnerCoverSplitItem> = emptyList()
 )
 
 data class OrderRecord(
@@ -21,6 +45,9 @@ data class OrderRecord(
     val total: Double = 0.0,
     val paymentMethod: String = "UPI / Counter",
     val paymentStatus: String = "pending",
+    val isSplit: Boolean = false,
+    val splitType: String? = null,
+    val splits: List<OwnerCoverSplit> = emptyList(),
     val createdAt: String = "",
     val tenantId: String = "",
     val branchId: String = "main"

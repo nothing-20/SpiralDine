@@ -37,6 +37,7 @@ import { useAuth } from '../../../../context/AuthContext';
 import { useCurrency } from '../../../../context/CurrencyContext';
 import MobileLoadingSkeleton from '../components/MobileLoadingSkeleton';
 import MobileEmptyState from '../components/MobileEmptyState';
+import CanonicalBillModal from '../../../../shared/ui/billing/CanonicalBillModal';
 
 export const MobileBilling: React.FC = () => {
   const navigate = useNavigate();
@@ -668,82 +669,18 @@ export const MobileBilling: React.FC = () => {
         )}
       </div>
 
-      {/* Settle Bill Modal */}
-      {billToSettle && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-xl">
-            <div>
-              <h3 className="font-extrabold text-base text-[#202124]">Settle Bill</h3>
-              <p className="text-xs text-[#707070] mt-0.5">
-                {billToSettle.orderNumber || `#${billToSettle.id.slice(-5)}`} • Table {billToSettle.tableNumber || 'Takeout'}
-              </p>
-            </div>
-
-            <div className="p-3 bg-[#FFF4EE] rounded-2xl border border-[#FFE0CE] text-center">
-              <span className="text-[10px] font-bold text-[#FF7518] uppercase">Total Due</span>
-              <div className="font-black text-2xl text-[#202124] mt-0.5">
-                {formatPrice(Number(billToSettle.total || billToSettle.totalAmount || 0))}
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-[#202124] mb-1.5">Payment Method</label>
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPaymentMode('upi')}
-                  className={`py-2.5 rounded-xl text-xs font-bold border transition-all ${
-                    paymentMode === 'upi'
-                      ? 'bg-[#FF7518] text-white border-[#FF7518]'
-                      : 'bg-[#F7F7F7] text-[#707070] border-transparent'
-                  }`}
-                >
-                  UPI / QR
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPaymentMode('cash')}
-                  className={`py-2.5 rounded-xl text-xs font-bold border transition-all ${
-                    paymentMode === 'cash'
-                      ? 'bg-[#FF7518] text-white border-[#FF7518]'
-                      : 'bg-[#F7F7F7] text-[#707070] border-transparent'
-                  }`}
-                >
-                  Cash
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPaymentMode('card')}
-                  className={`py-2.5 rounded-xl text-xs font-bold border transition-all ${
-                    paymentMode === 'card'
-                      ? 'bg-[#FF7518] text-white border-[#FF7518]'
-                      : 'bg-[#F7F7F7] text-[#707070] border-transparent'
-                  }`}
-                >
-                  Card
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setBillToSettle(null)}
-                className="flex-1 py-2.5 rounded-xl border border-[#D1D5DB] text-xs font-bold text-[#707070]"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={settling}
-                onClick={handleSettleBill}
-                className="flex-1 py-2.5 rounded-xl bg-[#16A34A] text-white text-xs font-bold shadow-sm"
-              >
-                {settling ? 'Settling...' : 'Confirm Paid'}
-              </button>
-            </div>
-          </div>
-        </div>
+      {/* Canonical Bill Modal (supports 4-mode Split Bill, UPI QR, Cash, Partial Settlement) */}
+      {billToSettle && tenantId && (
+        <CanonicalBillModal
+          isOpen={true}
+          onClose={() => setBillToSettle(null)}
+          tenantId={tenantId}
+          orderId={billToSettle.orderId || billToSettle.id}
+          mode="owner"
+          onPaymentSettled={() => {
+            setBillToSettle(null);
+          }}
+        />
       )}
 
       {/* Refund Modal */}
@@ -777,7 +714,6 @@ export const MobileBilling: React.FC = () => {
                   required
                   value={refundReason}
                   onChange={(e) => setRefundReason(e.target.value)}
-                  placeholder="e.g. Returned dish, billing error"
                   className="w-full h-10 px-3.5 rounded-xl bg-[#F7F7F7] border border-transparent focus:border-[#DC2626] focus:bg-white text-xs text-[#202124] outline-none"
                 />
               </div>
@@ -898,7 +834,6 @@ export const MobileBilling: React.FC = () => {
                   type="text"
                   value={closingNotes}
                   onChange={(e) => setClosingNotes(e.target.value)}
-                  placeholder="e.g. All receipts tallied correctly"
                   className="w-full h-10 px-3.5 rounded-xl bg-[#F7F7F7] border border-transparent focus:border-[#FF7518] focus:bg-white text-xs text-[#202124] outline-none"
                 />
               </div>

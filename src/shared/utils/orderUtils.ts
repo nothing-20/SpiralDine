@@ -28,6 +28,30 @@ export const TERMINAL_ORDER_STATUSES = [
 ] as const;
 
 /**
+ * Safely converts an ISO date string, epoch number, or Firestore Timestamp into epoch milliseconds.
+ */
+export const parseOrderTimestampMs = (val: unknown): number => {
+  if (!val) return NaN;
+  if (typeof val === 'number') return Number.isFinite(val) ? val : NaN;
+  if (typeof val === 'string') {
+    const ms = new Date(val).getTime();
+    return Number.isFinite(ms) ? ms : NaN;
+  }
+  if (typeof val === 'object') {
+    const anyVal = val as any;
+    if (typeof anyVal.toDate === 'function') {
+      const ms = anyVal.toDate().getTime();
+      return Number.isFinite(ms) ? ms : NaN;
+    }
+    const secs = anyVal.seconds ?? anyVal._seconds;
+    if (typeof secs === 'number') {
+      return secs * 1000;
+    }
+  }
+  return NaN;
+};
+
+/**
  * Canonical check to determine if an order is in a terminal / finalized state.
  * Returns true if:
  * 1. Order is cancelled, refunded, or archived.
@@ -44,6 +68,8 @@ export const isOrderTerminal = (order?: {
   paymentStatus?: string; 
   billStatus?: string;
   isPaid?: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 } | null): boolean => {
   if (!order) return false;
   const status = (order.status || order.orderStatus || '').toUpperCase().trim();
@@ -75,6 +101,22 @@ export const isOrderTerminal = (order?: {
     return true;
   }
 
+  // Stale/Historical order guard: Any order placed over 24 hours ago that reached DELIVERED/SERVED/COMPLETED/DINING_COMPLETED/BILL_REQUESTED
+  // or is marked completed in a prior shift is terminal (prevents stale test/demo orders from permanently locking tables)
+  const createdTime = parseOrderTimestampMs(order.createdAt || order.updatedAt);
+  if (!isNaN(createdTime) && (Date.now() - createdTime > 24 * 60 * 60 * 1000)) {
+    if (
+      status === 'COMPLETED' ||
+      status === 'DELIVERED' ||
+      status === 'SERVED' ||
+      status === 'DINING_COMPLETED' ||
+      status === 'BILL_REQUESTED' ||
+      isPaid
+    ) {
+      return true;
+    }
+  }
+
   return false;
 };
 
@@ -93,6 +135,8 @@ export const isOrderActive = (order?: {
   paymentStatus?: string; 
   billStatus?: string;
   isPaid?: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 } | null): boolean => {
   if (!order) return false;
   // Hard validation: An order with no items or 0 items is NOT an active food order

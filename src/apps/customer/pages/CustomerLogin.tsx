@@ -2,9 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
-import { ConfirmationResult } from 'firebase/auth';
+import { ConfirmationResult, User } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { db } from '../../../shared/firebase/config';
+import { auth, db } from '../../../shared/firebase/config';
 import { authService } from '../../../services/authService';
 import { RecaptchaManager } from '../../../shared/services/recaptchaManager';
 import { zodResolver } from '../../../utils/zodResolver';
@@ -46,19 +46,19 @@ interface ICountryCode {
 }
 
 const COUNTRY_CODES: ICountryCode[] = [
-  { code: '+91', country: 'India', flag: '🇮🇳', placeholder: '98765 43210', maxLength: 10 },
-  { code: '+1', country: 'USA / Canada', flag: '🇺🇸', placeholder: '202 555 0123', maxLength: 10 },
-  { code: '+44', country: 'United Kingdom', flag: '🇬🇧', placeholder: '7911 123456', maxLength: 10 },
-  { code: '+971', country: 'UAE', flag: '🇦🇪', placeholder: '50 123 4567', maxLength: 9 },
-  { code: '+61', country: 'Australia', flag: '🇦🇺', placeholder: '412 345 678', maxLength: 9 },
-  { code: '+65', country: 'Singapore', flag: '🇸🇬', placeholder: '8123 4567', maxLength: 8 },
-  { code: '+966', country: 'Saudi Arabia', flag: '🇸🇦', placeholder: '50 123 4567', maxLength: 9 },
-  { code: '+974', country: 'Qatar', flag: '🇶🇦', placeholder: '3312 3456', maxLength: 8 },
-  { code: '+49', country: 'Germany', flag: '🇩🇪', placeholder: '151 12345678', maxLength: 11 },
-  { code: '+33', country: 'France', flag: '🇫🇷', placeholder: '6 12 34 56 78', maxLength: 9 },
-  { code: '+81', country: 'Japan', flag: '🇯🇵', placeholder: '90 1234 5678', maxLength: 10 },
-  { code: '+60', country: 'Malaysia', flag: '🇲🇾', placeholder: '12 345 6789', maxLength: 10 },
-  { code: '+64', country: 'New Zealand', flag: '🇳🇿', placeholder: '21 123 4567', maxLength: 9 }
+  { code: '+91', country: 'India', flag: '🇮🇳', placeholder: '', maxLength: 10 },
+  { code: '+1', country: 'USA / Canada', flag: '🇺🇸', placeholder: '', maxLength: 10 },
+  { code: '+44', country: 'United Kingdom', flag: '🇬🇧', placeholder: '', maxLength: 10 },
+  { code: '+971', country: 'UAE', flag: '🇦🇪', placeholder: '', maxLength: 9 },
+  { code: '+61', country: 'Australia', flag: '🇦🇺', placeholder: '', maxLength: 9 },
+  { code: '+65', country: 'Singapore', flag: '🇸🇬', placeholder: '', maxLength: 8 },
+  { code: '+966', country: 'Saudi Arabia', flag: '🇸🇦', placeholder: '', maxLength: 9 },
+  { code: '+974', country: 'Qatar', flag: '🇶🇦', placeholder: '', maxLength: 8 },
+  { code: '+49', country: 'Germany', flag: '🇩🇪', placeholder: '', maxLength: 11 },
+  { code: '+33', country: 'France', flag: '🇫🇷', placeholder: '', maxLength: 9 },
+  { code: '+81', country: 'Japan', flag: '🇯🇵', placeholder: '', maxLength: 10 },
+  { code: '+60', country: 'Malaysia', flag: '🇲🇾', placeholder: '', maxLength: 10 },
+  { code: '+64', country: 'New Zealand', flag: '🇳🇿', placeholder: '', maxLength: 9 }
 ];
 
 const loginSchema = z.object({
@@ -186,6 +186,13 @@ export const CustomerLogin: React.FC = () => {
     return true;
   };
 
+  const handleResetToPhoneInput = () => {
+    setPhoneStep('input');
+    setPhoneError(null);
+    setOtpCode('');
+    recaptchaManagerRef.current?.reset().catch(() => {});
+  };
+
   const handleSendPhoneOtp = async (isResend = false) => {
     // Prevent duplicate requests in flight
     if (isSendingOtp) return;
@@ -235,15 +242,23 @@ export const CustomerLogin: React.FC = () => {
       console.error('[AUTH Customer Send OTP Error]', err);
       let friendlyError = 'Failed to send OTP. Please check your network and try again.';
 
-      if (err.code === 'auth/invalid-phone-number') {
+      if (err.code === 'auth/billing-not-enabled') {
+        friendlyError = 'Phone authentication is currently unavailable due to project billing configuration. Please sign in with email or contact support.';
+      } else if (err.code === 'auth/missing-phone-number') {
+        friendlyError = 'Please enter your mobile phone number.';
+      } else if (err.code === 'auth/invalid-phone-number') {
         friendlyError = 'Invalid mobile phone number format. Please check the country code and number.';
+      } else if (err.code === 'auth/app-not-authorized') {
+        friendlyError = 'This application domain is not authorized for phone authentication. Please contact support.';
       } else if (err.code === 'auth/too-many-requests') {
         friendlyError = 'Too many requests. Please wait a few minutes before trying again.';
       } else if (err.code === 'auth/quota-exceeded') {
-        friendlyError = 'SMS quota exceeded for this Firebase project. Contact administrator.';
+        friendlyError = 'SMS quota exceeded for this Firebase project. Please try again later or sign in with email.';
+      } else if (err.code === 'auth/network-request-failed') {
+        friendlyError = 'Network error. Please check your internet connection and try again.';
       } else if (err.code === 'auth/captcha-check-failed' || err.message?.includes('reCAPTCHA')) {
         friendlyError = 'Security verification failed. Please try again.';
-        // Reset verifier so subsequent attempt has a clean challenge
+        // Reset verifier cleanly so subsequent attempt gets a fresh challenge
         recaptchaManagerRef.current?.destroy();
       } else if (err.message) {
         friendlyError = err.message;
@@ -261,8 +276,8 @@ export const CustomerLogin: React.FC = () => {
     if (isVerifyingOtp) return;
 
     const cleanOtp = otpCode.trim();
-    if (!cleanOtp || cleanOtp.length !== 6) {
-      setPhoneError('Please enter the complete 6-digit verification code.');
+    if (!cleanOtp || cleanOtp.length !== 6 || !/^\d{6}$/.test(cleanOtp)) {
+      setPhoneError('Please enter the complete 6-digit numeric verification code.');
       return;
     }
 
@@ -277,9 +292,42 @@ export const CustomerLogin: React.FC = () => {
 
     try {
       console.log('[AUTH Customer Phone Login] Verifying OTP...');
-      const credentials = await authService.confirmPhoneOtp(confirmationResult, cleanOtp);
-      const fUser = credentials.user;
-      console.log('[AUTH Customer Phone Login] OTP verified. UID:', fUser.uid);
+      const fullPhoneNumber = `${countryCode}${cleanPhoneDigits}`;
+      const isAnonymousUser = Boolean(auth.currentUser && auth.currentUser.isAnonymous);
+      let fUser: User;
+      let wasLinked = false;
+
+      // Scenario 4A: Anonymous Guest Account Linking
+      if (isAnonymousUser && auth.currentUser) {
+        try {
+          console.log('[AUTH Customer Phone Login] Linking anonymous guest account with phone OTP...');
+          const credentials = await authService.linkPhoneWithCredential(
+            auth.currentUser,
+            confirmationResult.verificationId,
+            cleanOtp
+          );
+          fUser = credentials.user;
+          wasLinked = true;
+          console.log('[AUTH Customer Phone Login] Account linked successfully. Preserved UID:', fUser.uid);
+        } catch (linkErr: any) {
+          // Scenario 4B: Phone number already registered to another Firebase account
+          if (linkErr.code === 'auth/credential-already-in-use') {
+            console.log('[AUTH Customer Phone Login] Phone already belongs to an existing account. Signing into existing account...');
+            const credentials = await authService.confirmPhoneOtp(confirmationResult, cleanOtp);
+            fUser = credentials.user;
+            console.log('[AUTH Customer Phone Login] Signed into existing user account. UID:', fUser.uid);
+            addToast('Signed into your existing diner account. Active table session preserved.', 'info');
+          } else {
+            throw linkErr;
+          }
+        }
+      } else {
+        // Direct non-anonymous phone verification
+        const credentials = await authService.confirmPhoneOtp(confirmationResult, cleanOtp);
+        fUser = credentials.user;
+      }
+
+      console.log('[AUTH Customer Phone Login] OTP verified. Active UID:', fUser.uid);
 
       // Check if this UID is associated with a restaurant owner/staff account
       const staffUserSnap = await getDoc(doc(db, 'users', fUser.uid));
@@ -296,37 +344,20 @@ export const CustomerLogin: React.FC = () => {
         }
       }
 
-      // Check or provision customer document in customers/{uid}
-      const custDocRef = doc(db, 'customers', fUser.uid);
-      const custSnap = await getDoc(custDocRef);
+      // Ensure canonical customer profile exists in customers/{uid} and users/{uid}
+      console.log('[AUTH Customer Login] Ensuring canonical diner profile for UID:', fUser.uid);
+      const customerProfile = await authService.ensureCustomerProfile(fUser, {
+        phoneNumber: fullPhoneNumber,
+        wasLinked
+      });
 
-      if (custSnap.exists()) {
-        const custData = custSnap.data();
-        if (custData.status && custData.status !== 'active') {
-          console.warn('[AUTH Customer Login] Suspended diner profile:', custData.status);
-          await authService.signOutUser();
-          setPhoneError('Your diner account has been suspended. Please contact support.');
-          addToast('Your diner account is suspended.', 'error');
-          setIsVerifyingOtp(false);
-          return;
-        }
-      } else {
-        // First-time mobile diner: auto-provision standard customer profile
-        console.log('[AUTH Customer Login] Auto-provisioning diner profile for UID:', fUser.uid);
-        const fullPhoneNumber = `${countryCode}${cleanPhoneDigits}`;
-        await setDoc(custDocRef, {
-          uid: fUser.uid,
-          fullName: fUser.displayName || `Diner ${cleanPhoneDigits.slice(-4)}`,
-          displayName: fUser.displayName || `Diner ${cleanPhoneDigits.slice(-4)}`,
-          email: fUser.email || '',
-          role: 'customer',
-          tenantId: null,
-          phoneNumber: fullPhoneNumber,
-          walletBalance: 0,
-          loyaltyPoints: 0,
-          status: 'active',
-          createdAt: new Date().toISOString()
-        });
+      if (customerProfile && customerProfile.status && customerProfile.status !== 'active') {
+        console.warn('[AUTH Customer Login] Suspended diner profile:', customerProfile.status);
+        await authService.signOutUser();
+        setPhoneError('Your diner account has been suspended. Please contact support.');
+        addToast('Your diner account is suspended.', 'error');
+        setIsVerifyingOtp(false);
+        return;
       }
 
       console.log('[AUTH Customer Phone Login] Successful customer sign-in. Navigating to destination.');
@@ -334,13 +365,25 @@ export const CustomerLogin: React.FC = () => {
       navigate(getSuccessRedirect(), { replace: true });
     } catch (err: any) {
       console.error('[AUTH Customer Phone Verify OTP Error]', err);
+      if (err.message === 'STAFF_ACCOUNT_CANNOT_BE_CUSTOMER') {
+        await authService.signOutUser();
+        const mismatchMsg = 'This account has restaurant owner or staff clearance. Please sign in via the Owner or Staff portal.';
+        setPhoneError(mismatchMsg);
+        addToast(mismatchMsg, 'error');
+        setIsVerifyingOtp(false);
+        return;
+      }
       let friendlyError = 'Failed to verify OTP. Please try again.';
       if (err.code === 'auth/invalid-verification-code') {
         friendlyError = 'The 6-digit OTP code entered is incorrect. Please check and re-enter.';
       } else if (err.code === 'auth/code-expired') {
-        friendlyError = 'The verification code has expired. Please request a new code.';
+        friendlyError = 'The verification code has expired. Please request a new OTP code.';
       } else if (err.code === 'auth/too-many-requests') {
         friendlyError = 'Too many attempts. Please wait a few moments before trying again.';
+      } else if (err.code === 'auth/network-request-failed') {
+        friendlyError = 'Network error. Please check your internet connection and try again.';
+      } else if (err.code === 'auth/credential-already-in-use') {
+        friendlyError = 'This phone number is already registered to another account.';
       } else if (err.message) {
         friendlyError = err.message;
       }
@@ -382,45 +425,39 @@ export const CustomerLogin: React.FC = () => {
         }
       }
 
-      // 2. Check or provision customer profile in customers/{uid}
-      const custDocRef = doc(db, 'customers', fUser.uid);
-      const custSnap = await getDoc(custDocRef);
+      // 2. Ensure canonical customer profile in customers/{uid} and users/{uid}
+      console.log('[AUTH Customer Login] Ensuring diner profile for email user UID:', fUser.uid);
+      const customerProfile = await authService.ensureCustomerProfile(fUser, {
+        email: cleanEmail
+      });
 
-      if (custSnap.exists()) {
-        const custData = custSnap.data();
-        if (custData.status && custData.status !== 'active') {
-          console.warn('[AUTH Customer Login] Customer account suspended:', custData.status);
-          await authService.signOutUser();
-          setErrorState({
-            message: 'Your diner account has been suspended. Please contact support.',
-            showRegister: false
-          });
-          addToast('Your diner account is suspended.', 'error');
-          setIsSubmittingEmail(false);
-          return;
-        }
-      } else {
-        // First-time or migrated email diner: auto-provision standard customer profile
-        console.log('[AUTH Customer Login] Auto-provisioning diner profile for UID:', fUser.uid);
-        await setDoc(custDocRef, {
-          uid: fUser.uid,
-          fullName: fUser.displayName || cleanEmail.split('@')[0] || 'Spiral Diner',
-          displayName: fUser.displayName || cleanEmail.split('@')[0] || 'Spiral Diner',
-          email: fUser.email || cleanEmail,
-          role: 'customer',
-          tenantId: null,
-          phoneNumber: fUser.phoneNumber || '',
-          walletBalance: 0,
-          loyaltyPoints: 0,
-          status: 'active',
-          createdAt: new Date().toISOString()
+      if (customerProfile && customerProfile.status && customerProfile.status !== 'active') {
+        console.warn('[AUTH Customer Login] Customer account suspended:', customerProfile.status);
+        await authService.signOutUser();
+        setErrorState({
+          message: 'Your diner account has been suspended. Please contact support.',
+          showRegister: false
         });
+        addToast('Your diner account is suspended.', 'error');
+        setIsSubmittingEmail(false);
+        return;
       }
 
       addToast('Signed in successfully!', 'success');
       navigate(getSuccessRedirect(), { replace: true });
     } catch (e: any) {
       console.error('[AUTH Customer Login] Authentication failed:', e);
+      if (e.message === 'STAFF_ACCOUNT_CANNOT_BE_CUSTOMER') {
+        await authService.signOutUser();
+        const mismatchMsg = 'This account has restaurant owner or staff clearance. Please sign in via the Owner or Staff portal.';
+        setErrorState({
+          message: mismatchMsg,
+          showRegister: false
+        });
+        addToast(mismatchMsg, 'error');
+        setIsSubmittingEmail(false);
+        return;
+      }
       let errMsg = e.message || 'Login failed. Please verify credentials.';
       let isNotFound = false;
 
@@ -625,7 +662,6 @@ export const CustomerLogin: React.FC = () => {
                           id="customer-phone-input"
                           type="tel"
                           inputMode="numeric"
-                          placeholder={selectedCountry.placeholder}
                           value={rawPhoneNumber}
                           onChange={(e) => {
                             setRawPhoneNumber(e.target.value);
@@ -686,7 +722,7 @@ export const CustomerLogin: React.FC = () => {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setPhoneStep('input')}
+                      onClick={handleResetToPhoneInput}
                       className="text-[#D65336] hover:text-[#B9432D] font-bold hover:underline cursor-pointer"
                     >
                       Change
@@ -770,7 +806,7 @@ export const CustomerLogin: React.FC = () => {
                   {/* Back to Number Button */}
                   <button
                     type="button"
-                    onClick={() => setPhoneStep('input')}
+                    onClick={handleResetToPhoneInput}
                     disabled={isVerifyingOtp}
                     className="w-full py-2 text-xs font-semibold text-[#667085] hover:text-[#17202A] flex items-center justify-center space-x-1 transition-colors cursor-pointer"
                   >
@@ -816,7 +852,6 @@ export const CustomerLogin: React.FC = () => {
                   <input
                     id="customer-email"
                     type="email"
-                    placeholder="diner@gmail.com"
                     disabled={isSubmittingEmail}
                     className={cn(
                       "w-full pl-10 pr-4 py-3 bg-white border border-[#E1D9D2] text-[#17202A] rounded-xl text-sm placeholder-[#8A94A3] transition-all focus:outline-none focus:border-[#D65336] focus:ring-2 focus:ring-[#D65336]/20 disabled:opacity-60 disabled:bg-[#F7F0EA]",

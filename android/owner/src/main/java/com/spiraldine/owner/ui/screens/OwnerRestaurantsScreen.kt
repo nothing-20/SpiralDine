@@ -30,7 +30,7 @@ import com.spiraldine.owner.data.util.RevenueCalculator
 import com.spiraldine.owner.theme.*
 import com.spiraldine.owner.ui.components.OwnerCard
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun OwnerRestaurantsScreen(
     currentRestaurantName: String,
@@ -306,13 +306,11 @@ fun OwnerRestaurantsScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
 
-                            // Status & Location filter chips
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
+                            // Status & Location filter chips (wrapping FlowRow)
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 FilterChip(
                                     selected = statusFilter == "all",

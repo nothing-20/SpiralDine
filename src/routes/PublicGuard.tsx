@@ -22,11 +22,22 @@ export const PublicGuard: React.FC = () => {
       return <Navigate to="/super-admin/dashboard" replace />;
     }
 
+    // If account application is pending approval or reviewed with feedback
+    if (user.status && ['pending_approval', 'rejected', 'more_info_required'].includes(user.status)) {
+      return <Navigate to="/application-pending" replace />;
+    }
+
     const isOwnerOrAdmin = ['owner', 'admin'].includes(role);
     const path = location.pathname;
+    const searchParams = new URLSearchParams(location.search);
+    const allowReauth = searchParams.get('switch') === 'true' || searchParams.get('reauth') === 'true';
 
-    // If authenticated owner/admin visits owner login, go directly to owner dashboard
+    // If authenticated owner/admin visits owner login, preserve session and route to owner dashboard
+    // unless explicitly requesting account switch or re-authentication
     if (isOwnerOrAdmin && (path === '/owner/login' || path === '/login')) {
+      if (allowReauth) {
+        return <Outlet />;
+      }
       return <Navigate to="/owner/dashboard" replace />;
     }
 

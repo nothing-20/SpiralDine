@@ -32,7 +32,7 @@ import com.spiraldine.owner.data.util.RevenueCalculator
 import com.spiraldine.owner.theme.*
 import com.spiraldine.owner.ui.components.OwnerCard
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun OwnerInventoryScreen(
     ingredients: List<InventoryIngredientRecord>,
@@ -104,54 +104,67 @@ fun OwnerInventoryScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // 1. KPI Cards Row
-            Row(
+            // 1. KPI Cards 2-Column Mobile Grid (matching Web dashboard)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                InventoryKpiCard("Kitchen Stock Value", RevenueCalculator.formatInr(totalStockValue), Icons.Default.AccountBalanceWallet, TerracottaOrange)
-                InventoryKpiCard("Low Stock Alerts", "$lowStockCount items", Icons.Default.Warning, WarningYellow)
-                InventoryKpiCard("Out of Stock", "$outOfStockCount items", Icons.Default.ErrorOutline, DangerRed)
-                InventoryKpiCard("Waste Loss", RevenueCalculator.formatInr(totalWasteCost), Icons.Default.Delete, TextSecondary)
-                InventoryKpiCard("Stock Accuracy", "$accuracyPercent%", Icons.Default.Verified, SuccessGreen)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    InventoryKpiCard("Kitchen Stock Value", RevenueCalculator.formatInr(totalStockValue), Icons.Default.AccountBalanceWallet, TerracottaOrange, Modifier.weight(1f))
+                    InventoryKpiCard("Low Stock Alerts", "$lowStockCount items", Icons.Default.Warning, WarningYellow, Modifier.weight(1f))
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    InventoryKpiCard("Out of Stock", "$outOfStockCount items", Icons.Default.ErrorOutline, DangerRed, Modifier.weight(1f))
+                    InventoryKpiCard("Waste Loss", RevenueCalculator.formatInr(totalWasteCost), Icons.Default.Delete, TextSecondary, Modifier.weight(1f))
+                }
+                InventoryKpiCard("Stock Accuracy", "$accuracyPercent%", Icons.Default.Verified, SuccessGreen, Modifier.fillMaxWidth())
             }
 
-            // 2. Navigation Tab Row
+            // 2. Navigation Tab Pills (wrapping FlowRow)
             val tabs = listOf(
                 "overview" to "Overview",
                 "ingredients" to "Ingredients (${ingredients.size})",
-                "recipes" to "Recipes Map (${recipes.size})",
-                "movements" to "Movements Log",
+                "recipes" to "Recipes (${recipes.size})",
+                "movements" to "Movements",
                 "suppliers" to "Suppliers (${suppliers.size})",
                 "low_stock" to "Low Stock ($lowStockCount)",
-                "expiry" to "Expiry Monitor",
-                "waste" to "Waste Logs (${wasteLogs.size})",
+                "expiry" to "Expiry",
+                "waste" to "Waste (${wasteLogs.size})",
                 "suggestions" to "Suggestions"
             )
 
-            ScrollableTabRow(
-                selectedTabIndex = tabs.indexOfFirst { it.first == activeTab }.coerceAtLeast(0),
-                containerColor = SurfaceWhite,
-                contentColor = TerracottaOrange,
-                edgePadding = 16.dp,
-                divider = { Divider(color = DividerStroke) }
-            ) {
-                tabs.forEach { (key, label) ->
-                    Tab(
-                        selected = activeTab == key,
-                        onClick = { activeTab = key },
-                        text = {
-                            Text(
-                                label,
-                                fontSize = 12.sp,
-                                fontWeight = if (activeTab == key) FontWeight.Bold else FontWeight.Normal,
-                                color = if (activeTab == key) TerracottaOrange else TextSecondary
-                            )
+            Surface(color = SurfaceWhite, modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        tabs.forEach { (key, label) ->
+                            val isSelected = activeTab == key
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { activeTab = key },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) TerracottaOrange else CreamBeige,
+                                border = if (isSelected) null else androidx.compose.foundation.BorderStroke(1.dp, DividerStroke)
+                            ) {
+                                Text(
+                                    label,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) Color.White else TextPrimary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
                         }
-                    )
+                    }
+                    HorizontalDivider(color = DividerStroke)
                 }
             }
 
@@ -182,13 +195,13 @@ fun OwnerInventoryScreen(
                     singleLine = true
                 )
 
-                // Category chips
-                Row(
+                // Category chips (wrapping grid)
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     categories.forEach { cat ->
                         FilterChip(
@@ -339,12 +352,18 @@ fun OwnerInventoryScreen(
 }
 
 @Composable
-fun InventoryKpiCard(title: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color) {
+fun InventoryKpiCard(
+    title: String,
+    value: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = SurfaceWhite,
         border = androidx.compose.foundation.BorderStroke(1.dp, DividerStroke),
-        modifier = Modifier.width(140.dp)
+        modifier = modifier
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
@@ -807,7 +826,7 @@ fun ReplenishmentSuggestionsView(ingredients: List<InventoryIngredientRecord>) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AddEditIngredientDialog(
     ingredient: InventoryIngredientRecord?,
@@ -853,7 +872,11 @@ fun AddEditIngredientDialog(
                 )
 
                 Text("Category", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     categories.forEach { cat ->
                         FilterChip(
                             selected = category == cat,
@@ -983,6 +1006,7 @@ fun AddSupplierDialog(onDismiss: () -> Unit, onSave: (SupplierRecord) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RecordWasteDialog(
     ingredients: List<InventoryIngredientRecord>,
@@ -1010,7 +1034,11 @@ fun RecordWasteDialog(
 
                 // Select ingredient dropdown/chips
                 Text("Select Ingredient", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     ingredients.take(10).forEach { ing ->
                         FilterChip(
                             selected = selectedId == ing.id,

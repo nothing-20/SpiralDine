@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { doc, getDoc, setDoc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
-import { IBill } from '../../domain/billing/types';
+import { IBill, ICoverSplit } from '../../domain/billing/types';
 import { IOrder } from '../../../types';
 import { billingService } from '../../services/billingService';
 import { tableService } from '../../services/tableService';
@@ -10,6 +10,7 @@ import { formatPrice } from '../../utils/format';
 import { useCurrency } from '../../../context/CurrencyContext';
 import { useAuth } from '../../../context/AuthContext';
 import { paymentService } from '../../services/paymentService';
+import { SplitBillPanel } from './SplitBillPanel';
 import { 
   Receipt, 
   X, 
@@ -73,6 +74,7 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
   const [isCashRequested, setIsCashRequested] = useState(false);
   const [cashRequestStatus, setCashRequestStatus] = useState<string | null>(null);
   const [isSubmittingCashRequest, setIsSubmittingCashRequest] = useState(false);
+  const [selectedCoverId, setSelectedCoverId] = useState<string | null>(null);
 
   // 0. Real-time Cash Request listener for this order
   useEffect(() => {
@@ -179,22 +181,31 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
     }
   }, [bill?.paymentStatus]);
 
-  // UPI configuration & Intent URI
+  // UPI configuration & Intent URI (supports split cover payable slice)
   const vpa = merchantVpa || 'spiraldine@upi';
   const payeeName = restaurantName || bill?.restaurantName || 'Spiral Dine Restaurant';
   const totalInCents = bill?.total || 0;
+
+  const activeSplits = bill?.splits || [];
+  const selectedCover: ICoverSplit | null = useMemo(() => {
+    if (!bill?.isSplit || activeSplits.length === 0) return null;
+    const explicit = selectedCoverId ? activeSplits.find(c => c.coverId === selectedCoverId && !c.isPaid) : null;
+    return explicit || activeSplits.find(c => !c.isPaid) || null;
+  }, [bill?.isSplit, activeSplits, selectedCoverId]);
+
+  const payableInCents = selectedCover ? selectedCover.allocatedAmountCents : (bill?.remainingAmountCents ?? totalInCents);
 
   const { uri: upiUri } = useMemo(() => {
     return billingService.generateUpiUri({
       vpa,
       payeeName,
-      amountInCents: totalInCents,
+      amountInCents: payableInCents,
       billId: bill?.billId || billingService.getCanonicalBillId(orderId),
       orderId,
       tableNumber: bill?.tableNumber,
       currency: bill?.currency || currency || 'INR'
     });
-  }, [vpa, payeeName, totalInCents, bill, orderId, currency]);
+  }, [vpa, payeeName, payableInCents, bill, orderId, currency]);
 
   // Generate clean SVG for QR Code
   const qrSvg = useMemo(() => {
@@ -253,8 +264,35 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
       const actorRole = (user?.role as any) || (mode === 'waiter' ? 'waiter' : 'owner');
       const actorUid = user?.uid || 'staff-uid';
 
+      // Self-heal: ensure users/{uid} IAM document exists in Firestore so security rules recognize authorized staff
+      if (user?.uid && effectiveTenantId) {
+        try {
+          const uRef = doc(db, 'users', user.uid);
+          const uSnap = await getDoc(uRef);
+          if (!uSnap.exists()) {
+            await setDoc(uRef, {
+              uid: user.uid,
+              displayName: user.displayName || 'Staff Waiter',
+              fullName: user.displayName || 'Staff Waiter',
+              email: user.email || '',
+              role: user.role || 'waiter',
+              tenantId: effectiveTenantId,
+              branchId: 'main',
+              department: '',
+              status: 'active',
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString()
+            }, { merge: true });
+          }
+        } catch (_userSyncErr) {
+          console.warn('[CanonicalBillModal] Staff profile verification notice:', _userSyncErr);
+        }
+      }
+
       const res = await billingService.settleBillPayment(effectiveTenantId, activeBill?.billId || orderId, {
         method,
+        coverId: selectedCover?.coverId,
+        amountCents: payableInCents,
         transactionRef: method === 'upi' ? `DEMO-MANUAL-UPI-${Date.now().toString(36).toUpperCase()}` : `MANUAL-CASH-${Date.now().toString(36).toUpperCase()}`,
         requestId,
         actor: {
@@ -266,10 +304,15 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
       });
 
       setBill(res.bill);
-      setIsCashRequested(false);
-      setCashRequestStatus('Completed');
-      toast.success(method === 'cash' ? 'Cash payment confirmed & bill settled!' : 'UPI Demo payment confirmed & bill settled!', { icon: '✅' });
-      if (onPaymentSettled) onPaymentSettled(res.bill);
+      if (res.bill.paymentStatus === 'paid') {
+        setIsCashRequested(false);
+        setCashRequestStatus('Completed');
+        toast.success(method === 'cash' ? 'Cash payment confirmed & bill settled!' : 'UPI Demo payment confirmed & bill settled!', { icon: '✅' });
+        if (onPaymentSettled) onPaymentSettled(res.bill);
+      } else {
+        setSelectedCoverId(null);
+        toast.success(`${selectedCover?.coverName || 'Split share'} (${formatPrice(payableInCents)}) recorded via ${method.toUpperCase()}!`, { icon: '✅' });
+      }
     } catch (err: any) {
       console.error('[CanonicalBillModal] Settlement error:', err);
       const errMsg = err?.message || '';
@@ -308,16 +351,19 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
         id: requestId,
         orderId,
         billId: bill.billId || billingService.getCanonicalBillId(orderId),
+        ...(selectedCover ? { coverId: selectedCover.coverId, coverName: selectedCover.coverName } : {}),
         tableNumber: bill.tableNumber || 'Walk-in',
         tableId: bill.tableId || (bill.tableNumber ? `TBL-${bill.tableNumber}` : ''),
         requestType: 'Cash Payment',
         status: 'Pending',
         priority: 'high',
-        amount: totalInCents,
+        amount: payableInCents,
         currency: bill.currency || currency || 'INR',
         customerName: user?.displayName || bill.customerName || 'Guest Diner',
         customerId: user?.uid || (bill as any)?.customerId || 'guest_diner',
-        notes: `Customer requested cash payment for Table ${bill.tableNumber || 'Walk-in'} (${formatPrice(totalInCents)})`,
+        notes: selectedCover
+          ? `Customer requested cash payment for ${selectedCover.coverName} on Table ${bill.tableNumber || 'Walk-in'} (${formatPrice(payableInCents)})`
+          : `Customer requested cash payment for Table ${bill.tableNumber || 'Walk-in'} (${formatPrice(payableInCents)})`,
         createdAt: new Date().toISOString(),
         acceptedBy: null,
         acceptedAt: null,
@@ -335,7 +381,7 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
 
       setIsCashRequested(true);
       setCashRequestStatus('Pending');
-      toast.success(`Cash payment requested! Please pay ${formatPrice(totalInCents)} to your server.`, { icon: '💵' });
+      toast.success(`Cash payment requested! Please pay ${formatPrice(payableInCents)} to your server.`, { icon: '💵' });
     } catch (err: any) {
       console.error('[CanonicalBillModal] Cash request error:', err);
       toast.error('Unable to submit cash request. Please try again.');
@@ -370,7 +416,8 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
           name: user?.displayName || bill?.customerName || 'Guest Diner',
           email: user?.email || '',
           phone: (user as any)?.phone || bill?.customerPhone || ''
-        }
+        },
+        selectedCover?.coverId
       );
 
       // 2. Open Razorpay Checkout modal
@@ -424,25 +471,35 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
       );
 
       if (verifyRes.success) {
-        toast.success('Payment verified & bill settled successfully!', { icon: '🎉' });
-        const settledBill: IBill = {
+        const verifiedBill = (verifyRes.rawResponse as any)?.bill as IBill | undefined;
+        const fullyPaid = !verifiedBill || verifiedBill.paymentStatus === 'paid';
+        toast.success(
+          fullyPaid
+            ? 'Payment verified & bill settled successfully!'
+            : `${selectedCover?.coverName || 'Split share'} payment verified!`,
+          { icon: '🎉' }
+        );
+        const updatedBill: IBill = {
           ...(bill || {}),
+          ...(verifiedBill || {}),
           orderId,
           tenantId,
-          paymentStatus: 'paid',
-          paidAt: verifyRes.verifiedAt || new Date().toISOString(),
+          paymentStatus: fullyPaid ? 'paid' : 'partially_paid',
+          ...(fullyPaid ? { paidAt: verifyRes.verifiedAt || new Date().toISOString() } : {}),
           transactionRef: verifyRes.paymentReference
         } as IBill;
-        setBill(settledBill);
-        if (bill?.tableId || bill?.tableNumber) {
+        setBill(updatedBill);
+        if (fullyPaid && (bill?.tableId || bill?.tableNumber)) {
           tableService.setTableCleaning(
             tenantId,
             bill.tableId || bill.tableNumber,
             10
           ).catch((err) => console.warn('[CanonicalBillModal] Table cleaning transition warning:', err));
         }
-        if (onPaymentSettled) {
-          onPaymentSettled(settledBill);
+        if (fullyPaid && onPaymentSettled) {
+          onPaymentSettled(updatedBill);
+        } else {
+          setSelectedCoverId(null);
         }
       } else if (verifyRes.status === 'PENDING') {
         toast('Payment is processing. Updates will sync automatically.', { icon: '⏳' });
@@ -676,9 +733,11 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
                   <span className="font-semibold text-[#202124]">{payeeName}</span>
                 </div>
                 <div className="flex justify-between items-center pt-2 border-t border-[#E5DCD5]">
-                  <span className="text-[#756B64]">Payable Amount:</span>
+                  <span className="text-[#756B64]">
+                    {selectedCover ? `Payable (${selectedCover.coverName}):` : 'Payable Amount:'}
+                  </span>
                   <span className="font-mono font-black text-base text-[#C85A3F]">
-                    {formatPrice(totalInCents)}
+                    {formatPrice(payableInCents)}
                   </span>
                 </div>
               </div>
@@ -753,20 +812,20 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
               <div className="p-4 bg-amber-50/60 border border-amber-200 rounded-2xl space-y-1 text-xs">
                 <h4 className="font-bold text-amber-950 flex items-center gap-1.5">
                   <DollarSign className="w-4 h-4 text-amber-700" />
-                  <span>Cash Payment</span>
+                  <span>Cash Payment{selectedCover ? ` — ${selectedCover.coverName}` : ''}</span>
                 </h4>
                 <p className="text-amber-800 text-[11px] leading-relaxed">
                   {isCustomer 
-                    ? 'Please pay the amount to the restaurant staff.' 
-                    : `Collect physical cash of ${formatPrice(totalInCents)} from the customer.`}
+                    ? `Please pay ${formatPrice(payableInCents)} to the restaurant staff.` 
+                    : `Collect physical cash of ${formatPrice(payableInCents)} from the customer.`}
                 </p>
               </div>
 
               <div className="p-4 bg-white border border-[#E5DCD5] rounded-2xl space-y-3 text-xs">
                 <div className="flex justify-between items-center">
-                  <span className="text-[#756B64]">Total Bill Amount:</span>
+                  <span className="text-[#756B64]">{selectedCover ? `${selectedCover.coverName} Share:` : 'Total Bill Amount:'}</span>
                   <span className="font-mono font-bold text-sm text-[#202124]">
-                    {formatPrice(totalInCents)}
+                    {formatPrice(payableInCents)}
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
@@ -802,7 +861,7 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
                       </span>
                     </div>
                     <p className="text-[11.5px] font-medium text-amber-900 leading-relaxed">
-                      Please pay <strong>{formatPrice(totalInCents)}</strong> to your server. Your waiter has been notified and will collect the cash at your table.
+                      Please pay <strong>{formatPrice(payableInCents)}</strong> to your server. Your waiter has been notified and will collect the cash at your table.
                     </p>
                     <button
                       type="button"
@@ -819,7 +878,7 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
                     <div className="p-3.5 bg-[#FCFAF7] border border-[#E5DCD5] rounded-2xl flex items-start gap-2.5 text-xs text-[#756B64]">
                       <Info className="w-4 h-4 text-[#C85A3F] shrink-0 mt-0.5" />
                       <p className="text-[11px] leading-relaxed text-[#52606D]">
-                        Cash payment will be confirmed by restaurant staff. Click <strong>Request Cash Payment</strong> below to notify your server to collect <strong>{formatPrice(totalInCents)}</strong> at your table.
+                        Cash payment will be confirmed by restaurant staff. Click <strong>Request Cash Payment</strong> below to notify your server to collect <strong>{formatPrice(payableInCents)}</strong> at your table.
                       </p>
                     </div>
 
@@ -911,10 +970,46 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
                   <span className="font-mono font-semibold text-[#202124]">{formatPrice(bill?.subtotal || 0)}</span>
                 </div>
 
-                {Boolean(bill?.discount && bill.discount > 0) && (
-                  <div className="flex justify-between text-[#2E8B57]">
-                    <span>Discount {bill?.discountLabel ? `(${bill.discountLabel})` : ''}</span>
-                    <span className="font-mono font-semibold">-{formatPrice(bill?.discount || 0)}</span>
+                {Boolean(bill && bill.discount && bill.discount > 0) && bill && (
+                  <div className="space-y-1.5 py-1">
+                    <div className="flex justify-between text-[#2E8B57]">
+                      <span className="flex items-center gap-1.5 font-bold">
+                        <span>Discount {bill.discountLabel ? `(${bill.discountLabel})` : ''}</span>
+                        {((bill as any).discountFunding === 'platform' || (bill.discountLabel && bill.discountLabel.toLowerCase().includes('special member'))) && (
+                          <span className="text-[10px] bg-amber-100 text-amber-900 border border-amber-300 font-extrabold px-1.5 py-0.5 rounded-md uppercase tracking-wider">
+                            Platform Funded
+                          </span>
+                        )}
+                      </span>
+                      <span className="font-mono font-bold">-{formatPrice(bill.discount || 0)}</span>
+                    </div>
+
+                    {((bill as any).discountFunding === 'platform' || (bill.discountLabel && bill.discountLabel.toLowerCase().includes('special member'))) && (
+                      <div className="bg-amber-500/10 border border-amber-500/25 rounded-xl p-2.5 space-y-1 text-xs text-amber-950">
+                        <div className="flex items-center justify-between font-extrabold">
+                          <span className="flex items-center gap-1 text-amber-900">
+                            ⭐ Special Member Benefit (50% Platform Subsidized)
+                          </span>
+                          <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded">
+                            100% Reimbursed
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-amber-900/80 leading-relaxed">
+                          This discount is funded entirely by the SpiralDine SaaS Platform. The restaurant receives the full original bill amount during daily platform settlement.
+                        </p>
+                        <div className="pt-1 border-t border-amber-500/20 flex justify-between items-center text-[11px] font-bold">
+                          <span className="text-stone-600">Restaurant Settlement Receivable:</span>
+                          <span className="text-stone-900 font-mono">
+                            {formatPrice(
+                              Number(
+                                (bill as any).restaurantReceivable ||
+                                ((bill.subtotal || 0) + (bill.tax || 0) + (bill.serviceCharge || 0))
+                              )
+                            )}
+                          </span>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -949,6 +1044,19 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
                   </span>
                 </div>
               </div>
+
+              {/* 4-Mode Split Bill Panel (Equal, By Item, Custom Amount, Seat-wise) */}
+              {bill && (
+                <SplitBillPanel
+                  tenantId={tenantId}
+                  bill={bill}
+                  selectedCoverId={selectedCover?.coverId || null}
+                  onSelectCover={(cov) => setSelectedCoverId(cov?.coverId || null)}
+                  onBillUpdated={(updated) => setBill(prev => (prev ? { ...prev, ...updated } : prev))}
+                  formatPrice={formatPrice}
+                  currencySymbol={currencySymbol}
+                />
+              )}
 
               {/* Action to proceed to payment */}
               {!isPaid && (

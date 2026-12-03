@@ -20,20 +20,25 @@ class PrintJobRepository(
 ) {
 
     /**
-     * Idempotently enqueues a canonical Kitchen Order Ticket.
-     * Prevents duplicate queue entries for the same canonical KOT.
+     * Idempotently enqueues a canonical Kitchen Order Ticket using default deterministic ticket ID.
      */
     suspend fun enqueueKot(ticket: KotTicket): EnqueueResult = withContext(Dispatchers.IO) {
         val deterministicJobId = "PJ-${ticket.ticketId}"
+        enqueuePrintJob(deterministicJobId, ticket)
+    }
 
-        // Check if canonical ticket is already in queue
-        val existing = dao.getJobById(deterministicJobId)
+    /**
+     * Idempotently enqueues a print job with an explicit jobId (e.g. from printJobs collection or reprints).
+     */
+    suspend fun enqueuePrintJob(jobId: String, ticket: KotTicket): EnqueueResult = withContext(Dispatchers.IO) {
+        // Check if job is already in queue
+        val existing = dao.getJobById(jobId)
         if (existing != null) {
             return@withContext EnqueueResult.AlreadyQueued(existing)
         }
 
         val entity = PrintJobEntity(
-            deterministicJobId,
+            jobId,
             ticket.ticketId,
             ticket.orderId,
             ticket.ticketNumber,
@@ -53,13 +58,17 @@ class PrintJobRepository(
         val rowId = dao.insertJob(entity)
         if (rowId == -1L) {
             // Concurrent race collision fallback
-            val raceExisting = dao.getJobById(deterministicJobId)
+            val raceExisting = dao.getJobById(jobId)
             if (raceExisting != null) {
                 return@withContext EnqueueResult.AlreadyQueued(raceExisting)
             }
         }
 
-        EnqueueResult.Enqueued(entity)
+        if (ticket.isReprint) {
+            EnqueueResult.ReprintEnqueued(entity)
+        } else {
+            EnqueueResult.Enqueued(entity)
+        }
     }
 
     /**
