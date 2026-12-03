@@ -1424,6 +1424,9 @@ export const OwnerBilling: React.FC = () => {
         email: recipient,
         customerName: snap.customerName,
         invoiceId: snap.invoiceNo,
+        restaurantName: snap.restaurantDisplayName,
+        tenantId: user?.tenantId,
+        verificationUrl: snap.verificationUrl,
         items: snap.resolvedItems.map((it) => ({
           name: it.name,
           quantity: it._qty,
@@ -1434,14 +1437,12 @@ export const OwnerBilling: React.FC = () => {
         total: formatVal(snap.displayTotal),
       });
 
-      if ((resp as any)?.emailSent === false || (resp as any)?.warning) {
-        const subject = encodeURIComponent(`Invoice Receipt #${snap.invoiceNo} — ${snap.restaurantDisplayName}`);
-        const body = encodeURIComponent(buildWhatsAppShareText(selectedOrder).replace(/\*/g, ''));
-        window.location.href = `mailto:${encodeURIComponent(recipient)}?subject=${subject}&body=${body}`;
-        toast.success(`Opened your email app to send ${snap.invoiceNo} to ${recipient}.`);
-      } else {
-        toast.success(`Invoice #${snap.invoiceNo} emailed to ${recipient}!`);
+      if (!resp?.success || resp?.emailSent === false) {
+        toast.error(resp?.error || resp?.warning || 'Unable to dispatch email via support@spiralworld.in.');
+        return;
       }
+
+      toast.success(`Invoice #${snap.invoiceNo} sent to ${recipient} via ${resp?.sender || 'support@spiralworld.in'}!`);
 
       if (user?.tenantId) {
         logEvent(user.tenantId, {
@@ -1452,17 +1453,13 @@ export const OwnerBilling: React.FC = () => {
           orderId: selectedOrder.orderId,
           tableNumber: selectedOrder.tableNumber,
           title: 'Invoice Emailed',
-          description: `Invoice ${snap.invoiceNo} dispatched to ${recipient}.`,
+          description: `Invoice ${snap.invoiceNo} dispatched to ${recipient} via ${resp?.sender || 'support@spiralworld.in'}.`,
         });
       }
       setIsEmailInvoiceOpen(false);
     } catch (err: any) {
-      console.warn('Email API failed, opening mailto fallback:', err);
-      const subject = encodeURIComponent(`Invoice Receipt #${snap.invoiceNo} — ${snap.restaurantDisplayName}`);
-      const body = encodeURIComponent(buildWhatsAppShareText(selectedOrder).replace(/\*/g, ''));
-      window.location.href = `mailto:${encodeURIComponent(recipient)}?subject=${subject}&body=${body}`;
-      toast.success(`Opened default mail client for ${recipient}.`);
-      setIsEmailInvoiceOpen(false);
+      console.error('Send invoice email error:', err);
+      toast.error(err?.message || 'Unable to send email via support@spiralworld.in.');
     } finally {
       setIsSendingInvoiceEmail(false);
     }
@@ -3469,7 +3466,7 @@ export const OwnerBilling: React.FC = () => {
             <strong className="text-[#18201D]">
               {selectedOrder?.invoiceNumber || `#${selectedOrder?.orderId?.slice(-6).toUpperCase() || ''}`}
             </strong>{' '}
-            to the guest.
+            to the guest from <strong className="text-[#12352D]">support@spiralworld.in</strong>.
           </p>
           <Input
             label="Recipient Email Address *"

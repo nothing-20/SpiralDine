@@ -3433,7 +3433,11 @@ fun BillDetailsDialog(
             title = { Text("Email Invoice Receipt", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Enter guest email address to send receipt $invoiceNo.", fontSize = 12.sp, color = TextSecondary)
+                    Text(
+                        "Send itemized receipt $invoiceNo to the guest via support@spiralworld.in.",
+                        fontSize = 12.sp,
+                        color = TextSecondary
+                    )
                     OutlinedTextField(
                         value = recipientEmail,
                         onValueChange = { recipientEmail = it },
@@ -3465,8 +3469,16 @@ fun BillDetailsDialog(
                             showEmailDialog = false
                             val sentViaApi = res.getOrDefault(false)
                             if (sentViaApi) {
-                                Toast.makeText(context, "Invoice emailed to $trimmed", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    context,
+                                    "Invoice emailed to $trimmed via support@spiralworld.in",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             } else {
+                                val errMsg = res.exceptionOrNull()?.message
+                                if (!errMsg.isNullOrBlank()) {
+                                    Toast.makeText(context, errMsg, Toast.LENGTH_SHORT).show()
+                                }
                                 val mailIntent = Intent(Intent.ACTION_SENDTO).apply {
                                     data = Uri.parse("mailto:${Uri.encode(trimmed)}")
                                     putExtra(Intent.EXTRA_SUBJECT, "Invoice Receipt $invoiceNo — $restaurantName")

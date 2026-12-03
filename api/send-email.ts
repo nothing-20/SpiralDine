@@ -8,6 +8,7 @@ import { sendMailWithLogging } from './_lib/resendHelper.js';
 import {
   getWelcomeTemplate,
   getInvoiceTemplate,
+  getInvoiceText,
   getOrderConfirmationTemplate,
   getReservationTemplate,
   getRestaurantApprovalHtml,
@@ -24,6 +25,7 @@ interface EmailRequestBody {
   tenantId?: string;
   customerName?: string;
   invoiceId?: string;
+  verificationUrl?: string;
   items?: Array<{ name: string; quantity: number; price: string | number }>;
   subtotal?: string | number;
   tax?: string | number;
@@ -86,7 +88,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // Case 2: Invoice Email
     // -----------------------------------------------------------
     if (emailType === 'invoice' || body.invoiceId) {
-      const { email, customerName, invoiceId, items, subtotal, tax, total, tenantId } = body;
+      const { email, customerName, invoiceId, restaurantName, verificationUrl, items, subtotal, tax, total, tenantId } = body;
       if (
         !email ||
         !customerName ||
@@ -98,9 +100,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       ) {
         return res.status(400).json({ error: 'Missing required invoice config details.' });
       }
-      const templateHtml = getInvoiceTemplate({
+      const invoicePayload = {
         customerName,
         invoiceId,
+        restaurantName: typeof restaurantName === 'string' && restaurantName.trim() ? restaurantName.trim() : undefined,
+        verificationUrl: typeof verificationUrl === 'string' && verificationUrl.trim() ? verificationUrl.trim() : undefined,
         date: new Date().toLocaleDateString(),
         items: items.map((item) => ({
           name: String(item.name),
@@ -110,15 +114,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         subtotal: String(subtotal),
         tax: String(tax),
         total: String(total),
-      });
+      };
+      const templateHtml = getInvoiceTemplate(invoicePayload);
+      const templateText = getInvoiceText(invoicePayload);
       const emailRes = await sendMailWithLogging({
         to: email.trim(),
-        subject: `Your Invoice Receipt #${invoiceId}`,
+        subject: `Invoice Receipt #${invoiceId}${invoicePayload.restaurantName ? ` — ${invoicePayload.restaurantName}` : ''}`,
         html: templateHtml,
+        text: templateText,
         tenantId,
         type: 'invoice_email',
       });
-      return res.status(200).json(emailRes);
+      if (!emailRes.success) {
+        return res.status(emailRes.statusCode || 502).json({
+          ...emailRes,
+          success: false,
+          emailSent: false,
+          warning: emailRes.error,
+        });
+      }
+      return res.status(200).json({
+        ...emailRes,
+        success: true,
+        emailSent: true,
+        sender: emailRes.sender || OFFICIAL_SUPPORT_EMAIL,
+      });
     }
 
     // -----------------------------------------------------------

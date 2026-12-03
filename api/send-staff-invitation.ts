@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { handleAuthError, requireNonAnonymousUser } from './_lib/authMiddleware.js';
+import { resolveSmtpContactConfig } from './_lib/email/smtpConfig.js';
 import { sendMailWithLogging } from './_lib/resendHelper.js';
 
 interface StaffInviteBody {
@@ -83,12 +84,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const link = resolveSafeActivationLink(activationLink, employeeId);
 
-  if (!process.env.RESEND_API_KEY) {
-    console.warn('[Vercel API] RESEND_API_KEY is not configured on the server. Email skipped.');
+  if (!resolveSmtpContactConfig(process.env).ok && !process.env.RESEND_API_KEY) {
+    console.warn('[Vercel API] Neither SMTP nor RESEND_API_KEY is configured on the server. Email skipped.');
     return res.status(200).json({
       success: true,
       emailSent: false,
-      warning: 'RESEND_API_KEY not configured.',
+      warning: 'Mail transport not configured.',
       employeeId,
       activationLink: link,
     });

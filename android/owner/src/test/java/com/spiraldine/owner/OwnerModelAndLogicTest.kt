@@ -2063,6 +2063,42 @@ class OwnerModelAndLogicTest {
         assertFalse(eveningSlot.isPeak)
         assertEquals("23:00 - 01:00", dist.peakSlots.last().hourLabel)
     }
+
+    @Test
+    fun testRestaurantPortfolioHelperKpisFiltersAndMonogram() {
+        val list = listOf(
+            RestaurantDetailRecord(
+                id = "rest-1",
+                name = "Paradise Biryani",
+                city = "Hyderabad",
+                status = "active",
+                tableCount = 4,
+                todayOrders = 3,
+                todaySales = 45000.0
+            ),
+            RestaurantDetailRecord(
+                id = "rest-2",
+                name = "Coastal Spice",
+                city = "Vizag",
+                status = "suspended",
+                tableCount = 6,
+                todayOrders = 0,
+                todaySales = 0.0
+            )
+        )
+
+        val kpis = RestaurantPortfolioHelper.computeKpis(list)
+        assertEquals(2, kpis.totalLocations)
+        assertEquals(1, kpis.activeCount)
+        assertEquals(3, kpis.totalOrders)
+        assertEquals(10, kpis.managedTables)
+
+        assertEquals(1, RestaurantPortfolioHelper.filter(list, "paradise", "all", "all").size)
+        assertEquals(1, RestaurantPortfolioHelper.filter(list, "", "active", "all").size)
+        assertEquals(1, RestaurantPortfolioHelper.filter(list, "", "suspended", "Vizag").size)
+        assertEquals("P", RestaurantPortfolioHelper.monogramInitial("Paradise Biryani"))
+        assertEquals("R", RestaurantPortfolioHelper.monogramInitial(""))
+    }
 }
 
 

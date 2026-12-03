@@ -879,7 +879,9 @@ fun OwnerApp(repository: OwnerRepository) {
                                 },
                                 subtotalFormatted = subStr,
                                 taxFormatted = taxStr,
-                                totalFormatted = totStr
+                                totalFormatted = totStr,
+                                restaurantName = overview.name,
+                                orderId = ord.id
                             )
                         }
                     )

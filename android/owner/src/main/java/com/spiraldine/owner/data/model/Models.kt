@@ -646,6 +646,57 @@ data class RestaurantDetailRecord(
     val updatedAt: String = ""
 )
 
+data class RestaurantPortfolioKpis(
+    val totalLocations: Int = 0,
+    val activeCount: Int = 0,
+    val totalOrders: Int = 0,
+    val managedTables: Int = 0
+)
+
+object RestaurantPortfolioHelper {
+    fun filter(
+        restaurants: List<RestaurantDetailRecord>,
+        searchQuery: String,
+        statusFilter: String,
+        locationFilter: String
+    ): List<RestaurantDetailRecord> {
+        val q = searchQuery.trim()
+        return restaurants.filter { r ->
+            val matchQuery = q.isBlank() ||
+                r.name.contains(q, ignoreCase = true) ||
+                r.city.contains(q, ignoreCase = true) ||
+                r.id.contains(q, ignoreCase = true) ||
+                r.cuisine.contains(q, ignoreCase = true)
+
+            val matchStatus = when (statusFilter.lowercase(java.util.Locale.ROOT)) {
+                "active" -> r.status.isBlank() || r.status.equals("active", ignoreCase = true)
+                "suspended", "inactive" -> r.status.equals("suspended", ignoreCase = true) || r.status.equals("inactive", ignoreCase = true)
+                else -> true
+            }
+
+            val matchLocation = locationFilter.isBlank() ||
+                locationFilter.equals("all", ignoreCase = true) ||
+                r.city.equals(locationFilter, ignoreCase = true)
+
+            matchQuery && matchStatus && matchLocation
+        }
+    }
+
+    fun computeKpis(restaurants: List<RestaurantDetailRecord>): RestaurantPortfolioKpis {
+        return RestaurantPortfolioKpis(
+            totalLocations = restaurants.size,
+            activeCount = restaurants.count { it.status.isBlank() || it.status.equals("active", ignoreCase = true) },
+            totalOrders = restaurants.sumOf { it.todayOrders },
+            managedTables = restaurants.sumOf { it.tableCount }
+        )
+    }
+
+    fun monogramInitial(name: String): String {
+        val ch = name.trim().firstOrNull { it.isLetterOrDigit() } ?: 'R'
+        return ch.uppercaseChar().toString()
+    }
+}
+
 data class BranchTransferRecord(
     val id: String = "",
     val sourceRestaurantId: String = "",

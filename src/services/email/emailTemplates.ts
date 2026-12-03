@@ -167,6 +167,8 @@ export interface InvoiceData {
   customerName: string;
   invoiceId: string;
   date: string;
+  restaurantName?: string;
+  verificationUrl?: string;
   items: Array<{ name: string; quantity: number; price: string }>;
   subtotal: string;
   tax: string;
@@ -174,6 +176,7 @@ export interface InvoiceData {
 }
 
 export const getInvoiceTemplate = (data: InvoiceData): string => {
+  const brand = data.restaurantName?.trim() || 'SpiralDine Restaurant';
   let itemsHtml = '';
   data.items.forEach(item => {
     itemsHtml += `
@@ -184,9 +187,15 @@ export const getInvoiceTemplate = (data: InvoiceData): string => {
     `;
   });
 
+  const verifyBlock = data.verificationUrl
+    ? `<div class="btn-container">
+         <a href="${data.verificationUrl}" class="btn" target="_blank">Verify Digital Settlement Check &rarr;</a>
+       </div>`
+    : '';
+
   const bodyContent = `
     <p>Hello ${data.customerName},</p>
-    <p>Thank you for dining with us! Here is your bill invoice for receipt <strong>#${data.invoiceId}</strong>.</p>
+    <p>Thank you for dining at <strong>${brand}</strong>! Here is your itemized settlement receipt for invoice <strong>#${data.invoiceId}</strong>.</p>
     
     <table style="width: 100%; border-collapse: collapse; margin: 24px 0;">
       <thead>
@@ -211,10 +220,29 @@ export const getInvoiceTemplate = (data: InvoiceData): string => {
         </tr>
       </tbody>
     </table>
-    
-    <p>Sent on ${data.date}</p>
+    ${verifyBlock}
+    <p>Sent on ${data.date} &bull; Powered by SpiralDine (${brand})</p>
   `;
   return getBaseTemplate('Your Bill Invoice', bodyContent);
+};
+
+export const getInvoiceText = (data: InvoiceData): string => {
+  const brand = data.restaurantName?.trim() || 'SpiralDine Restaurant';
+  const itemLines = data.items.map((it) => `- ${it.name} x${it.quantity}: ${it.price}`).join('\n');
+  return [
+    `${brand} — Invoice Receipt #${data.invoiceId}`,
+    `Hello ${data.customerName},`,
+    '',
+    'Thank you for dining with us!',
+    itemLines,
+    `Subtotal: ${data.subtotal}`,
+    `Tax: ${data.tax}`,
+    `Total Paid: ${data.total}`,
+    data.verificationUrl ? `\nVerify Receipt: ${data.verificationUrl}` : '',
+    `\nSent on ${data.date} via support@spiralworld.in`,
+  ]
+    .filter(Boolean)
+    .join('\n');
 };
 
 export interface OrderConfirmationData {
@@ -244,10 +272,10 @@ export {
   escapeHtml,
   getRestaurantApprovalHtml,
   getRestaurantApprovalText
-} from './approvalEmailTemplate';
+} from './approvalEmailTemplate.js';
 
 export {
   type PasswordResetEmailData,
   getPasswordResetHtml,
   getPasswordResetText
-} from './passwordResetTemplate';
+} from './passwordResetTemplate.js';

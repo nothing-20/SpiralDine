@@ -846,6 +846,7 @@ class OwnerRepository(initialTenantId: String = "") {
                         _tables.value = list.sortedBy { 
                             it.tableNumber.filter { c -> c.isDigit() }.toIntOrNull() ?: 999 
                         }
+                        refreshAuthorizedRestaurantMetrics()
                     }
                 }
 
@@ -1837,32 +1838,71 @@ class OwnerRepository(initialTenantId: String = "") {
      */
     fun loadAuthorizedRestaurants(uid: String = "", currentTenantId: String = tenantId) {
         restaurantsListener?.remove()
+        val resolvedTenant = currentTenantId.ifBlank { tenantId }
         val userUid = uid.ifBlank { FirebaseAuth.getInstance().currentUser?.uid ?: "" }
         if (userUid.isNotBlank()) {
             restaurantsListener = firestore.collection("restaurants")
                 .whereEqualTo("ownerUid", userUid)
-                .addSnapshotListener { snapshot, error ->
-                    if (snapshot != null && !snapshot.isEmpty) {
-                        val list = snapshot.documents.mapNotNull { doc ->
-                            mapRestaurantDoc(doc)
-                        }
+                .addSnapshotListener { snapshot, _ ->
+                    val list = snapshot?.documents?.mapNotNull { doc ->
+                        mapRestaurantDoc(doc)
+                    }.orEmpty().toMutableList()
+
+                    if (resolvedTenant.isNotBlank() && list.none { it.id == resolvedTenant }) {
+                        loadSingleAuthorizedRestaurant(resolvedTenant, existing = list)
+                    } else if (list.isNotEmpty()) {
                         _authorizedRestaurants.value = list
-                    } else if (currentTenantId.isNotBlank()) {
-                        loadSingleAuthorizedRestaurant(currentTenantId)
+                        refreshAuthorizedRestaurantMetrics()
+                    } else if (resolvedTenant.isNotBlank()) {
+                        loadSingleAuthorizedRestaurant(resolvedTenant)
                     }
                 }
-        } else if (currentTenantId.isNotBlank()) {
-            loadSingleAuthorizedRestaurant(currentTenantId)
+        } else if (resolvedTenant.isNotBlank()) {
+            loadSingleAuthorizedRestaurant(resolvedTenant)
         }
     }
 
-    private fun loadSingleAuthorizedRestaurant(targetTenantId: String) {
+    private fun loadSingleAuthorizedRestaurant(
+        targetTenantId: String,
+        existing: List<RestaurantDetailRecord> = emptyList()
+    ) {
         firestore.collection("restaurants").document(targetTenantId).get().addOnSuccessListener { restDoc ->
             if (restDoc != null && restDoc.exists()) {
                 val record = mapRestaurantDoc(restDoc)
                 if (record != null) {
-                    _authorizedRestaurants.value = listOf(record)
+                    _authorizedRestaurants.value = (existing + record).distinctBy { it.id }
+                    refreshAuthorizedRestaurantMetrics()
+                    return@addOnSuccessListener
                 }
+            }
+            firestore.collection("tenants").document(targetTenantId).get().addOnSuccessListener { tenantDoc ->
+                val record = if (tenantDoc != null && tenantDoc.exists()) mapRestaurantDoc(tenantDoc) else null
+                if (record != null) {
+                    _authorizedRestaurants.value = (existing + record).distinctBy { it.id }
+                    refreshAuthorizedRestaurantMetrics()
+                }
+            }
+        }
+    }
+
+    private fun refreshAuthorizedRestaurantMetrics() {
+        val current = _authorizedRestaurants.value
+        if (current.isEmpty() || tenantId.isBlank()) return
+        val liveTablesCount = _tables.value.count { it.isActive }
+        val liveOrdersCount = _overview.value.todayOrders
+        val liveSalesAmount = _overview.value.todaySales
+        val liveStaffCount = _staff.value.size
+
+        _authorizedRestaurants.value = current.map { r ->
+            if (r.id == tenantId) {
+                r.copy(
+                    tableCount = liveTablesCount,
+                    todayOrders = liveOrdersCount,
+                    todaySales = liveSalesAmount,
+                    staffCount = liveStaffCount
+                )
+            } else {
+                r
             }
         }
     }
@@ -1874,6 +1914,8 @@ class OwnerRepository(initialTenantId: String = "") {
         val cityStr = if (addrRaw is Map<*, *>) (addrRaw["city"] as? String ?: d["city"] as? String ?: "") else (d["city"] as? String ?: "")
         val cuisineRaw = d["cuisine"]
         val cuisineStr = if (cuisineRaw is List<*>) cuisineRaw.filterIsInstance<String>().joinToString(", ") else (cuisineRaw as? String ?: "Multicuisine")
+        val rawManager = (d["managerName"] as? String).orEmpty().trim()
+        val isActiveTenant = doc.id == tenantId
 
         return RestaurantDetailRecord(
             id = doc.id,
@@ -1883,14 +1925,14 @@ class OwnerRepository(initialTenantId: String = "") {
             phone = d["phone"] as? String ?: "",
             cuisine = cuisineStr,
             planTier = d["planTier"] as? String ?: "pro",
-            status = d["status"] as? String ?: "active",
+            status = (d["status"] as? String)?.ifBlank { null } ?: "active",
             isOpen = (d["isOpen"] as? Boolean) ?: true,
             managerId = d["managerId"] as? String ?: "",
-            managerName = d["managerName"] as? String ?: "Unassigned",
-            tableCount = if (doc.id == tenantId && _tables.value.isNotEmpty()) _tables.value.size else (d["tableCount"] as? Number)?.toInt() ?: 0,
-            staffCount = if (doc.id == tenantId && _staff.value.isNotEmpty()) _staff.value.size else (d["staffCount"] as? Number)?.toInt() ?: 0,
-            todaySales = if (doc.id == tenantId && _overview.value.todaySales > 0) _overview.value.todaySales else (d["todaySales"] as? Number)?.toDouble() ?: 0.0,
-            todayOrders = if (doc.id == tenantId && _overview.value.todayOrders > 0) _overview.value.todayOrders else (d["todayOrders"] as? Number)?.toInt() ?: 0,
+            managerName = rawManager.ifBlank { "Unassigned" },
+            tableCount = if (isActiveTenant) _tables.value.count { it.isActive } else (d["tableCount"] as? Number)?.toInt() ?: 0,
+            staffCount = if (isActiveTenant) _staff.value.size else (d["staffCount"] as? Number)?.toInt() ?: 0,
+            todaySales = if (isActiveTenant) _overview.value.todaySales else (d["todaySales"] as? Number)?.toDouble() ?: 0.0,
+            todayOrders = if (isActiveTenant) _overview.value.todayOrders else (d["todayOrders"] as? Number)?.toInt() ?: 0,
             ownerUid = d["ownerUid"] as? String ?: "",
             createdAt = d["createdAt"] as? String ?: "",
             updatedAt = d["updatedAt"] as? String ?: ""
@@ -2053,6 +2095,7 @@ class OwnerRepository(initialTenantId: String = "") {
             annualAvgMonthly = annualMetrics.averageMonthlyRevenue,
             healthDimensions = dimensions
         )
+        refreshAuthorizedRestaurantMetrics()
     }
 
     // Actions
@@ -3405,9 +3448,17 @@ class OwnerRepository(initialTenantId: String = "") {
         itemsFormatted: List<Triple<String, Int, String>>,
         subtotalFormatted: String,
         taxFormatted: String,
-        totalFormatted: String
+        totalFormatted: String,
+        restaurantName: String = _overview.value.name,
+        orderId: String = "",
+        verificationUrl: String = ""
     ): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
+            val resolvedVerifyUrl = verificationUrl.ifBlank {
+                if (orderId.isNotBlank() && tenantId.isNotBlank()) {
+                    SettlementQrHelper.buildVerificationUrl(tenantId = tenantId, orderId = orderId, invoiceNumber = invoiceId)
+                } else ""
+            }
             val endpoint = URL("https://dine.spiralworld.in/api/send-invoice")
             val conn = (endpoint.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -3432,6 +3483,10 @@ class OwnerRepository(initialTenantId: String = "") {
                 put("email", recipientEmail.trim())
                 put("customerName", customerName.ifBlank { "Guest" })
                 put("invoiceId", invoiceId)
+                put("restaurantName", restaurantName.ifBlank { "SpiralDine Restaurant" })
+                if (resolvedVerifyUrl.isNotBlank()) {
+                    put("verificationUrl", resolvedVerifyUrl)
+                }
                 put("items", itemsJson)
                 put("subtotal", subtotalFormatted)
                 put("tax", taxFormatted)
@@ -3444,8 +3499,16 @@ class OwnerRepository(initialTenantId: String = "") {
             val respText = if (stream != null) BufferedReader(InputStreamReader(stream, "UTF-8")).use { it.readText() } else ""
             if (code in 200..299) {
                 val json = try { JSONObject(respText) } catch (_: Exception) { null }
-                val sent = json?.optBoolean("emailSent", true) ?: true
-                Result.success(sent)
+                val ok = json?.optBoolean("success", true) ?: true
+                val sent = json?.optBoolean("emailSent", ok) ?: ok
+                if (ok && sent) {
+                    Result.success(true)
+                } else {
+                    val err = json?.optString("error")?.ifBlank { null }
+                        ?: json?.optString("warning")?.ifBlank { null }
+                        ?: "Email delivery failed"
+                    Result.failure(Exception(err))
+                }
             } else {
                 val err = try { JSONObject(respText).optString("error", "Error $code") } catch (_: Exception) { "Error $code" }
                 Result.failure(Exception(err))
@@ -4193,8 +4256,10 @@ class OwnerRepository(initialTenantId: String = "") {
 
     fun saveBranch(branch: BranchRecord, onComplete: ((Boolean) -> Unit)? = null) {
         try {
-            val col = firestore.collection("restaurants").document(tenantId).collection("branches")
+            val targetRestId = branch.tenantId.ifBlank { tenantId }
+            val col = firestore.collection("restaurants").document(targetRestId).collection("branches")
             val docRef = if (branch.id.isNotBlank()) col.document(branch.id) else col.document()
+            val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).format(java.util.Date())
             val map = hashMapOf(
                 "name" to branch.name,
                 "code" to branch.code,
@@ -4203,11 +4268,13 @@ class OwnerRepository(initialTenantId: String = "") {
                 "phone" to branch.phone,
                 "managerName" to branch.managerName,
                 "tablesCount" to branch.tablesCount,
+                "tableCount" to branch.tablesCount,
                 "isDefault" to branch.isDefault,
                 "isActive" to branch.isActive,
-                "tenantId" to tenantId
+                "tenantId" to targetRestId,
+                "updatedAt" to nowIso
             )
-            docRef.set(map)
+            docRef.set(map, com.google.firebase.firestore.SetOptions.merge())
                 .addOnSuccessListener { onComplete?.invoke(true) }
                 .addOnFailureListener { onComplete?.invoke(false) }
         } catch (_: Exception) {
@@ -4350,18 +4417,26 @@ class OwnerRepository(initialTenantId: String = "") {
      */
     fun assignRestaurantManager(restaurantId: String, managerId: String, managerName: String, onComplete: ((Boolean) -> Unit)? = null) {
         val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).format(java.util.Date())
-        val updates = mapOf<String, Any>(
-            "managerId" to managerId,
-            "managerName" to managerName,
+        val normalizedId: Any? = managerId.trim().ifBlank { null }
+        val normalizedName: Any? = managerName.trim().takeIf { it.isNotBlank() && !it.equals("Unassigned", ignoreCase = true) }
+        val updates = hashMapOf<String, Any?>(
+            "managerId" to normalizedId,
+            "managerName" to normalizedName,
             "updatedAt" to nowIso
         )
         try {
             firestore.collection("restaurants").document(restaurantId).update(updates)
                 .addOnSuccessListener {
+                    firestore.collection("tenants").document(restaurantId).get()
+                        .addOnSuccessListener { tSnap ->
+                            if (tSnap.exists()) {
+                                firestore.collection("tenants").document(restaurantId).update(updates)
+                            }
+                        }
                     logAuditEvent(
                         action = "UPDATE",
                         module = "Restaurants",
-                        description = "Assigned branch manager $managerName to restaurant $restaurantId"
+                        description = "Assigned branch manager ${normalizedName ?: "Unassigned"} to restaurant $restaurantId"
                     )
                     loadAuthorizedRestaurants()
                     onComplete?.invoke(true)

@@ -111,11 +111,21 @@ export const emailService = {
     email: string;
     customerName: string;
     invoiceId: string;
+    restaurantName?: string;
+    tenantId?: string;
+    verificationUrl?: string;
     items: Array<{ name: string; quantity: number; price: string }>;
     subtotal: string;
     tax: string;
     total: string;
-  }): Promise<{ success: boolean; error?: string }> {
+  }): Promise<{
+    success: boolean;
+    emailSent?: boolean;
+    provider?: string;
+    sender?: string;
+    warning?: string;
+    error?: string;
+  }> {
     const res = await fetch('/api/send-invoice', {
       method: 'POST',
       headers: {
@@ -123,10 +133,16 @@ export const emailService = {
       },
       body: JSON.stringify(data),
     });
-    if (!res.ok) {
-      const errorText = await res.text();
-      throw new Error(errorText || 'Failed to send invoice email.');
+    const text = await res.text();
+    let parsed: Record<string, any> | null = null;
+    try {
+      parsed = text ? JSON.parse(text) : null;
+    } catch {
+      parsed = null;
     }
-    return res.json();
+    if (!res.ok) {
+      throw new Error(parsed?.error || parsed?.warning || text || 'Failed to send invoice email.');
+    }
+    return (parsed as any) || { success: true, emailSent: true };
   },
 };

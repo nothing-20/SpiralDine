@@ -1,5 +1,11 @@
+import nodemailer, { type Transporter } from 'nodemailer';
 import { Resend } from 'resend';
 import { getAdminDb } from './firebaseAdmin.js';
+import {
+  classifySmtpError,
+  resolveSmtpContactConfig,
+  type SmtpContactConfig,
+} from './email/smtpConfig.js';
 
 const getResendApiKey = (): string | null => {
   const key = process.env.RESEND_API_KEY;
@@ -26,6 +32,9 @@ export interface SendMailOptions {
 
 export interface SendMailResult {
   success: boolean;
+  emailSent?: boolean;
+  provider?: 'smtp' | 'resend';
+  sender?: string;
   id?: string;
   error?: string;
   errorCategory?: 'domain_verification_required' | 'provider_error' | 'config_missing';
@@ -73,6 +82,25 @@ async function defaultSendEmail(
   return resend.emails.send(payload);
 }
 
+function createSmtpTransporter(config: SmtpContactConfig): Transporter {
+  return nodemailer.createTransport({
+    host: config.smtpHost,
+    port: config.smtpPort,
+    secure: config.smtpSecure,
+    requireTLS: !config.smtpSecure,
+    auth: {
+      user: config.smtpUser,
+      pass: config.smtpPass,
+    },
+    connectionTimeout: 5500,
+    greetingTimeout: 4500,
+    socketTimeout: 7000,
+    tls: {
+      minVersion: 'TLSv1.2',
+    },
+  });
+}
+
 export const sendMailWithLogging = async (
   options: SendMailOptions,
   deps: SendMailDependencies = {}
@@ -81,20 +109,97 @@ export const sendMailWithLogging = async (
   const retriesLeft = options.retries ?? MAX_RETRIES;
   const timestamp = new Date().toISOString();
 
-  const apiKey = getResendApiKey();
-  if (!apiKey) {
-    console.warn('[Vercel API] RESEND_API_KEY is not configured. Email dispatch skipped.');
-    return {
-      success: false,
-      error: 'RESEND_API_KEY is not configured on the server.',
-      errorCategory: 'config_missing',
-      statusCode: 500,
-    };
-  }
-
   const sendFn = deps.sendEmail ?? defaultSendEmail;
   const logFn = deps.writeLog ?? defaultWriteEmailLog;
   const sleepFn = deps.sleep ?? delay;
+
+  // ---------------------------------------------------------------------------
+  // 1. Primary Delivery: GoDaddy / Custom Domain SMTP (e.g. support@spiralworld.in)
+  // ---------------------------------------------------------------------------
+  let smtpFailureReason: string | null = null;
+  if (!deps.sendEmail) {
+    const smtpResolution = resolveSmtpContactConfig(process.env);
+    if (smtpResolution.ok) {
+      const config = smtpResolution.config;
+      const smtpFrom = config.fromName
+        ? `"${config.fromName}" <${config.fromEmail}>`
+        : config.fromEmail;
+
+      let transporter: Transporter | null = null;
+      try {
+        transporter = createSmtpTransporter(config);
+        const info = await transporter.sendMail({
+          from: smtpFrom,
+          to: [to],
+          replyTo: `"${config.fromName} Support" <${config.fromEmail}>`,
+          subject,
+          html,
+          ...(text ? { text } : {}),
+        });
+
+        const rejectedList = Array.isArray(info.rejected) ? info.rejected : [];
+        if (rejectedList.length > 0) {
+          throw new Error(`SMTP rejected recipient ${to}`);
+        }
+
+        try {
+          await logFn({
+            recipient: to,
+            subject,
+            tenant: tenantId || null,
+            status: 'success',
+            provider: 'smtp',
+            sender: config.fromEmail,
+            timestamp,
+            type,
+            emailId: info.messageId || null,
+            error: null,
+          });
+        } catch (logErr) {
+          console.error('[Vercel API] SMTP sent, but failed to write success log to Firestore:', logErr);
+        }
+
+        return {
+          success: true,
+          emailSent: true,
+          provider: 'smtp',
+          sender: config.fromEmail,
+          id: info.messageId,
+        };
+      } catch (smtpErr: unknown) {
+        const classified = classifySmtpError(smtpErr);
+        smtpFailureReason = `${classified.diagnosticCode}: ${smtpErr instanceof Error ? smtpErr.message : 'SMTP delivery failed'}`;
+        console.warn('[Vercel API] SMTP dispatch failed, checking Resend fallback:', {
+          diagnosticCode: classified.diagnosticCode,
+          category: classified.category,
+        });
+      } finally {
+        try {
+          transporter?.close?.();
+        } catch {
+          // ignore close errors
+        }
+      }
+    } else {
+      smtpFailureReason = smtpResolution.error;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. Fallback Delivery: Resend API
+  // ---------------------------------------------------------------------------
+  const apiKey = getResendApiKey();
+  if (!apiKey) {
+    const reason = smtpFailureReason || 'Neither SMTP (support@spiralworld.in) nor RESEND_API_KEY is configured.';
+    console.warn(`[Vercel API] Mail delivery skipped: ${reason}`);
+    return {
+      success: false,
+      emailSent: false,
+      error: reason,
+      errorCategory: smtpFailureReason ? 'provider_error' : 'config_missing',
+      statusCode: 500,
+    };
+  }
 
   const fromAddress = from || process.env.RESEND_FROM_EMAIL || 'Spiral Dine <onboarding@resend.dev>';
   const mailPayload: ResendMailPayload = {
@@ -146,6 +251,7 @@ export const sendMailWithLogging = async (
     }
 
     const category = isDomainRestriction ? 'domain_verification_required' : 'provider_error';
+    const combinedError = smtpFailureReason ? `SMTP: ${smtpFailureReason} | Resend: ${errMsg}` : errMsg;
 
     // Isolate Firestore failure logging so logging errors cannot affect return shape or cause retries
     try {
@@ -157,7 +263,7 @@ export const sendMailWithLogging = async (
         provider: 'resend',
         timestamp,
         type,
-        error: errMsg,
+        error: combinedError,
         errorCategory: category,
         statusCode,
       });
@@ -167,7 +273,8 @@ export const sendMailWithLogging = async (
 
     return {
       success: false,
-      error: errMsg,
+      emailSent: false,
+      error: combinedError,
       errorCategory: category,
       statusCode,
       isDomainRestriction,
@@ -182,6 +289,7 @@ export const sendMailWithLogging = async (
       tenant: tenantId || null,
       status: 'success',
       provider: 'resend',
+      sender: fromAddress,
       timestamp,
       type,
       emailId: emailId || null,
@@ -191,5 +299,11 @@ export const sendMailWithLogging = async (
     console.error('[Vercel API] Email sent, but failed to write success log to Firestore:', logErr);
   }
 
-  return { success: true, id: emailId };
+  return {
+    success: true,
+    emailSent: true,
+    provider: 'resend',
+    sender: fromAddress,
+    id: emailId,
+  };
 };
