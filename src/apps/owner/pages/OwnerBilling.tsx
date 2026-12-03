@@ -14,6 +14,7 @@ import { db } from '../../../config/firebase';
 import { useAuth } from '../../../context/AuthContext';
 import { IOrder, IOrderItem, ITable, IPaymentBreakdown, TPaymentStatus, IShiftReport } from '../../../types';
 import { formatPrice, formatTimestamp, getElapsedMinutes, formatAddress } from '../../../utils/format';
+import { renderReceiptPngBlob } from '../../../utils/receiptImage';
 import { useCurrency } from '../../../context/CurrencyContext';
 import { logEvent } from '../../../services/eventEngine';
 import { billingService } from '../../../shared/services/billingService';
@@ -1481,21 +1482,104 @@ export const OwnerBilling: React.FC = () => {
       return;
     }
     if (actionName === 'WhatsApp') {
-      const text = buildWhatsAppShareText(selectedOrder);
-      const rawPhone = String((selectedOrder as any).customerPhone || '').replace(/\D/g, '');
-      const waUrl = rawPhone.length >= 10
-        ? `https://wa.me/${rawPhone}?text=${encodeURIComponent(text)}`
-        : `https://wa.me/?text=${encodeURIComponent(text)}`;
-      const opened = window.open(waUrl, '_blank', 'noopener,noreferrer');
-      if (!opened) {
+      const snap = resolveOrderInvoiceSnapshot(selectedOrder);
+      const rawPhone = String(snap.customerPhone || '').replace(/\D/g, '');
+      const caption = `*${snap.restaurantDisplayName}* — Verified Receipt *${snap.invoiceNo}* (${formatVal(snap.displayTotal)})\nVerify Check: ${snap.verificationUrl}`;
+
+      let qrSrc = invoiceQrDataUrl;
+      if (!qrSrc) {
         try {
-          await navigator.clipboard.writeText(text);
-          toast.success('Invoice receipt copied to clipboard for WhatsApp!');
+          qrSrc = await QRCode.toDataURL(snap.verificationUrl, {
+            width: 220,
+            margin: 1,
+            color: { dark: '#18201D', light: '#FFFFFF' },
+          });
         } catch {
-          toast.error('Allow pop-ups to open WhatsApp Web.');
+          qrSrc = '';
         }
-      } else {
-        toast.success('Opening WhatsApp with formatted invoice receipt.');
+      }
+
+      try {
+        const pngBlob = await renderReceiptPngBlob({
+          restaurantName: snap.restaurantDisplayName,
+          restaurantAddress: snap.restaurantAddrText,
+          gstNumber: snap.gstText,
+          fssaiNumber: snap.fssaiText,
+          invoiceNo: snap.invoiceNo,
+          dateStr: snap.dateStr,
+          tableLabel: snap.tableLabel,
+          customerName: snap.customerName,
+          items: snap.resolvedItems.map((it) => ({
+            name: it.name,
+            quantity: it._qty,
+            amountFormatted: formatVal(it._lineCents),
+          })),
+          subtotalFormatted: formatVal(snap.displaySubtotal),
+          discountFormatted: snap.displayDiscount > 0 ? `-${formatVal(snap.displayDiscount)}` : undefined,
+          taxFormatted: formatVal(snap.displayTax),
+          serviceChargeFormatted: snap.displayService > 0 ? formatVal(snap.displayService) : undefined,
+          totalFormatted: formatVal(snap.displayTotal),
+          settlementText: snap.settlementText,
+          isSettled: selectedOrder.paymentStatus === 'paid' || selectedOrder.status === 'COMPLETED',
+          qrDataUrl: qrSrc,
+        });
+
+        const safeFile = `Receipt-${snap.invoiceNo.replace(/[^A-Za-z0-9_-]/g, '_')}.png`;
+        const receiptFile = new File([pngBlob], safeFile, { type: 'image/png' });
+
+        if (typeof navigator !== 'undefined' && (navigator as any).canShare?.({ files: [receiptFile] })) {
+          await navigator.share({
+            files: [receiptFile],
+            title: `Receipt ${snap.invoiceNo} — ${snap.restaurantDisplayName}`,
+            text: caption,
+          });
+          toast.success('Shared receipt card image!');
+          return;
+        }
+
+        let copiedImage = false;
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof ClipboardItem !== 'undefined') {
+          try {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+            copiedImage = true;
+          } catch {
+            copiedImage = false;
+          }
+        }
+
+        if (!copiedImage) {
+          const objUrl = URL.createObjectURL(pngBlob);
+          const a = document.createElement('a');
+          a.href = objUrl;
+          a.download = safeFile;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
+        }
+
+        const waUrl = rawPhone.length >= 10
+          ? `https://wa.me/${rawPhone}?text=${encodeURIComponent(caption)}`
+          : `https://wa.me/?text=${encodeURIComponent(caption)}`;
+        const opened = window.open(waUrl, '_blank', 'noopener,noreferrer');
+
+        if (copiedImage) {
+          toast.success(
+            opened
+              ? 'Receipt image copied! Press Ctrl+V in WhatsApp to attach it.'
+              : 'Receipt image copied to clipboard! Paste (Ctrl+V) in WhatsApp.'
+          );
+        } else {
+          toast.success('Receipt image downloaded — attach it in WhatsApp!');
+        }
+        return;
+      } catch (err) {
+        console.warn('Receipt image share failed, falling back to text share:', err);
+        const text = buildWhatsAppShareText(selectedOrder);
+        const waUrl = rawPhone.length >= 10
+          ? `https://wa.me/${rawPhone}?text=${encodeURIComponent(text)}`
+          : `https://wa.me/?text=${encodeURIComponent(text)}`;
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
       }
     }
   };

@@ -62,6 +62,8 @@ import com.spiraldine.owner.data.model.ShiftLiveBalances
 import com.spiraldine.owner.data.model.ShiftRecord
 import com.spiraldine.owner.data.model.TransactionRecord
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import com.spiraldine.owner.data.util.RevenueCalculator
 import com.spiraldine.owner.theme.*
 import com.spiraldine.owner.ui.components.OwnerCard
@@ -3313,26 +3315,23 @@ fun BillDetailsDialog(
 
                     OutlinedButton(
                         onClick = {
-                            val waIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, shareText)
-                                setPackage("com.whatsapp")
-                            }
-                            try {
-                                context.startActivity(waIntent)
-                            } catch (_: Exception) {
-                                try {
-                                    waIntent.setPackage("com.whatsapp.w4b")
-                                    context.startActivity(waIntent)
-                                } catch (_: Exception) {
-                                    val chooser = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_SUBJECT, "Invoice $invoiceNo — $restaurantName")
-                                        putExtra(Intent.EXTRA_TEXT, shareText)
-                                    }
-                                    context.startActivity(Intent.createChooser(chooser, "Share Receipt via WhatsApp"))
-                                }
-                            }
+                            val waCaption = "*$restaurantName* — Verified Receipt *$invoiceNo* (${RevenueCalculator.formatPaise(displayTotal)})\nVerify Check: $verificationUrl"
+                            shareReceiptImageViaWhatsApp(
+                                context = context,
+                                restaurantName = restaurantName,
+                                restaurantAddr = restaurantAddr,
+                                gstNumber = gstNumber,
+                                fssaiNumber = fssaiNumber,
+                                invoiceNo = invoiceNo,
+                                tableLabel = tableLabel,
+                                dateLabel = dateLabel,
+                                order = order,
+                                displaySubtotal = displaySubtotal,
+                                displayTotal = displayTotal,
+                                settlementText = settlementText,
+                                qrBitmap = qrBitmap,
+                                fallbackText = waCaption
+                            )
                         },
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, DividerStroke),
@@ -3600,5 +3599,408 @@ private fun triggerNativeInvoicePrint(
         webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
     } catch (e: Exception) {
         Toast.makeText(context, e.message ?: "Unable to launch print preview", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun wrapReceiptLine(paint: android.graphics.Paint, text: String, maxWidth: Float): List<String> {
+    val words = text.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    if (words.isEmpty()) return emptyList()
+    val lines = mutableListOf<String>()
+    var current = words.first()
+    for (i in 1 until words.size) {
+        val candidate = "$current ${words[i]}"
+        if (paint.measureText(candidate) <= maxWidth) {
+            current = candidate
+        } else {
+            lines.add(current)
+            current = words[i]
+        }
+    }
+    lines.add(current)
+    return lines
+}
+
+private fun shareReceiptImageViaWhatsApp(
+    context: Context,
+    restaurantName: String,
+    restaurantAddr: String,
+    gstNumber: String,
+    fssaiNumber: String,
+    invoiceNo: String,
+    tableLabel: String,
+    dateLabel: String,
+    order: OrderRecord,
+    displaySubtotal: Double,
+    displayTotal: Double,
+    settlementText: String,
+    qrBitmap: Bitmap?,
+    fallbackText: String
+) {
+    try {
+        val width = 900
+        val outerPad = 36f
+        val cardLeft = outerPad
+        val cardRight = width - outerPad
+        val contentLeft = cardLeft + 40f
+        val contentRight = cardRight - 40f
+        val contentW = contentRight - contentLeft
+
+        val monoPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = android.graphics.Typeface.MONOSPACE
+            textSize = 20f
+        }
+        val sansPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            textSize = 22f
+        }
+
+        val addrLines = wrapReceiptLine(monoPaint.apply { textSize = 19f }, restaurantAddr, contentW - 20f)
+        val wrappedItems = order.items.map { item ->
+            val lines = wrapReceiptLine(sansPaint.apply { textSize = 21f }, "${item.quantity}x ${item.name}", contentW - 190f)
+            Triple(lines.ifEmpty { listOf("${item.quantity}x ${item.name}") }, RevenueCalculator.formatPaise(item.price * item.quantity), item)
+        }
+        val settlementLines = wrapReceiptLine(monoPaint.apply { textSize = 20f; isFakeBoldText = true }, settlementText, contentW - 36f)
+        val isSettled = order.paymentStatus.equals("paid", ignoreCase = true) || order.status.equals("COMPLETED", ignoreCase = true)
+
+        var totalsRows = 2 // Subtotal + Taxes
+        if (order.discount > 0.0) totalsRows++
+        if (order.serviceCharge > 0.0) totalsRows++
+
+        val itemsHeight = wrappedItems.sumOf { (lines, _, _) -> lines.size * 30 + 16 }
+        val qrHeight = if (qrBitmap != null) 210 else 0
+
+        val totalHeight = (outerPad * 2 +
+            (if (isSettled) 118 else 20) +
+            50 + // Digital receipt eyebrow
+            42 + // Restaurant name
+            addrLines.size * 28 +
+            36 + // GSTIN / FSSAI
+            34 + // dashed divider
+            74 + // INVOICE/DATE + TABLE/GUEST
+            34 + // dashed divider
+            42 + // ITEM / AMOUNT header
+            itemsHeight +
+            28 + // dashed divider
+            totalsRows * 36 +
+            74 + // Grand Final Total
+            46 + settlementLines.size * 28 + 34 +
+            qrHeight +
+            32).toInt()
+
+        val bitmap = Bitmap.createBitmap(width, totalHeight, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+
+        // Background
+        canvas.drawColor(android.graphics.Color.parseColor("#FAF8F4"))
+        val cardFill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            style = android.graphics.Paint.Style.FILL
+        }
+        val cardStroke = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#E5E0D9")
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = 2.5f
+        }
+        val cardRect = android.graphics.RectF(cardLeft, outerPad, cardRight, totalHeight - outerPad)
+        canvas.drawRoundRect(cardRect, 26f, 26f, cardFill)
+        canvas.drawRoundRect(cardRect, 26f, 26f, cardStroke)
+
+        val dashPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#E2DDD5")
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = 2f
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f, 6f), 0f)
+        }
+        fun drawDashed(yPos: Float) {
+            val path = android.graphics.Path().apply {
+                moveTo(contentLeft, yPos)
+                lineTo(contentRight, yPos)
+            }
+            canvas.drawPath(path, dashPaint)
+        }
+
+        var y = outerPad + 28f
+
+        // Green Verified Banner
+        if (isSettled) {
+            val bannerH = 92f
+            val bannerRect = android.graphics.RectF(contentLeft, y, contentRight, y + bannerH)
+            canvas.drawRoundRect(bannerRect, 16f, 16f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.parseColor("#ECFDF5")
+            })
+            canvas.drawRoundRect(bannerRect, 16f, 16f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.parseColor("#A7F3D0")
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = 2f
+            })
+            val checkPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.parseColor("#059669")
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = 3f
+            }
+            val cx = contentLeft + 42f
+            val cy = y + bannerH / 2f
+            canvas.drawCircle(cx, cy, 18f, checkPaint)
+            canvas.drawLine(cx - 7f, cy + 1f, cx - 2f, cy + 6f, checkPaint)
+            canvas.drawLine(cx - 2f, cy + 6f, cx + 8f, cy - 5f, checkPaint)
+
+            val titleP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.parseColor("#065F46")
+                textSize = 23f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }
+            canvas.drawText("Verified Settled Check", contentLeft + 76f, y + 40f, titleP)
+            val subP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.parseColor("#047857")
+                textSize = 16.5f
+            }
+            canvas.drawText("Authentic payment settlement confirmed on Spiral Dine servers.", contentLeft + 76f, y + 66f, subP)
+            y += bannerH + 28f
+        }
+
+        // Digital Verification eyebrow
+        val eyebrowP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#C9533B")
+            textSize = 16f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            textAlign = android.graphics.Paint.Align.CENTER
+        }
+        canvas.drawText("DIGITAL RECEIPT VERIFICATION", width / 2f, y + 14f, eyebrowP)
+        y += 42f
+
+        // Restaurant Name
+        val nameP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#18201D")
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            textSize = 29f
+            textAlign = android.graphics.Paint.Align.CENTER
+        }
+        canvas.drawText(restaurantName.uppercase(Locale.ROOT), width / 2f, y + 12f, nameP)
+        y += 38f
+
+        // Address
+        val addrP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#52606D")
+            typeface = android.graphics.Typeface.MONOSPACE
+            textSize = 18.5f
+            textAlign = android.graphics.Paint.Align.CENTER
+        }
+        addrLines.forEach { ln ->
+            canvas.drawText(ln, width / 2f, y + 10f, addrP)
+            y += 28f
+        }
+
+        // GSTIN / FSSAI
+        val regP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#52606D")
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            textSize = 16.5f
+            textAlign = android.graphics.Paint.Align.CENTER
+        }
+        canvas.drawText("GSTIN: $gstNumber  •  FSSAI: $fssaiNumber", width / 2f, y + 10f, regP)
+        y += 32f
+
+        drawDashed(y)
+        y += 28f
+
+        // Metadata
+        val metaLabelP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#6B726E")
+            typeface = android.graphics.Typeface.MONOSPACE
+            textSize = 18.5f
+        }
+        val metaValP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#18201D")
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            textSize = 18.5f
+        }
+        val metaRedP = android.graphics.Paint(metaValP).apply {
+            color = android.graphics.Color.parseColor("#C9533B")
+        }
+
+        canvas.drawText("INVOICE: ", contentLeft, y + 10f, metaLabelP)
+        canvas.drawText(invoiceNo, contentLeft + metaLabelP.measureText("INVOICE: "), y + 10f, metaValP)
+        val dateValW = metaValP.measureText(dateLabel)
+        metaValP.textAlign = android.graphics.Paint.Align.RIGHT
+        canvas.drawText(dateLabel, contentRight, y + 10f, metaValP)
+        metaLabelP.textAlign = android.graphics.Paint.Align.RIGHT
+        canvas.drawText("DATE: ", contentRight - dateValW - 4f, y + 10f, metaLabelP)
+        y += 34f
+
+        metaLabelP.textAlign = android.graphics.Paint.Align.LEFT
+        metaValP.textAlign = android.graphics.Paint.Align.LEFT
+        canvas.drawText("TABLE: ", contentLeft, y + 10f, metaLabelP)
+        canvas.drawText(tableLabel, contentLeft + metaLabelP.measureText("TABLE: "), y + 10f, metaRedP)
+        val guestName = order.customerName.ifBlank { "Guest" }
+        val guestValW = metaValP.measureText(guestName)
+        metaValP.textAlign = android.graphics.Paint.Align.RIGHT
+        canvas.drawText(guestName, contentRight, y + 10f, metaValP)
+        metaLabelP.textAlign = android.graphics.Paint.Align.RIGHT
+        canvas.drawText("GUEST: ", contentRight - guestValW - 4f, y + 10f, metaLabelP)
+        y += 32f
+
+        drawDashed(y)
+        y += 28f
+
+        // ITEM / AMOUNT Header
+        val hdrP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#6B726E")
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            textSize = 16f
+        }
+        canvas.drawText("ITEM", contentLeft, y + 10f, hdrP)
+        hdrP.textAlign = android.graphics.Paint.Align.RIGHT
+        canvas.drawText("AMOUNT", contentRight, y + 10f, hdrP)
+        y += 26f
+        drawDashed(y)
+        y += 24f
+
+        // Item Rows
+        val itemP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#18201D")
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            textSize = 21f
+        }
+        val amtP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#18201D")
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            textSize = 21f
+            textAlign = android.graphics.Paint.Align.RIGHT
+        }
+        wrappedItems.forEach { (lines, amt, _) ->
+            lines.forEachIndexed { idx, ln ->
+                canvas.drawText(ln, contentLeft, y + 12f + idx * 28f, itemP)
+            }
+            canvas.drawText(amt, contentRight, y + 12f, amtP)
+            y += lines.size * 30 + 16
+        }
+
+        drawDashed(y)
+        y += 26f
+
+        val sumLblP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#52606D")
+            typeface = android.graphics.Typeface.MONOSPACE
+            textSize = 20f
+        }
+        val sumValP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#18201D")
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            textSize = 20f
+            textAlign = android.graphics.Paint.Align.RIGHT
+        }
+        fun drawSumRow(label: String, value: String) {
+            canvas.drawText(label, contentLeft, y + 10f, sumLblP)
+            canvas.drawText(value, contentRight, y + 10f, sumValP)
+            y += 35f
+        }
+        drawSumRow("Subtotal:", RevenueCalculator.formatPaise(displaySubtotal))
+        if (order.discount > 0.0) drawSumRow("Discount:", "-${RevenueCalculator.formatPaise(order.discount)}")
+        drawSumRow("Taxes (CGST+SGST):", RevenueCalculator.formatPaise(order.tax))
+        if (order.serviceCharge > 0.0) drawSumRow("Service Charge:", RevenueCalculator.formatPaise(order.serviceCharge))
+
+        y += 6f
+        canvas.drawLine(contentLeft, y, contentRight, y, android.graphics.Paint().apply {
+            color = android.graphics.Color.parseColor("#E5E0D9")
+            strokeWidth = 2f
+        })
+        y += 32f
+
+        // Grand Final Total
+        val gLblP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#18201D")
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            textSize = 26f
+        }
+        val gValP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#16845B")
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            textSize = 31f
+            textAlign = android.graphics.Paint.Align.RIGHT
+        }
+        canvas.drawText("Grand Final Total:", contentLeft, y + 12f, gLblP)
+        canvas.drawText(RevenueCalculator.formatPaise(displayTotal), contentRight, y + 12f, gValP)
+        y += 44f
+
+        // Settlement Info Box
+        val boxH = 44f + settlementLines.size * 28f
+        val sRect = android.graphics.RectF(contentLeft, y, contentRight, y + boxH)
+        canvas.drawRoundRect(sRect, 14f, 14f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#FAF8F4")
+        })
+        canvas.drawRoundRect(sRect, 14f, 14f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#E5E0D9")
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = 2f
+        })
+        canvas.drawText("SETTLEMENT INFO", contentLeft + 18f, y + 26f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#6B726E")
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            textSize = 15.5f
+        })
+        val sValP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#18201D")
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            textSize = 20f
+        }
+        settlementLines.forEachIndexed { idx, ln ->
+            canvas.drawText(ln, contentLeft + 18f, y + 54f + idx * 26f, sValP)
+        }
+        y += boxH + 26f
+
+        if (qrBitmap != null) {
+            val qrSize = 136f
+            val qrLeft = (width - qrSize) / 2f
+            val qrBgRect = android.graphics.RectF(qrLeft - 8f, y - 4f, qrLeft + qrSize + 8f, y + qrSize + 12f)
+            canvas.drawRoundRect(qrBgRect, 12f, 12f, cardStroke)
+            canvas.drawBitmap(qrBitmap, null, android.graphics.RectF(qrLeft, y + 4f, qrLeft + qrSize, y + qrSize + 4f), null)
+            y += qrSize + 32f
+            canvas.drawText("SCAN TO VERIFY SETTLED CHECK", width / 2f, y, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.parseColor("#52606D")
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+                textSize = 14f
+                textAlign = android.graphics.Paint.Align.CENTER
+            })
+        }
+
+        val receiptsDir = File(context.cacheDir, "receipts").apply { mkdirs() }
+        val safeName = invoiceNo.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val outFile = File(receiptsDir, "receipt_$safeName.png")
+        FileOutputStream(outFile).use { fos ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
+        }
+
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            outFile
+        )
+
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, fallbackText)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            clipData = android.content.ClipData.newRawUri("Receipt", uri)
+            setPackage("com.whatsapp")
+        }
+
+        try {
+            context.startActivity(shareIntent)
+        } catch (_: Exception) {
+            try {
+                shareIntent.setPackage("com.whatsapp.w4b")
+                context.startActivity(shareIntent)
+            } catch (_: Exception) {
+                shareIntent.setPackage(null)
+                context.startActivity(Intent.createChooser(shareIntent, "Share Receipt via WhatsApp"))
+            }
+        }
+    } catch (_: Exception) {
+        val textIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, fallbackText)
+        }
+        context.startActivity(Intent.createChooser(textIntent, "Share Receipt"))
     }
 }
