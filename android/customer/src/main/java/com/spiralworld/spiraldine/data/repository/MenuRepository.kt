@@ -342,6 +342,11 @@ class MenuRepository(
             val code = FirestoreFieldParser.safeString(doc, "code", "couponCode", fallback = "")
             val couponCode = FirestoreFieldParser.safeString(doc, "couponCode", "code", fallback = code)
 
+            val startDate = FirestoreFieldParser.safeString(doc, "startDate", "validFrom").takeIf { it.isNotBlank() }
+            val endDate = FirestoreFieldParser.safeString(doc, "endDate", "validUntil", "expiryDate").takeIf { it.isNotBlank() }
+            val globalLimit = try { doc.getLong("globalUsageLimit")?.toInt() } catch (_: Exception) { null }
+            val redemptionCount = FirestoreFieldParser.safeInt(doc, "redemptionCount", fallback = 0)
+
             return Promotion(
                 id = doc.id,
                 name = FirestoreFieldParser.safeString(doc, "name", "title", fallback = "Offer"),
@@ -358,7 +363,11 @@ class MenuRepository(
                 placements = placements,
                 applicableItemIds = applicableItemIds,
                 applicableCategoryIds = applicableCategoryIds,
-                status = status
+                status = status,
+                startDate = startDate,
+                endDate = endDate,
+                globalUsageLimit = globalLimit,
+                redemptionCount = redemptionCount
             )
         }
     }

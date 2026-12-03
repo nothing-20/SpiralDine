@@ -59,7 +59,8 @@ fun ProfileScreen(
     onViewOrders: () -> Unit,
     onOpenReceipt: (OrderRecord) -> Unit = {},
     onExploreRestaurants: () -> Unit = {},
-    onSelectRestaurant: (Restaurant) -> Unit = {}
+    onSelectRestaurant: (Restaurant) -> Unit = {},
+    specialBenefit: SpecialBenefitEligibility? = null
 ) {
     var currentSubSection by remember { mutableStateOf<String?>(null) }
 
@@ -437,6 +438,75 @@ fun ProfileScreen(
                                 text = "Restaurant: ${diningSession.restaurantName}",
                                 fontSize = 11.sp,
                                 color = TextSecondary
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3b. SPECIAL MEMBER BENEFITS & LOYALTY CARD
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            1.dp,
+                            if (specialBenefit?.eligible == true) SuccessGreen.copy(alpha = 0.4f) else CardBorder,
+                            RoundedCornerShape(16.dp)
+                        ),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (specialBenefit?.eligible == true) Color(0xFFF0FFF4) else SurfaceWhite
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (specialBenefit?.eligible == true) SuccessGreen.copy(alpha = 0.14f)
+                                    else SpiralDineOrangeLight
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CardMembership,
+                                contentDescription = null,
+                                tint = if (specialBenefit?.eligible == true) SuccessGreen else SpiralDineOrange,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (specialBenefit?.eligible == true) {
+                                    specialBenefit.title ?: "Active Member Benefit"
+                                } else {
+                                    "Special Member Benefits & Rewards"
+                                },
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = TextPrimary
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = when {
+                                    specialBenefit?.eligible == true ->
+                                        "${specialBenefit.discountPercentage.toInt()}% automatic discount unlocked at checkout"
+                                    isGuest ->
+                                        "Link your email or phone to unlock exclusive member discounts & loyalty perks"
+                                    else ->
+                                        "Eligible membership discounts are automatically applied at checkout"
+                                },
+                                fontSize = 11.sp,
+                                color = if (specialBenefit?.eligible == true) SuccessGreen else TextSecondary
                             )
                         }
                     }

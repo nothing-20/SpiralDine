@@ -479,9 +479,20 @@ export const CartPage: React.FC = () => {
   };
 
   // 6. Checkout / Order Placement Handler
+  const isRestaurantClosed = Boolean(
+    restaurantData &&
+      (restaurantData.status === 'inactive' ||
+        restaurantData.status === 'suspended' ||
+        restaurantData.isOpen === false)
+  );
+
   const handleCheckout = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (isPlacingOrder) return;
+    if (isRestaurantClosed) {
+      toast.error(`${restaurantName} is currently closed and not accepting new orders.`);
+      return;
+    }
     if (!cartItems || cartItems.length === 0) {
       toast.error('Your cart is empty.');
       return;
@@ -1400,10 +1411,17 @@ export const CartPage: React.FC = () => {
                 </div>
               </div>
 
+              {isRestaurantClosed && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{restaurantName} is currently closed and not accepting new orders.</span>
+                </div>
+              )}
+
               {/* Primary CTA Button */}
               <button 
                 type="submit"
-                disabled={isPlacingOrder || cartItems.length === 0}
+                disabled={isPlacingOrder || cartItems.length === 0 || isRestaurantClosed}
                 className="w-full bg-[#C85A3F] hover:bg-[#A94332] active:scale-[0.99] text-white font-extrabold py-4 px-6 rounded-xl flex items-center justify-center gap-2 text-sm shadow-md shadow-[#C85A3F]/25 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isPlacingOrder ? (

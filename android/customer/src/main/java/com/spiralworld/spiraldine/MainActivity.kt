@@ -370,6 +370,7 @@ fun MainAppContent(
 
     val userProfile by authRepository.getCustomerProfile(user?.uid ?: "").collectAsState(initial = null)
     val specialBenefitsRepository = remember { com.spiralworld.spiraldine.data.repository.SpecialBenefitsRepository() }
+    var activeSpecialBenefit by remember { mutableStateOf<com.spiralworld.spiraldine.data.repository.SpecialBenefitEligibility?>(null) }
     var benefitRefreshTick by remember { mutableStateOf(0) }
 
     // Sync restaurant tax & service charge rates to CartRepository whenever venue updates
@@ -384,10 +385,11 @@ fun MainAppContent(
         }
     }
 
-    // Evaluate Special Member Benefits for authenticated diners at the active venue
+    // Evaluate Special Member Benefits for authenticated diners at the active venue (or global on profile)
     LaunchedEffect(user?.uid, user?.isAnonymous, user?.email, userProfile?.phoneNumber, targetTenantId) {
         val currentUser = user
-        if (currentUser == null || currentUser.isAnonymous || targetTenantId.isBlank()) {
+        if (currentUser == null || currentUser.isAnonymous) {
+            activeSpecialBenefit = null
             cartRepository.setSpecialBenefit(0.0, null)
             benefitRefreshTick++
         } else {
@@ -397,7 +399,8 @@ fun MainAppContent(
                 phone = userProfile?.phoneNumber ?: currentUser.phoneNumber,
                 tenantId = targetTenantId
             )
-            if (res.eligible && res.discountPercentage > 0.0) {
+            activeSpecialBenefit = res
+            if (targetTenantId.isNotBlank() && res.eligible && res.discountPercentage > 0.0) {
                 cartRepository.setSpecialBenefit(res.discountPercentage, res.title)
             } else {
                 cartRepository.setSpecialBenefit(0.0, null)
@@ -705,7 +708,8 @@ fun MainAppContent(
                             onViewOrders = { currentTab = NavDestination.ORDERS },
                             onOpenReceipt = { order -> selectedOrderForReceipt = order },
                             onExploreRestaurants = { currentTab = NavDestination.EXPLORE },
-                            onSelectRestaurant = { rest -> activeRestaurant = rest }
+                            onSelectRestaurant = { rest -> activeRestaurant = rest },
+                            specialBenefit = activeSpecialBenefit
                         )
                     }
                 }
@@ -776,6 +780,14 @@ fun MainAppContent(
                     val rName = activeRestaurant?.name ?: diningSession?.restaurantName ?: "SpiralDine Restaurant"
                     val tNum = diningSession?.tableNumber ?: "1"
                     val effectiveTenant = activeRestaurant?.id ?: diningSession?.tenantId ?: (restaurants.firstOrNull()?.id ?: "")
+                    val cartVenue = activeRestaurant ?: restaurants.find { it.id == effectiveTenant }
+                    val isCartVenueClosed = cartVenue?.let { v ->
+                        if (v.businessHours != null) {
+                            com.spiralworld.spiraldine.data.repository.OperatingHoursEngine.getStatus(v.businessHours, v.timezone) is com.spiralworld.spiraldine.data.repository.OpenStatus.Closed
+                        } else {
+                            v.isOpen == false
+                        }
+                    } ?: false
 
                     CartScreen(
                         restaurantName = rName,
@@ -785,6 +797,7 @@ fun MainAppContent(
                         availablePromotions = promotions,
                         appliedPromotion = appliedPromotion,
                         isPlacingOrder = isPlacingOrder,
+                        isRestaurantClosed = isCartVenueClosed,
                         onBack = { isViewingCart = false },
                         onUpdateCount = { lineId, cnt -> cartRepository.updateCount(lineId, cnt) },
                         onUpdateSeat = { lineId, seat -> cartRepository.updateSeatNumber(lineId, seat) },

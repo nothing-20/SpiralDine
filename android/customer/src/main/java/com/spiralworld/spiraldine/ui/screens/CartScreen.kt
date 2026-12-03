@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -86,7 +87,8 @@ fun CartScreen(
     onRemoveCoupon: () -> Unit,
     onPlaceOrder: (notes: String) -> Unit,
     onClearCart: (() -> Unit)? = null,
-    onUpdateSeat: ((String, Int?) -> Unit)? = null
+    onUpdateSeat: ((String, Int?) -> Unit)? = null,
+    isRestaurantClosed: Boolean = false
 ) {
     var manualCouponInput by remember { mutableStateOf("") }
     var specialNotes by remember { mutableStateOf("") }
@@ -721,14 +723,32 @@ fun CartScreen(
             // 6. Submit Order Button
             item {
                 Spacer(modifier = Modifier.height(16.dp))
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (isRestaurantClosed) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFFFEF2F2), RoundedCornerShape(12.dp))
+                                .border(1.dp, NonVegRed.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = "$restaurantName is currently closed and not accepting new orders.",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = NonVegRed
+                            )
+                        }
+                    }
+
                     Button(
                         onClick = { onPlaceOrder(specialNotes) },
-                        enabled = !isPlacingOrder,
+                        enabled = !isPlacingOrder && !isRestaurantClosed,
                         colors = ButtonDefaults.buttonColors(containerColor = SpiralDineOrange),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
@@ -743,6 +763,12 @@ fun CartScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text("Placing Order...", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        } else if (isRestaurantClosed) {
+                            Text(
+                                text = "Restaurant Closed",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
                         } else {
                             Text(
                                 text = "Place Dine-in Order • ${CurrencyFormatter.formatPrice(pricing.total)}",

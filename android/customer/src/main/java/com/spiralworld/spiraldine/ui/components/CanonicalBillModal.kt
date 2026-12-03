@@ -341,23 +341,78 @@ fun CanonicalBillModal(
                                     .background(CardBorder)
                             )
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text("Grand Total", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = TextPrimary)
-                                    Text("Invoice: $billInvoice", fontSize = 10.sp, color = TextSecondary)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text("Grand Total", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = TextPrimary)
+                                        Text("Invoice: $billInvoice", fontSize = 10.sp, color = TextSecondary)
+                                    }
+                                    Text(
+                                        text = CurrencyFormatter.formatPrice(billTotal),
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = SpiralDineOrange
+                                    )
                                 }
-                                Text(
-                                    text = CurrencyFormatter.formatPrice(billTotal),
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = SpiralDineOrange
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(1.dp)
+                                        .background(CardBorder)
                                 )
+
+                                // Verify Invoice & Share Bill Actions
+                                val verifyUrl = "https://dine.spiralworld.in/verify-invoice?tenant=${Uri.encode(order.tenantId)}&order=${Uri.encode(order.orderId)}&inv=${Uri.encode(billInvoice)}"
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            try {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(verifyUrl)))
+                                            } catch (_: Exception) {
+                                                clipboardManager.setText(AnnotatedString(verifyUrl))
+                                                actionMessage = "Verification link copied."
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Default.Verified, contentDescription = null, modifier = Modifier.size(14.dp), tint = SpiralDineOrange)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Verify Invoice", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            try {
+                                                val shareText = "*$effectiveRestaurant — Table Bill*\nOrder: #${order.orderId}\nInvoice: $billInvoice\nTotal: ${CurrencyFormatter.formatPrice(billTotal)}\nStatus: ${if (isPaid) "Paid" else "Pending"}\n\nVerify Digital Invoice: $verifyUrl"
+                                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/plain"
+                                                    putExtra(Intent.EXTRA_SUBJECT, "SpiralDine Bill #${order.orderId}")
+                                                    putExtra(Intent.EXTRA_TEXT, shareText)
+                                                }
+                                                context.startActivity(Intent.createChooser(sendIntent, "Share Bill via WhatsApp or Email"))
+                                            } catch (_: Exception) {
+                                                actionMessage = "Unable to open share sheet."
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(14.dp), tint = SpiralDineOrange)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Share Bill", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                    }
+                                }
                             }
-                        }
                     }
 
                     if (!isPaid && billTotalCents > 0L) {
