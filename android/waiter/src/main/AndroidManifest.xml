@@ -24,6 +24,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".CrashReportActivity"
+            android:exported="false"
+            android:process=":crash"
+            android:theme="@style/Theme.SpiralDineWaiter" />
+
         <receiver
             android:name=".receiver.WaiterDeviceAdminReceiver"
             android:description="@string/device_admin_description"

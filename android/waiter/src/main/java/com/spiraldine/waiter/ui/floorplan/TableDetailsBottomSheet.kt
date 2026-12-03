@@ -49,10 +49,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spiraldine.waiter.data.model.TableStatus
+import com.spiraldine.waiter.data.model.WaiterServiceAlert
 import com.spiraldine.waiter.data.model.WaiterTable
 import com.spiraldine.waiter.data.model.WaiterUserProfile
 import com.spiraldine.waiter.ui.theme.BorderLight
 import com.spiraldine.waiter.ui.theme.ErrorRed
+import com.spiraldine.waiter.ui.theme.SuccessGreen
+import com.spiraldine.waiter.ui.theme.SuccessGreenLight
 import com.spiraldine.waiter.ui.theme.TextMuted
 import com.spiraldine.waiter.ui.theme.TextPrimary
 import com.spiraldine.waiter.ui.theme.TextSecondary
@@ -85,7 +88,10 @@ fun TableDetailsBottomSheet(
     onStartCleaningClick: ((WaiterTable) -> Unit)? = null,
     onMarkAvailableClick: ((WaiterTable) -> Unit)? = null,
     onTakeOrderClick: ((WaiterTable) -> Unit)? = null,
-    onBillAndPayClick: ((WaiterTable) -> Unit)? = null
+    onBillAndPayClick: ((WaiterTable) -> Unit)? = null,
+    readyOrderAlert: WaiterServiceAlert? = null,
+    isServingFood: Boolean = false,
+    onServeFoodClick: ((WaiterServiceAlert) -> Unit)? = null
 ) {
     if (table == null) return
 
@@ -241,6 +247,59 @@ fun TableDetailsBottomSheet(
                     color = TextPrimary
                 )
                 Spacer(modifier = Modifier.height(10.dp))
+
+                if (readyOrderAlert != null && onServeFoodClick != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(SuccessGreenLight, RoundedCornerShape(10.dp))
+                            .padding(12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = SuccessGreen,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Food Ready for Pick-up!",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = SuccessGreen
+                            )
+                        }
+                        if (readyOrderAlert.items.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            readyOrderAlert.items.forEach { item ->
+                                Text(
+                                    text = "• ${item.quantity}x ${item.name}",
+                                    fontSize = 12.sp,
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Button(
+                            onClick = { onServeFoodClick.invoke(readyOrderAlert) },
+                            enabled = !isServingFood,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen)
+                        ) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isServingFood) "Marking Served..." else "Serve Food to Table ${table.tableNumber}",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
 
                 when (table.status) {
                     TableStatus.AVAILABLE -> {

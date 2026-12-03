@@ -45,7 +45,7 @@ import com.spiraldine.owner.ui.components.OwnerCard
 import com.spiraldine.owner.ui.components.OwnerStatusBadge
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun OwnerTablesScreen(
     tables: List<TableRecord>,
@@ -129,13 +129,13 @@ fun OwnerTablesScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // 1. Status Summary KPI Row
-            Row(
+            // 1. Web-Parity Status Summary KPI Grid (wrapping, no horizontal slider)
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 StatusKpiChip(label = "Total", count = totalCount, color = TextPrimary, isSelected = selectedStatus == "All") {
                     selectedStatus = "All"
@@ -222,14 +222,14 @@ fun OwnerTablesScreen(
                 }
             }
 
-            // Floor & Section filter row
+            // Floor & Section filter wrapping pills (no horizontal scroll)
             val floorNames = listOf("All") + floors.map { it.name }
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 floorNames.forEach { fl ->
                     FilterChip(
@@ -938,6 +938,7 @@ fun TableQrDialog(table: TableRecord, onDismiss: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FloorSectionManagerDialog(
     tables: List<TableRecord> = emptyList(),
@@ -1094,11 +1095,10 @@ fun FloorSectionManagerDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (floors.isNotEmpty()) {
                         Text("Assign new section to floor:", fontSize = 11.sp, color = TextSecondary)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             floors.forEach { fl ->
                                 val isSelected = selectedFloorForSection == fl.id || (selectedFloorForSection.isEmpty() && fl == floors.first())

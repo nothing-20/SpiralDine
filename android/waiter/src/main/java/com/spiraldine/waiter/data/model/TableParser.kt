@@ -70,7 +70,7 @@ object TableParser {
         val seatingCapacity = if (isCapUnverified) 0 else rawCap
 
         val rawStatus = ((data["status"] as? String) ?: (data["tableStatus"] as? String))?.trim().orEmpty()
-        val status = TableStatus.fromRaw(rawStatus)
+        var status = TableStatus.fromRaw(rawStatus)
 
         val rawSubStatus = ((data["subStatus"] as? String) ?: (data["diningStatus"] as? String))?.trim().orEmpty()
         val subStatus = TableSubStatus.fromRaw(rawSubStatus)
@@ -81,6 +81,20 @@ object TableParser {
         val rawActiveOrderId = ((data["activeOrderId"] as? String) ?: (data["currentOrderId"] as? String))?.trim()?.ifEmpty { null }
         val rawSessionId = (data["sessionId"] as? String)?.trim()?.ifEmpty { null }
         val hasActiveOrder = (data["hasActiveOrder"] as? Boolean) == true || !rawActiveOrderId.isNullOrBlank()
+
+        if (status == TableStatus.AVAILABLE && (hasActiveOrder || subStatus in setOf(
+                TableSubStatus.SEATED,
+                TableSubStatus.ORDERED,
+                TableSubStatus.DINING,
+                TableSubStatus.BILL_REQUESTED
+            ))
+        ) {
+            status = TableStatus.OCCUPIED
+        }
+
+        val lastResetResult = parseTimestamp(
+            data["lastResetAt"] ?: data["cleaningCompletedAt"] ?: data["billPaidAt"] ?: data["availableSince"]
+        )
 
         val guestsCount = when (val g = data["guestsCount"]) {
             is Number -> g.toInt().coerceAtLeast(0)
@@ -126,7 +140,8 @@ object TableParser {
             isArchived = isArchived,
             version = version,
             isVersionUnverified = isVersionUnverified,
-            sessionId = rawSessionId
+            sessionId = rawSessionId,
+            lastResetAtMillis = lastResetResult.millis
         )
     }
 

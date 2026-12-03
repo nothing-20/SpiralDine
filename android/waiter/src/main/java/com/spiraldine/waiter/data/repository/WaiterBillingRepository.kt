@@ -44,6 +44,21 @@ interface WaiterBillingRepository {
         assignments: Map<String, List<String>>
     ): Result<List<CoverSplit>>
 
+    suspend fun splitBillBySeat(
+        tenantId: String,
+        branchId: String,
+        tableId: String,
+        billId: String,
+        seatAssignments: Map<String, Int>
+    ): Result<List<CoverSplit>>
+
+    suspend fun clearSplit(
+        tenantId: String,
+        branchId: String,
+        tableId: String,
+        billId: String
+    ): Result<Unit>
+
     suspend fun settlePayment(
         tableId: String,
         tableNumber: String,

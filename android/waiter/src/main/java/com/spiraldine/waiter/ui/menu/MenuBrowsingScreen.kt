@@ -3,6 +3,7 @@ package com.spiraldine.waiter.ui.menu
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import com.spiraldine.waiter.data.model.WaiterMenuCategory
 import com.spiraldine.waiter.data.model.WaiterMenuCombo
 import com.spiraldine.waiter.data.model.WaiterMenuItem
+import com.spiraldine.waiter.data.model.WaiterTable
 import com.spiraldine.waiter.data.model.WaiterUserProfile
 import com.spiraldine.waiter.ui.theme.*
 
@@ -38,6 +40,12 @@ fun MenuBrowsingScreen(
     onNavigateToFloorPlan: () -> Unit,
     onLockNow: () -> Unit,
     onSignOut: () -> Unit,
+    tables: List<WaiterTable> = emptyList(),
+    onSubmitOrderForTable: ((table: WaiterTable, instructions: String) -> Unit)? = null,
+    onOpenTableCart: ((table: WaiterTable) -> Unit)? = null,
+    isSubmittingOrder: Boolean = false,
+    orderSubmissionError: String? = null,
+    onOpenDrawer: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -48,11 +56,22 @@ fun MenuBrowsingScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
+                navigationIcon = {
+                    if (onOpenDrawer != null) {
+                        IconButton(onClick = onOpenDrawer) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = "Open Menu",
+                                tint = TextPrimary
+                            )
+                        }
+                    }
+                },
                 title = {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "Menu Catalog",
+                                text = "Menu Availability",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 18.sp,
                                 color = TextPrimary
@@ -106,7 +125,7 @@ fun MenuBrowsingScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = CardWhite)
             )
         },
         bottomBar = {
@@ -183,7 +202,7 @@ fun MenuBrowsingScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(BackgroundLight)
+                .background(WarmCanvas)
         ) {
             // Offline / Stale Cache Warning Banner
             val isOffline = (uiState as? MenuUiState.Success)?.isOffline == true ||
@@ -332,6 +351,44 @@ fun MenuBrowsingScreen(
                 }
 
                 is MenuUiState.Success -> {
+                    // Mobile Menu Availability Badge Summary Row
+                    val availCount = state.displayedItems.count { it.isAvailable && !it.isSoldOut }
+                    val soldCount = state.displayedItems.count { !it.isAvailable || it.isSoldOut }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = SuccessGreenLight,
+                            onClick = { viewModel.setAvailabilityFilter(AvailabilityFilter.AVAILABLE_ONLY) }
+                        ) {
+                            Text(
+                                text = "AVAILABLE ($availCount)",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = SuccessGreenDark,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (soldCount > 0) ErrorRedLight else CardWhite,
+                            border = BorderStroke(1.dp, WarmBorder),
+                            onClick = { viewModel.setAvailabilityFilter(AvailabilityFilter.ALL) }
+                        ) {
+                            Text(
+                                text = "SOLD OUT ($soldCount)",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (soldCount > 0) ErrorRed else TextSecondary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+
                     // Category Chips Bar
                     CategoryRow(
                         categories = state.categories,
@@ -365,17 +422,24 @@ fun MenuBrowsingScreen(
                         }
                     } else {
                         LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = 280.dp),
-                            contentPadding = PaddingValues(16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            columns = GridCells.Adaptive(minSize = 300.dp),
+                            contentPadding = PaddingValues(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
                             items(state.displayedItems, key = { it.id }) { item ->
+                                val itemQty = state.orderSummary.items
+                                    .filter { it.item.id == item.id }
+                                    .sumOf { it.quantity }
                                 MenuItemCard(
                                     item = item,
                                     onClick = { viewModel.selectItemForDetail(item) },
-                                    currencySymbol = state.currencySymbol
+                                    currencySymbol = state.currencySymbol,
+                                    quantity = itemQty,
+                                    onAddClick = { viewModel.incrementSummaryItem(item) },
+                                    onIncrementClick = { viewModel.incrementSummaryItem(item) },
+                                    onDecrementClick = { viewModel.decrementSummaryItem(item) }
                                 )
                             }
                         }
@@ -399,9 +463,19 @@ fun MenuBrowsingScreen(
                     if (isSummarySheetOpen) {
                         OrderSummaryPreviewSheet(
                             summary = state.orderSummary,
+                            tables = tables,
                             onDismiss = { isSummarySheetOpen = false },
                             onRemoveItem = { viewModel.removeItemFromSummary(it) },
                             onClearAll = { viewModel.clearSummary() },
+                            onSubmitOrder = { table, instructions ->
+                                onSubmitOrderForTable?.invoke(table, instructions)
+                            },
+                            onOpenTableCart = { table ->
+                                isSummarySheetOpen = false
+                                onOpenTableCart?.invoke(table)
+                            },
+                            isSubmitting = isSubmittingOrder,
+                            errorMessage = orderSubmissionError,
                             currencySymbol = state.currencySymbol
                         )
                     }
@@ -418,12 +492,13 @@ fun CategoryRow(
     selectedCategory: String,
     onSelect: (String) -> Unit
 ) {
-    Row(
+    @OptIn(ExperimentalLayoutApi::class)
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         FilterChip(
             selected = selectedCategory == "ALL",
@@ -472,13 +547,13 @@ fun DietaryFilterRow(
 ) {
     var isSortExpanded by remember { mutableStateOf(false) }
 
-    Row(
+    @OptIn(ExperimentalLayoutApi::class)
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         // Veg Only Filter
         FilterChip(

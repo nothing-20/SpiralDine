@@ -1,12 +1,10 @@
 package com.spiraldine.waiter.ui.floorplan
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +26,7 @@ const val ALL_SECTIONS = "All Sections"
 /**
  * Section navigation tabs allowing staff to filter the floor plan by dining area/section.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FloorSectionTabs(
     sections: List<String>,
@@ -35,20 +34,18 @@ fun FloorSectionTabs(
     onSectionSelected: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val scrollState = rememberScrollState()
-
     // Always ensure "All Sections" is the first tab
     val allTabs = buildList {
         add(ALL_SECTIONS)
         addAll(sections.filter { !it.equals(ALL_SECTIONS, ignoreCase = true) })
     }
 
-    Row(
+    FlowRow(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         allTabs.forEach { section ->
             val isSelected = section.equals(selectedSection, ignoreCase = true)
@@ -80,7 +77,6 @@ fun FloorSectionTabs(
                     contentDescription = accessibilityDesc
                 }
             )
-            Spacer(modifier = Modifier.width(6.dp))
         }
     }
 }

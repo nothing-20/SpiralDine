@@ -1,10 +1,13 @@
 package com.spiraldine.waiter.ui.order
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -29,6 +32,7 @@ fun OrderReviewSheet(
     onDismiss: () -> Unit,
     onQuantityChange: (cartItemId: String, newQty: Int) -> Unit,
     onRemoveItem: (cartItemId: String) -> Unit,
+    onSeatChange: ((cartItemId: String, seatNumber: Int?) -> Unit)? = null,
     onClearCart: () -> Unit,
     onSubmitOrder: (specialInstructions: String) -> Unit
 ) {
@@ -138,7 +142,8 @@ fun OrderReviewSheet(
                             cartItem = item,
                             currencySymbol = currencySymbol,
                             onQuantityChange = { newQty -> onQuantityChange(item.cartItemId, newQty) },
-                            onRemove = { onRemoveItem(item.cartItemId) }
+                            onRemove = { onRemoveItem(item.cartItemId) },
+                            onSeatChange = onSeatChange?.let { cb -> { seat -> cb(item.cartItemId, seat) } }
                         )
                     }
                 }
@@ -234,90 +239,127 @@ private fun CartItemRow(
     cartItem: CartItem,
     currencySymbol: String,
     onQuantityChange: (Int) -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onSeatChange: ((Int?) -> Unit)? = null
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC))
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(12.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = cartItem.item.name,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    color = TextPrimary
-                )
-                cartItem.selectedVariant?.let { v ->
-                    Text(text = "Portion: ${v.name}", fontSize = 12.sp, color = TextSecondary)
-                }
-                if (cartItem.selectedAddons.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Add-ons: " + cartItem.selectedAddons.joinToString { it.name },
-                        fontSize = 11.sp,
-                        color = WaiterTeal
+                        text = cartItem.item.name,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = TextPrimary
+                    )
+                    cartItem.selectedVariant?.let { v ->
+                        Text(text = "Portion: ${v.name}", fontSize = 12.sp, color = TextSecondary)
+                    }
+                    if (cartItem.selectedAddons.isNotEmpty()) {
+                        Text(
+                            text = "Add-ons: " + cartItem.selectedAddons.joinToString { it.name },
+                            fontSize = 11.sp,
+                            color = WaiterTeal
+                        )
+                    }
+                    if (cartItem.notes.isNotBlank()) {
+                        Text(text = "Note: ${cartItem.notes}", fontSize = 11.sp, color = TextMuted)
+                    }
+                    Text(
+                        text = formatPriceCents(cartItem.lineTotalCents, currencySymbol),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = WaiterNavy,
+                        modifier = Modifier.padding(top = 4.dp)
                     )
                 }
-                if (cartItem.notes.isNotBlank()) {
-                    Text(text = "Note: ${cartItem.notes}", fontSize = 11.sp, color = TextMuted)
+
+                // Quantity stepper
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    IconButton(
+                        onClick = {
+                            if (cartItem.quantity > 1) {
+                                onQuantityChange(cartItem.quantity - 1)
+                            } else {
+                                onRemove()
+                            }
+                        },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (cartItem.quantity > 1) Icons.Default.Remove else Icons.Default.Delete,
+                            contentDescription = "Decrease",
+                            tint = if (cartItem.quantity > 1) TextSecondary else ErrorRed,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+
+                    Text(
+                        text = "${cartItem.quantity}",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = TextPrimary
+                    )
+
+                    IconButton(
+                        onClick = { onQuantityChange(cartItem.quantity + 1) },
+                        modifier = Modifier.size(30.dp),
+                        enabled = cartItem.quantity < 100
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Increase",
+                            tint = WaiterNavy,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
-                Text(
-                    text = formatPriceCents(cartItem.lineTotalCents, currencySymbol),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    color = WaiterNavy,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
             }
 
-            // Quantity stepper
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                IconButton(
-                    onClick = {
-                        if (cartItem.quantity > 1) {
-                            onQuantityChange(cartItem.quantity - 1)
-                        } else {
-                            onRemove()
+            if (onSeatChange != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text("Seat:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
+                    listOf(null to "Any", 1 to "S1", 2 to "S2", 3 to "S3", 4 to "S4").forEach { (seatVal, label) ->
+                        val selected = cartItem.seatNumber == seatVal
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onSeatChange(seatVal) },
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (selected) WaiterNavy else Color.White,
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (selected) WaiterNavy else BorderLight
+                            )
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) Color.White else TextSecondary,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
                         }
-                    },
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Icon(
-                        imageVector = if (cartItem.quantity > 1) Icons.Default.Remove else Icons.Default.Delete,
-                        contentDescription = "Decrease",
-                        tint = if (cartItem.quantity > 1) TextSecondary else ErrorRed,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-
-                Text(
-                    text = "${cartItem.quantity}",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    color = TextPrimary
-                )
-
-                IconButton(
-                    onClick = { onQuantityChange(cartItem.quantity + 1) },
-                    modifier = Modifier.size(30.dp),
-                    enabled = cartItem.quantity < 100
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Increase",
-                        tint = WaiterNavy,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    }
                 }
             }
         }

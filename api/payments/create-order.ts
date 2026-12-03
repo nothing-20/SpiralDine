@@ -12,6 +12,7 @@ interface CreateOrderBody {
   orderId?: string;
   billId?: string;
   sessionId?: string;
+  coverId?: string;
   customer?: {
     id?: string;
     name?: string;
@@ -55,8 +56,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       orderId: rawOrderId,
       billId: incomingBillId,
       sessionId: requestSessionId,
+      coverId: rawCoverId,
       customer,
     } = (req.body || {}) as CreateOrderBody;
+
+    const cleanCoverId = typeof rawCoverId === 'string' ? rawCoverId.trim() : '';
 
     const tenantId = typeof rawTenantId === 'string' ? rawTenantId.trim() : '';
     const orderId = typeof rawOrderId === 'string' ? rawOrderId.trim() : '';
@@ -185,7 +189,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // 6. Authoritative amount enforcement (integer subunits: paise/cents)
-    const amountInCents = Math.round(Number(billData.total));
+    let amountInCents = Math.round(Number(billData.total));
+    if (cleanCoverId) {
+      const splits = Array.isArray((billData as any).splits) ? (billData as any).splits : [];
+      const targetCover = splits.find((c: any) => c.coverId === cleanCoverId);
+      if (!targetCover) {
+        return res.status(404).json({ error: `Split cover ${cleanCoverId} not found on bill.` });
+      }
+      if (targetCover.isPaid) {
+        return res.status(400).json({ error: `${targetCover.coverName || 'Split share'} has already been paid.` });
+      }
+      amountInCents = Math.round(Number(targetCover.allocatedAmountCents));
+    }
     if (!Number.isFinite(amountInCents) || amountInCents <= 0) {
       return res.status(400).json({ error: `Invalid bill payable amount: ${amountInCents}` });
     }
@@ -219,12 +234,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .doc(tenantId)
       .collection('paymentAttempts')
       .doc(attemptId);
-    const attemptData: IPaymentAttempt & { createdByUid?: string } = {
+    const attemptData: IPaymentAttempt & { createdByUid?: string; coverId?: string } = {
       attemptId,
       tenantId,
       branchId: billData.branchId || 'main',
       orderId: billData.orderId || orderId,
       billId,
+      ...(cleanCoverId ? { coverId: cleanCoverId } : {}),
       provider: provider.name,
       providerOrderId: orderResult.providerOrderId,
       amount: amountInCents,
@@ -260,6 +276,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       currency,
       orderId: billData.orderId || orderId,
       billId,
+      ...(cleanCoverId ? { coverId: cleanCoverId } : {}),
     });
   } catch (err: unknown) {
     if (err instanceof AuthError || err instanceof FirebaseAdminInitError) {

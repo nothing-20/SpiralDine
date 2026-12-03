@@ -22,12 +22,17 @@
 -keep class com.spiraldine.waiter.util.** { *; }
 -keep class com.spiraldine.waiter.ui.** { *; }
 
-# Room Database, Entities, TypeConverters & DAOs
+# Room Database Entities, DAOs, OpenHelpers, and SQLite Migrations
 -dontwarn androidx.room.**
 -keep class androidx.room.** { *; }
+-keepclassmembers class * extends androidx.room.RoomDatabase {
+    public void <init>();
+    public abstract <methods>;
+}
+-keep class * extends androidx.room.RoomDatabase
+-keep class * extends androidx.room.RoomOpenHelper
 -keep class com.spiraldine.waiter.data.local.** { *; }
 -keepclassmembers class com.spiraldine.waiter.data.local.** { *; }
--keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Dao interface * { *; }
 -keep @androidx.room.Entity class * { *; }
 
@@ -45,7 +50,9 @@
 -dontwarn org.json.**
 -keep class org.json.** { *; }
 
-# Firebase Auth and Firestore
+# Google Play Services & Firebase
+-dontwarn com.google.android.gms.**
+-keep class com.google.android.gms.** { *; }
 -dontwarn com.google.firebase.**
 -keep class com.google.firebase.** { *; }
 -keepattributes SourceFile,LineNumberTable
@@ -53,6 +60,8 @@
 # Jetpack Compose & Material 3
 -keep class androidx.compose.** { *; }
 -dontwarn androidx.compose.**
+-dontwarn androidx.compose.material.icons.**
+-keep class androidx.compose.material.icons.** { *; }
 -keep class androidx.lifecycle.** { *; }
 
 # Coil Image Loader

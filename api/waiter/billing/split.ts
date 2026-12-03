@@ -11,12 +11,14 @@ export interface ICoverSplitItem {
   count: number;
   unitPriceCents: number;
   totalPriceCents: number;
+  seatNumber?: number;
 }
 
 export interface ICoverSplit {
   coverId: string;
   coverNumber: number;
   coverName: string;
+  seatNumber?: number;
   allocatedAmountCents: number;
   paidAmountCents: number;
   isPaid: boolean;
@@ -31,10 +33,11 @@ interface SplitBillBody {
   tenantId?: unknown;
   branchId?: unknown;
   billId?: unknown;
-  splitType?: 'EQUAL' | 'CUSTOM_AMOUNT' | 'BY_ITEM';
+  splitType?: 'EQUAL' | 'CUSTOM_AMOUNT' | 'BY_ITEM' | 'BY_SEAT';
   coversCount?: unknown;
   customAmountsCents?: unknown; // number[]
   itemAssignments?: unknown; // Record<string, string[]> -> coverId: [orderItemIds]
+  seatAssignments?: unknown; // Record<string, number> -> orderItemId: seatNumber
 }
 
 const AUTHORIZED_BILLING_ROLES = new Set([
@@ -264,6 +267,62 @@ export default async function handler(
       if (diff !== 0 && calculatedCovers.length > 0) {
         calculatedCovers[calculatedCovers.length - 1].allocatedAmountCents += diff;
       }
+    } else if (splitType === 'BY_SEAT') {
+      const seatOverrides = (body.seatAssignments && typeof body.seatAssignments === 'object'
+        ? body.seatAssignments
+        : {}) as Record<string, unknown>;
+      const seatBuckets = new Map<number, Array<{ id: string; item: any; lineTotal: number }>>();
+
+      (bill.items || []).forEach((itm: any, idx: number) => {
+        const key = String(itm.orderItemId || itm.id || itm.itemId || `ITEM-${idx}`);
+        const rawSeat = Number(seatOverrides[key] ?? itm.seatNumber ?? (idx + 1));
+        const seatNum = Number.isInteger(rawSeat) && rawSeat >= 1 ? rawSeat : 1;
+        const count = Number(itm.count || itm.quantity || 1);
+        const unitPriceCents = Number(itm.unitPriceCents ?? itm.pricePerUnit ?? itm.price ?? 0);
+        const lineTotal = Number(itm.totalPriceCents || unitPriceCents * count);
+        const list = seatBuckets.get(seatNum) || [];
+        list.push({ id: key, item: itm, lineTotal });
+        seatBuckets.set(seatNum, list);
+      });
+
+      if (seatBuckets.size < 2) {
+        return res.status(400).json({ error: 'Assign items to at least 2 distinct seats for Seat-wise split.' });
+      }
+
+      const taxRate = bill.taxPercent ? bill.taxPercent / 100 : 0.05;
+      const scRate = bill.serviceChargePercent ? bill.serviceChargePercent / 100 : 0.05;
+      const sortedSeats = Array.from(seatBuckets.keys()).sort((a, b) => a - b);
+
+      sortedSeats.forEach((seatNum, idx) => {
+        const entries = seatBuckets.get(seatNum) || [];
+        const subtotalCents = entries.reduce((sum, e) => sum + e.lineTotal, 0);
+        const seatTotalCents = subtotalCents + Math.round(subtotalCents * taxRate) + Math.round(subtotalCents * scRate);
+
+        calculatedCovers.push({
+          coverId: `COVER-${cleanBillId}-SEAT-${seatNum}`,
+          coverNumber: idx + 1,
+          coverName: `Seat ${seatNum}`,
+          seatNumber: seatNum,
+          allocatedAmountCents: seatTotalCents,
+          paidAmountCents: 0,
+          isPaid: false,
+          itemIds: entries.map(e => e.id),
+          items: entries.map(e => ({
+            orderItemId: e.id,
+            name: e.item.name || e.item.itemName || 'Item',
+            count: Number(e.item.count || e.item.quantity || 1),
+            unitPriceCents: Number(e.item.unitPriceCents ?? e.item.pricePerUnit ?? e.item.price ?? 0),
+            totalPriceCents: e.lineTotal,
+            seatNumber: seatNum,
+          })),
+        });
+      });
+
+      const sumSeats = calculatedCovers.reduce((acc, c) => acc + c.allocatedAmountCents, 0);
+      const diff = totalBillCents - sumSeats;
+      if (diff !== 0 && calculatedCovers.length > 0) {
+        calculatedCovers[calculatedCovers.length - 1].allocatedAmountCents += diff;
+      }
     }
 
     // Persist split configuration onto the bill document
@@ -272,6 +331,7 @@ export default async function handler(
       splitType,
       isSplit: true,
       splits: calculatedCovers,
+      remainingAmountCents: totalBillCents,
       updatedAt: nowIso,
     });
 

@@ -14,7 +14,7 @@ import {
   Unsubscribe
 } from 'firebase/firestore';
 import { db } from '../firebase/config';
-import { IOrder, IBill, IShiftReport, IPaymentBreakdown, TPaymentStatus } from '../domain/index';
+import { IOrder, IBill, IShiftReport, IPaymentBreakdown, TPaymentStatus, ICoverSplit, TSplitType } from '../domain/index';
 import { logEvent } from './eventEngine';
 import { tableService } from './tableService';
 
@@ -23,6 +23,8 @@ export interface ISettlePaymentParams {
   breakdown?: IPaymentBreakdown;
   transactionRef?: string;
   notes?: string;
+  coverId?: string;
+  amountCents?: number;
   actor?: {
     uid: string;
     displayName?: string;
@@ -581,21 +583,40 @@ export const billingService = {
       throw new Error(`Unauthorized settlement attempt: Role '${actorRole}' is not permitted to settle canonical bills directly. Settlement requires authorized staff confirmation.`);
     }
 
-    // 4. Prepare payment breakdown
-    let paymentBreakdown: IPaymentBreakdown = { cash: 0, upi: 0, card: 0, wallet: 0 };
-    if (params.method === 'mixed' && params.breakdown) {
-      paymentBreakdown = { ...params.breakdown };
-    } else if (params.method === 'cash') {
-      paymentBreakdown.cash = bill.total;
-    } else if (params.method === 'upi') {
-      paymentBreakdown.upi = bill.total;
-    } else if (params.method === 'card') {
-      paymentBreakdown.card = bill.total;
-    } else if (params.method === 'wallet') {
-      paymentBreakdown.wallet = bill.total;
+    // 4. Handle split-cover partial settlement if coverId is provided
+    const existingSplits: ICoverSplit[] = Array.isArray(bill.splits) ? bill.splits : [];
+    const targetCover = params.coverId ? existingSplits.find(s => s.coverId === params.coverId) : undefined;
+    if (params.coverId && !targetCover) {
+      throw new Error(`Split share ${params.coverId} not found on bill ${billId}.`);
+    }
+    if (targetCover && targetCover.isPaid) {
+      return {
+        bill: { id: billSnap.id, billId: billSnap.id, ...bill },
+        invoiceNumber: bill.invoiceNumber || ''
+      };
     }
 
-    // 5. Generate transparent manual/demo transaction reference (no fake gateway IDs)
+    const settleAmountCents = targetCover ? targetCover.allocatedAmountCents : (params.amountCents || bill.total);
+    const prevBreakdown: IPaymentBreakdown = bill.paymentMethods || { cash: 0, upi: 0, card: 0, wallet: 0 };
+
+    // 5. Prepare payment breakdown (accumulating across split cover payments)
+    const paymentBreakdown: IPaymentBreakdown = { ...prevBreakdown };
+    if (params.method === 'mixed' && params.breakdown) {
+      paymentBreakdown.cash += params.breakdown.cash || 0;
+      paymentBreakdown.upi += params.breakdown.upi || 0;
+      paymentBreakdown.card += params.breakdown.card || 0;
+      paymentBreakdown.wallet += params.breakdown.wallet || 0;
+    } else if (params.method === 'cash') {
+      paymentBreakdown.cash = targetCover ? (prevBreakdown.cash || 0) + settleAmountCents : settleAmountCents;
+    } else if (params.method === 'upi') {
+      paymentBreakdown.upi = targetCover ? (prevBreakdown.upi || 0) + settleAmountCents : settleAmountCents;
+    } else if (params.method === 'card') {
+      paymentBreakdown.card = targetCover ? (prevBreakdown.card || 0) + settleAmountCents : settleAmountCents;
+    } else if (params.method === 'wallet') {
+      paymentBreakdown.wallet = targetCover ? (prevBreakdown.wallet || 0) + settleAmountCents : settleAmountCents;
+    }
+
+    // 6. Generate transparent manual/demo transaction reference (no fake gateway IDs)
     const isExplicitDemo = params.transactionRef?.startsWith('DEMO-') || params.notes?.toLowerCase().includes('demo') || params.notes?.toLowerCase().includes('simulat');
     const generatedTxRef = params.transactionRef || (
       params.method === 'upi' 
@@ -603,20 +624,60 @@ export const billingService = {
         : `COUNTER-MANUAL-${params.method.toUpperCase()}-${Date.now().toString(36).toUpperCase()}`
     );
 
-    // 6. Update canonical bill
+    const updatedSplits: ICoverSplit[] = targetCover
+      ? existingSplits.map(c =>
+          c.coverId === targetCover.coverId
+            ? {
+                ...c,
+                paidAmountCents: c.allocatedAmountCents,
+                isPaid: true,
+                paymentMethod: params.method,
+                paymentRef: generatedTxRef,
+                paidAt: nowIso
+              }
+            : c
+        )
+      : existingSplits;
+
+    const totalPaidAfter = targetCover
+      ? updatedSplits.filter(c => c.isPaid).reduce((sum, c) => sum + c.allocatedAmountCents, 0)
+      : bill.total;
+    const remainingAfter = Math.max(0, bill.total - totalPaidAfter);
+    const isFullySettledNow = !targetCover || remainingAfter <= 0 || updatedSplits.every(c => c.isPaid);
+
+    // 7. Update canonical bill
     const updatedBill: Partial<IBill> = {
-      paymentStatus: 'paid',
+      paymentStatus: isFullySettledNow ? 'paid' : 'partially_paid',
       paymentMethods: paymentBreakdown,
       paymentMethod: params.method as any,
-      paidAt: nowIso,
       transactionRef: generatedTxRef,
       processedBy: actorUid,
       processedByName: actorName,
       processedByRole: actorRole,
-      notes: params.notes || (isExplicitDemo ? `Demonstration settlement confirmed by ${actorName}` : `Counter ${params.method.toUpperCase()} settlement verified by ${actorName}`),
+      updatedAt: nowIso,
+      ...(existingSplits.length > 0 ? {
+        splits: updatedSplits,
+        paidAmountCents: totalPaidAfter,
+        remainingAmountCents: remainingAfter
+      } : {}),
+      ...(isFullySettledNow ? { paidAt: nowIso } : {}),
+      notes: params.notes || (
+        targetCover
+          ? `${targetCover.coverName} settled via ${params.method.toUpperCase()} by ${actorName}`
+          : isExplicitDemo
+          ? `Demonstration settlement confirmed by ${actorName}`
+          : `Counter ${params.method.toUpperCase()} settlement verified by ${actorName}`
+      ),
       ...(params.invoiceNumber ? { invoiceNumber: params.invoiceNumber } : {})
     };
     await updateDoc(billRef, updatedBill);
+
+    if (!isFullySettledNow) {
+      return {
+        bill: { ...bill, ...updatedBill },
+        invoiceNumber: bill.invoiceNumber
+      };
+    }
 
     // 7. Update Order document while strictly honoring kitchen lifecycle
     try {
@@ -872,6 +933,52 @@ export const billingService = {
       bill: { ...bill, ...updatedBill },
       invoiceNumber: bill.invoiceNumber
     };
+  },
+
+  /**
+   * Persists a split-bill breakdown (Equal, By Item, Custom Amount, or By Seat) to Firestore.
+   */
+  applyBillSplit: async (
+    tenantId: string,
+    billIdOrOrderId: string,
+    splitType: TSplitType,
+    splits: ICoverSplit[],
+    totalBillCents: number
+  ): Promise<Partial<IBill>> => {
+    const billId = billingService.getCanonicalBillId(billIdOrOrderId);
+    const billRef = doc(db, 'restaurants', tenantId, 'bills', billId);
+    const nowIso = new Date().toISOString();
+    const payload: Partial<IBill> = {
+      isSplit: true,
+      splitType,
+      splits,
+      remainingAmountCents: Math.max(0, Math.round(totalBillCents)),
+      updatedAt: nowIso
+    };
+    await updateDoc(billRef, payload);
+    return payload;
+  },
+
+  /**
+   * Clears an unpaid split configuration back to a Single Bill.
+   */
+  clearBillSplit: async (
+    tenantId: string,
+    billIdOrOrderId: string,
+    totalBillCents: number
+  ): Promise<Partial<IBill>> => {
+    const billId = billingService.getCanonicalBillId(billIdOrOrderId);
+    const billRef = doc(db, 'restaurants', tenantId, 'bills', billId);
+    const nowIso = new Date().toISOString();
+    const payload: Record<string, any> = {
+      isSplit: false,
+      splitType: null,
+      splits: [],
+      remainingAmountCents: Math.max(0, Math.round(totalBillCents)),
+      updatedAt: nowIso
+    };
+    await updateDoc(billRef, payload);
+    return payload;
   },
 
   /**

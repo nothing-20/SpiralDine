@@ -1,11 +1,18 @@
 package com.spiraldine.waiter.data.repository
 
+import com.spiraldine.waiter.data.config.FirebaseConfig
 import com.spiraldine.waiter.data.datasource.WaiterTableLocalDataSource
 import com.spiraldine.waiter.data.datasource.WaiterTableRemoteDataSource
 import com.spiraldine.waiter.data.model.TableDetails
 import com.spiraldine.waiter.data.model.TableMutationResult
+import com.spiraldine.waiter.data.model.TableParser
 import com.spiraldine.waiter.data.model.WaiterTable
+import com.google.firebase.firestore.ListenerRegistration
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -25,10 +32,79 @@ class WaiterTableRepositoryImpl(
 ) : WaiterTableRepository {
 
     private val syncMutex = Mutex()
+    private var tableListenerRegistration: ListenerRegistration? = null
+    private var activeListeningTenant: String? = null
+    private var activeListeningBranch: String? = null
+    private val listenerScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    @Synchronized
+    private fun startRealtimeTableSync(tenantId: String, branchId: String) {
+        val cleanTenant = tenantId.trim().ifEmpty { "spiral-restaurant-ilpc" }
+        val cleanBranch = branchId.trim().ifEmpty { "main" }
+
+        if (tableListenerRegistration != null && activeListeningTenant == cleanTenant && activeListeningBranch == cleanBranch) {
+            return
+        }
+
+        stopRealtimeTableSync()
+        activeListeningTenant = cleanTenant
+        activeListeningBranch = cleanBranch
+
+        try {
+            val firestore = FirebaseConfig.firestore
+            val tablesCol = firestore.collection("restaurants").document(cleanTenant).collection("tables")
+
+            tableListenerRegistration = tablesCol.addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    android.util.Log.w("WaiterTableRepo", "Real-time table sync notice: ${error.message}")
+                    return@addSnapshotListener
+                }
+                if (snapshot == null) return@addSnapshotListener
+
+                listenerScope.launch {
+                    val validTables = mutableListOf<WaiterTable>()
+                    for (doc in snapshot.documents) {
+                        val data = doc.data ?: continue
+                        val table = TableParser.parse(data, doc.id) ?: continue
+
+                        // Cross-branch isolation
+                        if (cleanBranch.isNotEmpty() && cleanBranch != "*" && cleanBranch != "all") {
+                            if (!table.branchId.isNullOrEmpty() && !table.branchId.equals(cleanBranch, ignoreCase = true)) {
+                                continue
+                            }
+                        }
+                        validTables.add(table)
+                    }
+
+                    if (validTables.isNotEmpty()) {
+                        localDataSource.syncTables(
+                            tenantId = cleanTenant,
+                            branchId = cleanBranch,
+                            tables = validTables,
+                            isAuthoritativeComplete = true
+                        )
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+            // Non-fatal if Firebase isn't initialized (e.g. in test suites)
+        }
+    }
+
+    @Synchronized
+    private fun stopRealtimeTableSync() {
+        try {
+            tableListenerRegistration?.remove()
+        } catch (_: Throwable) {}
+        tableListenerRegistration = null
+        activeListeningTenant = null
+        activeListeningBranch = null
+    }
 
     override fun observeTables(tenantId: String, branchId: String): Flow<List<WaiterTable>> {
         require(tenantId.isNotBlank()) { "tenantId must not be blank" }
         require(branchId.isNotBlank()) { "branchId must not be blank" }
+        startRealtimeTableSync(tenantId.trim(), branchId.trim())
         return localDataSource.observeTables(tenantId.trim(), branchId.trim())
     }
 
@@ -36,6 +112,7 @@ class WaiterTableRepositoryImpl(
         require(tenantId.isNotBlank()) { "tenantId must not be blank" }
         require(branchId.isNotBlank()) { "branchId must not be blank" }
         require(tableId.isNotBlank()) { "tableId must not be blank" }
+        startRealtimeTableSync(tenantId.trim(), branchId.trim())
         return localDataSource.observeTable(tenantId.trim(), branchId.trim(), tableId.trim())
     }
 
@@ -81,6 +158,7 @@ class WaiterTableRepositoryImpl(
     }
 
     override suspend fun clearAllCache() {
+        stopRealtimeTableSync()
         localDataSource.clearAll()
     }
 
@@ -94,7 +172,7 @@ class WaiterTableRepositoryImpl(
         val validationErr = validateParams(tenantId, branchId, tableId)
         if (validationErr != null) return Result.failure(validationErr)
 
-        val result = remoteDataSource.claimTable(tableId.trim(), expectedVersion, idempotencyKey)
+        val result = remoteDataSource.claimTable(tableId.trim(), expectedVersion, idempotencyKey, tenantId.trim())
         if (result.isSuccess) {
             syncAfterMutation(tenantId.trim(), branchId.trim())
         }
@@ -112,7 +190,7 @@ class WaiterTableRepositoryImpl(
         val validationErr = validateParams(tenantId, branchId, tableId)
         if (validationErr != null) return Result.failure(validationErr)
 
-        val result = remoteDataSource.releaseTable(tableId.trim(), reason, expectedVersion, idempotencyKey)
+        val result = remoteDataSource.releaseTable(tableId.trim(), reason, expectedVersion, idempotencyKey, tenantId.trim())
         if (result.isSuccess) {
             syncAfterMutation(tenantId.trim(), branchId.trim())
         }
@@ -142,7 +220,8 @@ class WaiterTableRepositoryImpl(
             reservationId = reservationId,
             managerOverride = managerOverride,
             expectedVersion = expectedVersion,
-            idempotencyKey = idempotencyKey
+            idempotencyKey = idempotencyKey,
+            tenantId = tenantId.trim()
         )
         if (result.isSuccess) {
             syncAfterMutation(tenantId.trim(), branchId.trim())
@@ -167,7 +246,8 @@ class WaiterTableRepositoryImpl(
             targetWaiterId = targetWaiterId,
             targetWaiterName = targetWaiterName,
             expectedVersion = expectedVersion,
-            idempotencyKey = idempotencyKey
+            idempotencyKey = idempotencyKey,
+            tenantId = tenantId.trim()
         )
         if (result.isSuccess) {
             syncAfterMutation(tenantId.trim(), branchId.trim())
@@ -194,7 +274,8 @@ class WaiterTableRepositoryImpl(
             destinationWaiterName = destinationWaiterName,
             transferReason = transferReason,
             expectedVersion = expectedVersion,
-            idempotencyKey = idempotencyKey
+            idempotencyKey = idempotencyKey,
+            tenantId = tenantId.trim()
         )
         if (result.isSuccess) {
             syncAfterMutation(tenantId.trim(), branchId.trim())
@@ -219,7 +300,8 @@ class WaiterTableRepositoryImpl(
             cleaningDurationMinutes = cleaningDurationMinutes,
             managerOverride = managerOverride,
             expectedVersion = expectedVersion,
-            idempotencyKey = idempotencyKey
+            idempotencyKey = idempotencyKey,
+            tenantId = tenantId.trim()
         )
         if (result.isSuccess) {
             syncAfterMutation(tenantId.trim(), branchId.trim())
@@ -237,7 +319,7 @@ class WaiterTableRepositoryImpl(
         val validationErr = validateParams(tenantId, branchId, tableId)
         if (validationErr != null) return Result.failure(validationErr)
 
-        val result = remoteDataSource.markAvailable(tableId.trim(), expectedVersion, idempotencyKey)
+        val result = remoteDataSource.markAvailable(tableId.trim(), expectedVersion, idempotencyKey, tenantId.trim())
         if (result.isSuccess) {
             syncAfterMutation(tenantId.trim(), branchId.trim())
         }

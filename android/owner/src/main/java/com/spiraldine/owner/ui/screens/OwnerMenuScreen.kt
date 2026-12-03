@@ -18,9 +18,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.spiraldine.owner.data.model.CategoryRecord
 import com.spiraldine.owner.data.model.MenuItemRecord
 import com.spiraldine.owner.data.util.RevenueCalculator
@@ -281,14 +285,15 @@ fun OwnerMenuScreen(
                     }
                 }
 
-                // Category Chips Row
-                LazyRow(
+                // Category Chips Grid (Web-parity wrapping pills)
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(categoryList) { cat ->
+                    categoryList.forEach { cat ->
                         val isSelected = selectedCategory.equals(cat, ignoreCase = true)
                         Surface(
                             modifier = Modifier
@@ -566,10 +571,14 @@ private fun OwnerMenuItemCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top
             ) {
-                // Dish thumbnail / icon
+                // Dish photo thumbnail (with clean fallback icon)
+                val context = LocalContext.current
+                val resolvedImageUrl = item.image.trim().let { raw ->
+                    if (raw.startsWith("/")) "https://dine.spiralworld.in$raw" else raw
+                }
                 Box(
                     modifier = Modifier
-                        .size(56.dp)
+                        .size(64.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (isVeg) SuccessGreenLight else TerracottaOrangeLight),
                     contentAlignment = Alignment.Center
@@ -580,6 +589,17 @@ private fun OwnerMenuItemCard(
                         tint = if (isVeg) SuccessGreen else TerracottaOrange,
                         modifier = Modifier.size(26.dp)
                     )
+                    if (resolvedImageUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(resolvedImageUrl)
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = item.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.width(12.dp))

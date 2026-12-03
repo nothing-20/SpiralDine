@@ -9,6 +9,7 @@ export interface IServerSettleParams {
   billId: string;
   verificationResult: IPaymentVerificationResult;
   paymentAttemptId?: string;
+  coverId?: string;
 }
 
 const ACTIVE_KITCHEN_STATUSES = new Set([
@@ -39,7 +40,7 @@ export const serverBillingService = {
   settleVerifiedPayment: async (
     params: IServerSettleParams
   ): Promise<{ success: boolean; bill: IBill | null; alreadySettled: boolean }> => {
-    const { tenantId, orderId, billId, verificationResult, paymentAttemptId } = params;
+    const { tenantId, orderId, billId, verificationResult, paymentAttemptId, coverId } = params;
 
     const cleanBillId = billId.startsWith('BILL-') ? billId : `BILL-${billId}`;
     const restaurantRef = adminDb.collection('restaurants').doc(tenantId);
@@ -136,23 +137,95 @@ export const serverBillingService = {
         attemptExists = attemptSnap.exists;
       }
 
-      // 2. Transactional Writes (Atomic all-or-nothing)
-      const breakdown = buildPaymentBreakdown(method, bill.total);
+      // 2. Split Cover vs Full Bill Settlement
+      const existingSplits = Array.isArray(bill.splits) ? bill.splits : [];
+      const targetCover = coverId ? existingSplits.find((c) => c.coverId === coverId) : undefined;
+      if (targetCover && targetCover.isPaid) {
+        return {
+          alreadySettled: true,
+          settledBill: { ...bill, id: billSnap.id, billId: cleanBillId },
+          targetOrderId: bill.orderId || orderId,
+        };
+      }
+
+      const paidSliceAmount = targetCover ? targetCover.allocatedAmountCents : bill.total;
+      const prevMethods = bill.paymentMethods || { cash: 0, upi: 0, card: 0, wallet: 0 };
+      const addedBreakdown = buildPaymentBreakdown(method, paidSliceAmount);
+      const breakdown = targetCover
+        ? {
+            cash: (prevMethods.cash || 0) + addedBreakdown.cash,
+            upi: (prevMethods.upi || 0) + addedBreakdown.upi,
+            card: (prevMethods.card || 0) + addedBreakdown.card,
+            wallet: (prevMethods.wallet || 0) + addedBreakdown.wallet,
+          }
+        : addedBreakdown;
+
+      const updatedSplits = targetCover
+        ? existingSplits.map((c) =>
+            c.coverId === targetCover.coverId
+              ? {
+                  ...c,
+                  paidAmountCents: c.allocatedAmountCents,
+                  isPaid: true,
+                  paymentMethod: method,
+                  paymentRef: resolvedTxRef,
+                  paidAt: nowIso,
+                }
+              : c
+          )
+        : existingSplits;
+
+      const totalPaidAfter = targetCover
+        ? updatedSplits.filter((c) => c.isPaid).reduce((sum, c) => sum + c.allocatedAmountCents, 0)
+        : bill.total;
+      const remainingAfter = Math.max(0, bill.total - totalPaidAfter);
+      const isFullySettledNow = !targetCover || remainingAfter <= 0 || updatedSplits.every((c) => c.isPaid);
+
       const updatedBillData: Partial<IBill> = {
-        paymentStatus: 'paid',
+        paymentStatus: isFullySettledNow ? 'paid' : 'partially_paid',
         paymentMethod: method,
         paymentMethods: breakdown,
-        paidAt: nowIso,
         transactionRef: resolvedTxRef,
         processedBy: 'system-payment-gateway',
         processedByName,
         processedByRole: 'system',
-        notes: `Verified online payment via ${verificationResult.provider.toUpperCase()} (${
-          verificationResult.providerPaymentId || verificationResult.providerOrderId
-        })`,
+        ...(existingSplits.length > 0
+          ? {
+              splits: updatedSplits,
+              paidAmountCents: totalPaidAfter,
+              remainingAmountCents: remainingAfter,
+            }
+          : {}),
+        ...(isFullySettledNow ? { paidAt: nowIso } : {}),
+        notes: targetCover
+          ? `${targetCover.coverName} paid online via ${verificationResult.provider.toUpperCase()} (${
+              verificationResult.providerPaymentId || verificationResult.providerOrderId
+            })`
+          : `Verified online payment via ${verificationResult.provider.toUpperCase()} (${
+              verificationResult.providerPaymentId || verificationResult.providerOrderId
+            })`,
       };
 
       tx.update(billRef, updatedBillData);
+
+      if (attemptRef && attemptExists) {
+        tx.update(attemptRef, {
+          status: 'SUCCESS',
+          verificationStatus: 'verified',
+          providerPaymentId: verificationResult.providerPaymentId || '',
+          paymentMethod: method,
+          verifiedAt: nowIso,
+          updatedAt: nowIso,
+        });
+      }
+
+      if (!isFullySettledNow) {
+        return {
+          alreadySettled: false,
+          settledBill: { ...bill, ...updatedBillData, id: cleanBillId, billId: cleanBillId },
+          targetOrderId,
+        };
+      }
 
       const buildOrderUpdatePayload = (existingData: Record<string, unknown> | undefined) => {
         const currentStatus = String(existingData?.status || '').toUpperCase();

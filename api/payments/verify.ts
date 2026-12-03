@@ -130,6 +130,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       tenantId?: string;
       billId?: string;
       orderId?: string;
+      coverId?: string;
       amount?: number;
       currency?: string;
     };
@@ -204,18 +205,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
-      const expectedAmount = Number(attemptData.amount || billData.total);
-      const amountDiff = Math.abs(verificationResult.amountInCents - billData.total);
+      const coverId = attemptData.coverId;
+      const targetCover = coverId && Array.isArray((billData as any).splits)
+        ? (billData as any).splits.find((c: any) => c.coverId === coverId)
+        : null;
+      const expectedTargetAmount = targetCover
+        ? Number(targetCover.allocatedAmountCents)
+        : Number(attemptData.amount || billData.total);
+      const expectedAmount = Number(attemptData.amount || expectedTargetAmount);
+      const amountDiff = Math.abs(verificationResult.amountInCents - expectedTargetAmount);
       const attemptDiff = Math.abs(verificationResult.amountInCents - expectedAmount);
       if (amountDiff > 0 || attemptDiff > 0) {
         await attemptRef.update({
           status: 'FAILED',
           verificationStatus: 'failed',
-          failureReason: `Amount mismatch. Expected ${billData.total}, verified ${verificationResult.amountInCents}.`,
+          failureReason: `Amount mismatch. Expected ${expectedTargetAmount}, verified ${verificationResult.amountInCents}.`,
           updatedAt: new Date().toISOString(),
         });
         return res.status(400).json({
-          error: `Payment amount mismatch. Verified: ${verificationResult.amountInCents}, Expected: ${billData.total}`,
+          error: `Payment amount mismatch. Verified: ${verificationResult.amountInCents}, Expected: ${expectedTargetAmount}`,
           status: 'FAILED',
         });
       }
@@ -226,11 +234,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         billId,
         verificationResult,
         paymentAttemptId: providerOrderId,
+        coverId,
       });
 
       return res.status(200).json({
         success: true,
-        status: 'PAID',
+        status: settlement.bill?.paymentStatus === 'paid' ? 'PAID' : 'PARTIAL',
         bill: settlement.bill,
         paymentReference:
           verificationResult.paymentReference || verificationResult.providerPaymentId,

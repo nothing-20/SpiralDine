@@ -97,38 +97,62 @@ service cloud.firestore {
         billData.get('items', []) == get(orderDocPath).data.get('items', []);
     }
 
-    // Helper to verify staff settlement or order sync on a bill
+    // Helper to verify staff settlement or order sync on a bill, or authentic customer split selection on unpaid bill
     function isValidBillUpdate(tenantId) {
-      return isTenantStaff(tenantId) &&
-        resource.data.get('paymentStatus', 'pending') != 'paid' &&
+      return resource.data.get('paymentStatus', 'pending') != 'paid' &&
         // Immutable root identifiers: tenantId cannot be altered
         request.resource.data.get('tenantId', '') == tenantId &&
         (
-          // Path 1: Staff settlement (only settlement fields change, financials remain identical)
           (
+            isTenantStaff(tenantId) &&
+            (
+              // Path 1: Staff settlement (only settlement fields change, financials remain identical)
+              (
+                request.resource.data.get('total', 0) == resource.data.get('total', 0) &&
+                request.resource.data.get('subtotal', 0) == resource.data.get('subtotal', 0) &&
+                request.resource.data.get('tax', 0) == resource.data.get('tax', 0) &&
+                request.resource.data.get('serviceCharge', 0) == resource.data.get('serviceCharge', 0) &&
+                request.resource.data.get('discount', 0) == resource.data.get('discount', 0) &&
+                request.resource.data.get('items', []) == resource.data.get('items', []) &&
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                  'paymentStatus', 'paymentMethods', 'paymentMethod', 'paidAt',
+                  'processedBy', 'processedByName', 'processedByRole', 'invoiceNumber',
+                  'notes', 'transactionRef', 'updatedAt',
+                  'splits', 'isSplit', 'splitType', 'paidAmountCents', 'remainingAmountCents'
+                ])
+              ) ||
+              // Path 2: Staff general bill update (settlement or order sync)
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'items', 'subtotal', 'discount', 'discountType', 'discountPercent', 'discountLabel',
+                'tax', 'taxPercent', 'serviceCharge', 'serviceChargePercent', 'tip', 'roundOff',
+                'total', 'orderStatus', 'customerName', 'customerPhone', 'tableNumber', 'tableId',
+                'paymentStatus', 'paymentMethods', 'paymentMethod', 'paidAt',
+                'processedBy', 'processedByName', 'processedByRole', 'invoiceNumber',
+                'notes', 'transactionRef', 'updatedAt',
+                'splits', 'isSplit', 'splitType', 'paidAmountCents', 'remainingAmountCents',
+                'subtotalCents', 'taxCents', 'serviceChargeCents', 'discountCents', 'tipCents', 'totalCents',
+                'waiterId', 'waiterName', 'sessionId'
+              ]) ||
+              // Path 3: Manager / Owner discount or adjustment
+              isTenantManager(tenantId)
+            )
+          ) ||
+          // Path 4: Authentic diner configuring split options on their own unpaid bill (financials & paymentStatus strictly immutable)
+          (
+            isAuth() &&
+            resource.data.get('customerId', '') == request.auth.uid &&
+            resource.data.get('paidAmountCents', 0) == 0 &&
             request.resource.data.get('total', 0) == resource.data.get('total', 0) &&
             request.resource.data.get('subtotal', 0) == resource.data.get('subtotal', 0) &&
             request.resource.data.get('tax', 0) == resource.data.get('tax', 0) &&
             request.resource.data.get('serviceCharge', 0) == resource.data.get('serviceCharge', 0) &&
             request.resource.data.get('discount', 0) == resource.data.get('discount', 0) &&
             request.resource.data.get('items', []) == resource.data.get('items', []) &&
+            request.resource.data.get('paymentStatus', 'pending') == resource.data.get('paymentStatus', 'pending') &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'paymentStatus', 'paymentMethods', 'paymentMethod', 'paidAt',
-              'processedBy', 'processedByName', 'processedByRole', 'invoiceNumber',
-              'notes', 'transactionRef', 'updatedAt'
+              'splits', 'isSplit', 'splitType', 'remainingAmountCents', 'updatedAt'
             ])
-          ) ||
-          // Path 2: Staff general bill update (settlement or order sync)
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'items', 'subtotal', 'discount', 'discountType', 'discountPercent', 'discountLabel',
-            'tax', 'taxPercent', 'serviceCharge', 'serviceChargePercent', 'tip', 'roundOff',
-            'total', 'orderStatus', 'customerName', 'customerPhone', 'tableNumber', 'tableId',
-            'paymentStatus', 'paymentMethods', 'paymentMethod', 'paidAt',
-            'processedBy', 'processedByName', 'processedByRole', 'invoiceNumber',
-            'notes', 'transactionRef', 'updatedAt'
-          ]) ||
-          // Path 3: Manager / Owner discount or adjustment
-          isTenantManager(tenantId)
+          )
         );
     }
 
@@ -554,8 +578,17 @@ service cloud.firestore {
 
       // Customer Orders - customer/staff creation, customer cannot modify financials, paymentStatus, or paidAt
       match /orders/{orderId} {
-        // Secure order reads: authorized tenant staff or the authentic customer owning the order
-        allow read: if isTenantStaff(tenantId) || (
+        // Secure order reads:
+        // - `get` allows staff, owner UID, non-existent doc (returns exists=false instead of permission-denied),
+        //   or guest/walk-in QR orders tied to unauthenticated/guest sessions by exact orderId.
+        // - `list` strictly restricts queries to tenant staff or orders matching request.auth.uid.
+        allow get: if isTenantStaff(tenantId) || (
+          isAuth() && (
+            resource == null ||
+            resource.data.get('customerId', '') in ['', 'guest-uid', request.auth.uid]
+          )
+        );
+        allow list: if isTenantStaff(tenantId) || (
           isAuth() && resource.data.get('customerId', '') != '' && resource.data.get('customerId', '') == request.auth.uid
         );
         allow create: if (

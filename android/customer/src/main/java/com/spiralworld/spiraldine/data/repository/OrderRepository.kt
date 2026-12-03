@@ -11,6 +11,8 @@ import com.spiralworld.spiraldine.data.model.OrderHistoryState
 import com.spiralworld.spiraldine.data.model.OrderItemRecord
 import com.spiralworld.spiraldine.data.model.OrderRecord
 import com.spiralworld.spiraldine.data.model.BillRecord
+import com.spiralworld.spiraldine.data.model.CustomerCoverSplit
+import com.spiralworld.spiraldine.data.model.CustomerCoverSplitItem
 import com.spiralworld.spiraldine.data.model.ServiceRequestRecord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -220,8 +222,9 @@ class OrderRepository(
     ): Result<OrderRecord> {
         val nowIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date())
 
-        val itemsList = cartItems.map { ci ->
+        val itemsList = cartItems.mapIndexed { idx, ci ->
             val itmMap = mutableMapOf<String, Any>(
+                "orderItemId" to "item_${idx + 1}",
                 "itemId" to ci.item.id,
                 "name" to ci.item.name,
                 "count" to ci.count,
@@ -230,6 +233,10 @@ class OrderRepository(
                 "category" to ci.item.category,
                 "isVeg" to ci.item.isVeg
             )
+            if (ci.seatNumber != null && ci.seatNumber >= 1) {
+                itmMap["seatNumber"] = ci.seatNumber
+                itmMap["seatLabel"] = "Seat ${ci.seatNumber}"
+            }
             itmMap
         }
 
@@ -415,6 +422,9 @@ class OrderRepository(
                     put("pricePerUnit", ci.unitPrice)
                     put("notes", ci.notes.take(200))
                     put("category", ci.item.category)
+                    if (ci.seatNumber != null && ci.seatNumber >= 1) {
+                        put("seatNumber", ci.seatNumber)
+                    }
                 }
                 itemsJson.put(itm)
             }
@@ -1117,20 +1127,56 @@ class OrderRepository(
 
     private fun parseBillDocument(doc: DocumentSnapshot, defaultTenantId: String): BillRecord {
         val itemsRaw = doc.get("items") as? List<*>
-        val items = itemsRaw?.mapNotNull { itm ->
-            val m = itm as? Map<*, *> ?: return@mapNotNull null
+        val items = itemsRaw?.mapIndexedNotNull { idx, itm ->
+            val m = itm as? Map<*, *> ?: return@mapIndexedNotNull null
             val unitPrice = when (val p = m["pricePerUnit"] ?: m["price"] ?: m["unitPrice"]) {
                 is Number -> p.toDouble()
                 is String -> p.trim().toDoubleOrNull() ?: 0.0
                 else -> 0.0
             }
             OrderItemRecord(
+                orderItemId = (m["orderItemId"] as? String)?.takeIf { it.isNotBlank() }
+                    ?: (m["id"] as? String)?.takeIf { it.isNotBlank() }
+                    ?: "${doc.id}_item_$idx",
                 itemId = m["itemId"] as? String ?: m["id"] as? String ?: "",
                 name = m["name"] as? String ?: "",
                 count = (m["count"] as? Number)?.toInt() ?: (m["quantity"] as? Number)?.toInt() ?: 1,
                 pricePerUnit = unitPrice,
                 isVeg = m["isVeg"] as? Boolean ?: true,
-                notes = m["notes"] as? String ?: ""
+                notes = m["notes"] as? String ?: "",
+                seatNumber = (m["seatNumber"] as? Number)?.toInt()
+            )
+        } ?: emptyList()
+
+        val splitsRaw = doc.get("splits") as? List<*>
+        val splits = splitsRaw?.mapNotNull { s ->
+            val m = s as? Map<*, *> ?: return@mapNotNull null
+            val splitItemsRaw = m["items"] as? List<*>
+            val splitItems = splitItemsRaw?.mapNotNull { si ->
+                val sim = si as? Map<*, *> ?: return@mapNotNull null
+                CustomerCoverSplitItem(
+                    orderItemId = sim["orderItemId"] as? String ?: "",
+                    name = sim["name"] as? String ?: "Item",
+                    count = (sim["count"] as? Number)?.toInt() ?: 1,
+                    unitPriceCents = (sim["unitPriceCents"] as? Number)?.toLong() ?: 0L,
+                    totalPriceCents = (sim["totalPriceCents"] as? Number)?.toLong() ?: 0L,
+                    seatNumber = (sim["seatNumber"] as? Number)?.toInt()
+                )
+            } ?: emptyList()
+            val itemIds = (m["itemIds"] as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
+            CustomerCoverSplit(
+                coverId = m["coverId"] as? String ?: "",
+                coverNumber = (m["coverNumber"] as? Number)?.toInt() ?: 1,
+                coverName = m["coverName"] as? String ?: "Guest",
+                seatNumber = (m["seatNumber"] as? Number)?.toInt(),
+                allocatedAmountCents = (m["allocatedAmountCents"] as? Number)?.toLong() ?: 0L,
+                paidAmountCents = (m["paidAmountCents"] as? Number)?.toLong() ?: 0L,
+                isPaid = m["isPaid"] as? Boolean ?: false,
+                paymentMethod = m["paymentMethod"] as? String,
+                paymentRef = m["paymentRef"] as? String,
+                paidAt = m["paidAt"] as? String,
+                itemIds = itemIds,
+                items = splitItems
             )
         } ?: emptyList()
 
@@ -1159,9 +1205,88 @@ class OrderRepository(
             orderStatus = doc.getString("orderStatus") ?: "DINING_COMPLETED",
             paymentStatus = doc.getString("paymentStatus") ?: "pending",
             paymentMethod = doc.getString("paymentMethod") ?: "",
+            isSplit = doc.getBoolean("isSplit") ?: splits.isNotEmpty(),
+            splitType = doc.getString("splitType"),
+            splits = splits,
+            paidAmountCents = (doc.get("paidAmountCents") as? Number)?.toLong() ?: 0L,
+            remainingAmountCents = (doc.get("remainingAmountCents") as? Number)?.toLong(),
             createdAt = doc.getString("createdAt") ?: "",
             paidAt = doc.getString("paidAt")
         )
+    }
+
+    suspend fun applyBillSplit(
+        tenantId: String,
+        orderId: String,
+        splitType: String,
+        splits: List<CustomerCoverSplit>,
+        totalBillCents: Long
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val billId = if (orderId.startsWith("BILL-", ignoreCase = true)) orderId else "BILL-$orderId"
+            val nowIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(Date())
+            val splitMaps = splits.map { s ->
+                hashMapOf(
+                    "coverId" to s.coverId,
+                    "coverNumber" to s.coverNumber,
+                    "coverName" to s.coverName,
+                    "seatNumber" to s.seatNumber,
+                    "allocatedAmountCents" to s.allocatedAmountCents,
+                    "paidAmountCents" to s.paidAmountCents,
+                    "isPaid" to s.isPaid,
+                    "itemIds" to s.itemIds,
+                    "items" to s.items.map { itm ->
+                        hashMapOf(
+                            "orderItemId" to itm.orderItemId,
+                            "name" to itm.name,
+                            "count" to itm.count,
+                            "unitPriceCents" to itm.unitPriceCents,
+                            "totalPriceCents" to itm.totalPriceCents,
+                            "seatNumber" to itm.seatNumber
+                        )
+                    }
+                )
+            }
+            firestore.collection("restaurants").document(tenantId)
+                .collection("bills").document(billId)
+                .update(
+                    mapOf(
+                        "isSplit" to true,
+                        "splitType" to splitType,
+                        "splits" to splitMaps,
+                        "remainingAmountCents" to totalBillCents.coerceAtLeast(0L),
+                        "updatedAt" to nowIso
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun clearBillSplit(
+        tenantId: String,
+        orderId: String,
+        totalBillCents: Long
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val billId = if (orderId.startsWith("BILL-", ignoreCase = true)) orderId else "BILL-$orderId"
+            val nowIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(Date())
+            firestore.collection("restaurants").document(tenantId)
+                .collection("bills").document(billId)
+                .update(
+                    mapOf(
+                        "isSplit" to false,
+                        "splitType" to null,
+                        "splits" to emptyList<Any>(),
+                        "remainingAmountCents" to totalBillCents.coerceAtLeast(0L),
+                        "updatedAt" to nowIso
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 }
 

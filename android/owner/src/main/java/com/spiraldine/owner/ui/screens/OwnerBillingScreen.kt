@@ -2,16 +2,17 @@ package com.spiraldine.owner.ui.screens
 
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -24,19 +25,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.spiraldine.owner.data.model.OrderRecord
+import com.spiraldine.owner.data.model.OwnerCoverSplit
+import com.spiraldine.owner.data.model.OwnerCoverSplitItem
 import com.spiraldine.owner.data.model.RefundRecord
 import com.spiraldine.owner.data.model.ShiftRecord
 import com.spiraldine.owner.data.model.TransactionRecord
 import com.spiraldine.owner.data.util.RevenueCalculator
 import com.spiraldine.owner.theme.*
 import com.spiraldine.owner.ui.components.OwnerCard
+import java.util.Locale
+import kotlin.math.roundToLong
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun OwnerBillingScreen(
     orders: List<OrderRecord>,
@@ -47,6 +54,7 @@ fun OwnerBillingScreen(
     onOpenShift: (Double, String) -> Unit,
     onCloseShift: (Double, String) -> Unit,
     onSettleBill: (String, String) -> Unit,
+    onSaveBillSplit: (String, String?, List<OwnerCoverSplit>, Long) -> Unit = { _, _, _, _ -> },
     onProcessRefund: (String, Double, String, String) -> Unit
 ) {
     var activeTab by remember { mutableStateOf("queue") } // queue, open_bills, paid_bills, refunds, transactions, shifts, summary
@@ -61,14 +69,33 @@ fun OwnerBillingScreen(
 
     val activeShift = shifts.firstOrNull { it.status == "OPEN" }
 
-    // Computed financial metrics
-    val paidOrders = orders.filter { it.paymentStatus.equals("paid", true) || it.status.equals("COMPLETED", true) }
-    val openOrders = orders.filter { !it.paymentStatus.equals("paid", true) && !it.status.equals("CANCELLED", true) && !it.status.equals("REFUNDED", true) }
+    // Computed financial metrics (strictly aligned with Web OwnerBilling.tsx & Asia/Kolkata today)
+    val paidOrders = remember(orders) {
+        orders.filter {
+            !it.status.equals("CANCELLED", true) &&
+                !it.status.equals("REFUNDED", true) &&
+                !it.status.equals("ARCHIVED", true) &&
+                RevenueCalculator.isPaidOrCompletedOrder(it.status, it.paymentStatus)
+        }.sortedByDescending { RevenueCalculator.parseDate(it.createdAt)?.time ?: 0L }
+    }
+    val openOrders = remember(orders) {
+        orders.filter {
+            !it.paymentStatus.equals("paid", true) &&
+                !it.status.equals("COMPLETED", true) &&
+                !it.status.equals("CANCELLED", true) &&
+                !it.status.equals("REFUNDED", true) &&
+                !it.status.equals("ARCHIVED", true) &&
+                !it.paymentStatus.equals("refunded", true)
+        }
+    }
+    val todayPaidOrders = remember(paidOrders) {
+        paidOrders.filter { RevenueCalculator.isTodayInTimezone(it.createdAt) }
+    }
 
-    val todayGrossRevenue = paidOrders.sumOf { it.total }
-    val todayTax = paidOrders.sumOf { it.tax }
-    val todayDiscounts = paidOrders.sumOf { it.discount }
-    val avgBillValue = if (paidOrders.isNotEmpty()) todayGrossRevenue / paidOrders.size else 0.0
+    val todayGrossRevenue = todayPaidOrders.sumOf { it.total }
+    val todayTax = todayPaidOrders.sumOf { it.tax }
+    val todayDiscounts = todayPaidOrders.sumOf { it.discount }
+    val avgBillValue = if (todayPaidOrders.isNotEmpty()) todayGrossRevenue / todayPaidOrders.size else 0.0
 
     Scaffold(
         topBar = {
@@ -125,53 +152,87 @@ fun OwnerBillingScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // 1. Financial KPI Cards Row
-            Row(
+            // 1. Web-Parity 2x2 Financial KPI Grid (no horizontal scrolling)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                BillingKpiCard(title = "Today's Revenue", value = RevenueCalculator.formatPaise(todayGrossRevenue), icon = Icons.Default.CurrencyRupee, color = TerracottaOrange)
-                BillingKpiCard(title = "Tax Collected", value = RevenueCalculator.formatPaise(todayTax), icon = Icons.Default.ReceiptLong, color = InfoBlue)
-                BillingKpiCard(title = "Discounts", value = RevenueCalculator.formatPaise(todayDiscounts), icon = Icons.Default.Loyalty, color = WarningYellow)
-                BillingKpiCard(title = "Avg Bill Value", value = RevenueCalculator.formatPaise(avgBillValue), icon = Icons.Default.BarChart, color = SuccessGreen)
-            }
-
-            // 2. Tab Navigation Bar
-            val tabs = listOf(
-                "queue" to "Live Queue (${openOrders.count { it.status == "DINING" || it.status == "PREPARING" }})",
-                "open_bills" to "Open Bills (${openOrders.size})",
-                "paid_bills" to "Paid Bills (${paidOrders.size})",
-                "refunds" to "Refunds (${refunds.size})",
-                "transactions" to "Transactions (${transactions.size})",
-                "shifts" to "Shift Reports",
-                "summary" to "Sales Summary"
-            )
-
-            ScrollableTabRow(
-                selectedTabIndex = tabs.indexOfFirst { it.first == activeTab }.coerceAtLeast(0),
-                containerColor = SurfaceWhite,
-                contentColor = TerracottaOrange,
-                edgePadding = 16.dp,
-                divider = { Divider(color = DividerStroke) }
-            ) {
-                tabs.forEach { (key, label) ->
-                    Tab(
-                        selected = activeTab == key,
-                        onClick = { activeTab = key },
-                        text = {
-                            Text(
-                                label,
-                                fontSize = 12.sp,
-                                fontWeight = if (activeTab == key) FontWeight.Bold else FontWeight.Normal,
-                                color = if (activeTab == key) TerracottaOrange else TextSecondary
-                            )
-                        }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BillingKpiCard(
+                        title = "Today's Revenue",
+                        value = RevenueCalculator.formatPaise(todayGrossRevenue),
+                        icon = Icons.Default.CurrencyRupee,
+                        color = TerracottaOrange,
+                        modifier = Modifier.weight(1f)
+                    )
+                    BillingKpiCard(
+                        title = "Tax Collected",
+                        value = RevenueCalculator.formatPaise(todayTax),
+                        icon = Icons.Default.ReceiptLong,
+                        color = InfoBlue,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BillingKpiCard(
+                        title = "Discounts",
+                        value = RevenueCalculator.formatPaise(todayDiscounts),
+                        icon = Icons.Default.Loyalty,
+                        color = WarningYellow,
+                        modifier = Modifier.weight(1f)
+                    )
+                    BillingKpiCard(
+                        title = "Avg Bill Value",
+                        value = RevenueCalculator.formatPaise(avgBillValue),
+                        icon = Icons.Default.BarChart,
+                        color = SuccessGreen,
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
+
+            // 2. Mobile-Friendly Wrapping Tab Pills (matching Web Billing Desk)
+            val tabs = listOf(
+                "queue" to "Queue (${openOrders.size})",
+                "open_bills" to "Open (${openOrders.size})",
+                "paid_bills" to "Paid (${paidOrders.size})",
+                "refunds" to "Refunds (${refunds.size})",
+                "transactions" to "Txns (${transactions.size})",
+                "shifts" to "Shifts",
+                "summary" to "Summary"
+            )
+
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SurfaceWhite)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                tabs.forEach { (key, label) ->
+                    val selected = activeTab == key
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) TerracottaOrange else CreamBeige,
+                        border = BorderStroke(1.dp, if (selected) TerracottaOrange else BorderLight),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { activeTab = key }
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (selected) Color.White else TextPrimary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(color = DividerStroke)
 
             // Search filter for lists
             if (activeTab != "shifts" && activeTab != "summary") {
@@ -263,7 +324,8 @@ fun OwnerBillingScreen(
                     }
                     "summary" -> {
                         BillingSalesSummaryView(
-                            paidOrders = paidOrders,
+                            todayPaidOrders = todayPaidOrders,
+                            allPaidOrders = paidOrders,
                             totalRevenue = todayGrossRevenue,
                             tax = todayTax,
                             discounts = todayDiscounts
@@ -289,7 +351,7 @@ fun OwnerBillingScreen(
     if (showCloseShiftDialog && activeShift != null) {
         CloseShiftDialog(
             activeShift = activeShift,
-            currentSales = todayGrossRevenue,
+            currentSales = todayGrossRevenue / 100.0,
             onDismiss = { showCloseShiftDialog = false },
             onConfirm = { actualCash, notes ->
                 onCloseShift(actualCash, notes)
@@ -298,7 +360,7 @@ fun OwnerBillingScreen(
         )
     }
 
-    // Checkout / Settle Bill Dialog
+    // Checkout / Settle Bill + 4-Mode Split Bill Dialog
     if (selectedOrderForCheckout != null) {
         CheckoutBillDialog(
             order = selectedOrderForCheckout!!,
@@ -306,6 +368,12 @@ fun OwnerBillingScreen(
             onSettle = { mode ->
                 onSettleBill(selectedOrderForCheckout!!.id, mode)
                 selectedOrderForCheckout = null
+            },
+            onSaveSplit = { splitType, splits, totalCents ->
+                onSaveBillSplit(selectedOrderForCheckout!!.id, splitType, splits, totalCents)
+                if (splits.isNotEmpty() && splits.all { it.isPaid }) {
+                    selectedOrderForCheckout = null
+                }
             }
         )
     }
@@ -332,12 +400,18 @@ fun OwnerBillingScreen(
 }
 
 @Composable
-fun BillingKpiCard(title: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color) {
+fun BillingKpiCard(
+    title: String,
+    value: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = SurfaceWhite,
         border = androidx.compose.foundation.BorderStroke(1.dp, DividerStroke),
-        modifier = Modifier.width(135.dp)
+        modifier = modifier
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
@@ -362,6 +436,7 @@ fun BillingKpiCard(title: String, value: String, icon: androidx.compose.ui.graph
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OrdersBillingList(
     orders: List<OrderRecord>,
@@ -382,52 +457,100 @@ fun OrdersBillingList(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(orders, key = { it.id }) { order ->
+                val rawOrderNum = order.orderNumber.ifBlank { "#${order.id.takeLast(6).uppercase()}" }
+                val cleanOrderNum = if (rawOrderNum.length > 22) {
+                    "ORD-…${rawOrderNum.takeLast(8).uppercase()}"
+                } else {
+                    rawOrderNum
+                }
                 OwnerCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.Top
                         ) {
-                            Column {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
                                     Text(
-                                        if (order.orderNumber.isNotBlank()) order.orderNumber else "#${order.id.takeLast(6).uppercase()}",
+                                        text = cleanOrderNum,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
-                                        color = TextPrimary
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Surface(
                                         color = TerracottaOrangeLight,
                                         shape = RoundedCornerShape(6.dp)
                                     ) {
                                         Text(
-                                            if (order.tableNumber.isNotBlank()) "Table ${order.tableNumber}" else order.diningOption,
+                                            text = if (order.tableNumber.isNotBlank()) "Table ${order.tableNumber}" else order.diningOption,
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = TerracottaOrange,
+                                            maxLines = 1,
+                                            softWrap = false,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
                                     }
+                                    if (order.isSplit || order.splits.isNotEmpty()) {
+                                        val paidCnt = order.splits.count { it.isPaid }
+                                        val splitLabel = when ((order.splitType ?: "").uppercase()) {
+                                            "EQUAL" -> "Equal"
+                                            "BY_ITEM" -> "Item"
+                                            "CUSTOM_AMOUNT" -> "Custom"
+                                            "BY_SEAT" -> "Seat"
+                                            else -> "Split"
+                                        }
+                                        Surface(
+                                            color = InfoBlueLight,
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
+                                            Text(
+                                                text = "Split · $splitLabel ($paidCnt/${order.splits.size})",
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = InfoBlue,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
                                 }
                                 Text(
-                                    "${order.items.size} items • ${order.paymentMethod}",
+                                    text = "${order.items.size} items • ${order.paymentMethod}",
                                     fontSize = 11.sp,
-                                    color = TextSecondary
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    RevenueCalculator.formatPaise(order.total),
+                                    text = RevenueCalculator.formatPaise(order.total),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Black,
-                                    color = TextPrimary
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                                 Text(
-                                    order.paymentStatus.uppercase(),
+                                    text = order.paymentStatus.uppercase(),
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     color = if (order.paymentStatus.equals("paid", true)) SuccessGreen else WarningYellow
                                 )
                             }
@@ -471,7 +594,11 @@ fun OrdersBillingList(
                                     ) {
                                         Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(13.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Settle Bill", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            if (order.isSplit || order.splits.isNotEmpty()) "Split / Settle" else "Settle & Split",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
                                 }
                             }
@@ -505,16 +632,22 @@ fun RefundsListView(refunds: List<RefundRecord>) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Text("Refund #${rf.id.takeLast(6).uppercase()}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                            Text("Order: ${rf.orderId} • Reason: ${rf.reason}", fontSize = 11.sp, color = TextSecondary)
-                            Text("Processed by: ${rf.processedBy}", fontSize = 10.sp, color = TextSecondary)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp)
+                        ) {
+                            Text("Refund #${rf.id.takeLast(6).uppercase()}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Order: ${rf.orderId} • Reason: ${rf.reason}", fontSize = 11.sp, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("Processed by: ${rf.processedBy}", fontSize = 10.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Text(
                             "- ${RevenueCalculator.formatPaise(rf.amount)}",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Black,
-                            color = DangerRed
+                            color = DangerRed,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -545,13 +678,19 @@ fun TransactionsListView(transactions: List<TransactionRecord>) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Text(tx.invoiceNumber.ifBlank { "TX-${tx.id.takeLast(6).uppercase()}" }, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                            Text("${tx.tableNumber} • Method: ${tx.paymentMethod.uppercase()}", fontSize = 11.sp, color = TextSecondary)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp)
+                        ) {
+                            val rawInv = tx.invoiceNumber.ifBlank { "TX-${tx.id.takeLast(6).uppercase()}" }
+                            val displayInv = if (rawInv.length > 22) "INV-…${rawInv.takeLast(8).uppercase()}" else rawInv
+                            Text(displayInv, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${tx.tableNumber} • Method: ${tx.paymentMethod.uppercase()}", fontSize = 11.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(RevenueCalculator.formatPaise(tx.total), fontSize = 13.sp, fontWeight = FontWeight.Black, color = TextPrimary)
-                            Text(tx.paymentStatus.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (tx.paymentStatus == "paid") SuccessGreen else WarningYellow)
+                            Text(RevenueCalculator.formatPaise(tx.total), fontSize = 13.sp, fontWeight = FontWeight.Black, color = TextPrimary, maxLines = 1, softWrap = false)
+                            Text(tx.paymentStatus.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, color = if (tx.paymentStatus == "paid") SuccessGreen else WarningYellow)
                         }
                     }
                 }
@@ -641,15 +780,20 @@ fun ShiftReportsListView(
 
 @Composable
 fun BillingSalesSummaryView(
-    paidOrders: List<OrderRecord>,
+    todayPaidOrders: List<OrderRecord>,
+    allPaidOrders: List<OrderRecord>,
     totalRevenue: Double,
     tax: Double,
     discounts: Double
 ) {
-    val cashSales = paidOrders.filter { it.paymentMethod.contains("cash", true) }.sumOf { it.total }
-    val upiSales = paidOrders.filter { it.paymentMethod.contains("upi", true) }.sumOf { it.total }
-    val cardSales = paidOrders.filter { it.paymentMethod.contains("card", true) }.sumOf { it.total }
+    val cashSales = todayPaidOrders.filter { it.paymentMethod.contains("cash", true) }.sumOf { it.total }
+    val upiSales = todayPaidOrders.filter { it.paymentMethod.contains("upi", true) }.sumOf { it.total }
+    val cardSales = todayPaidOrders.filter { it.paymentMethod.contains("card", true) }.sumOf { it.total }
     val otherSales = (totalRevenue - cashSales - upiSales - cardSales).coerceAtLeast(0.0)
+
+    val allTimeRev = allPaidOrders.sumOf { it.total }
+    val allTimeTax = allPaidOrders.sumOf { it.tax }
+    val allTimeDisc = allPaidOrders.sumOf { it.discount }
 
     Column(
         modifier = Modifier
@@ -660,18 +804,18 @@ fun BillingSalesSummaryView(
     ) {
         OwnerCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Sales Summary Breakdown", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                Text("Today's Sales Breakdown (${todayPaidOrders.size} Paid)", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 Spacer(modifier = Modifier.height(10.dp))
-                SummaryLine("Gross Revenue", RevenueCalculator.formatPaise(totalRevenue), isBold = true)
+                SummaryLine("Today's Gross Revenue", RevenueCalculator.formatPaise(totalRevenue), isBold = true)
                 SummaryLine("GST / Tax Collected", RevenueCalculator.formatPaise(tax))
                 SummaryLine("Discounts Deducted", "- ${RevenueCalculator.formatPaise(discounts)}")
-                SummaryLine("Net Sales", RevenueCalculator.formatPaise(totalRevenue - tax), isBold = true)
+                SummaryLine("Today's Net Sales", RevenueCalculator.formatPaise((totalRevenue - tax).coerceAtLeast(0.0)), isBold = true)
             }
         }
 
         OwnerCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Payment Method Tender Breakdown", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                Text("Today's Tender Breakdown", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 Spacer(modifier = Modifier.height(10.dp))
                 SummaryLine("UPI / Digital", RevenueCalculator.formatPaise(upiSales))
                 SummaryLine("Cash", RevenueCalculator.formatPaise(cashSales))
@@ -679,6 +823,16 @@ fun BillingSalesSummaryView(
                 if (otherSales > 0) {
                     SummaryLine("Other Modes", RevenueCalculator.formatPaise(otherSales))
                 }
+            }
+        }
+
+        OwnerCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text("All-Time Paid Ledger (${allPaidOrders.size} Bills)", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                Spacer(modifier = Modifier.height(10.dp))
+                SummaryLine("Historical Gross Revenue", RevenueCalculator.formatPaise(allTimeRev), isBold = true)
+                SummaryLine("Historical Tax Collected", RevenueCalculator.formatPaise(allTimeTax))
+                SummaryLine("Historical Discounts", "- ${RevenueCalculator.formatPaise(allTimeDisc)}")
             }
         }
     }
@@ -786,20 +940,299 @@ fun CloseShiftDialog(activeShift: ShiftRecord, currentSales: Double, onDismiss: 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CheckoutBillDialog(order: OrderRecord, onDismiss: () -> Unit, onSettle: (String) -> Unit) {
+fun CheckoutBillDialog(
+    order: OrderRecord,
+    onDismiss: () -> Unit,
+    onSettle: (String) -> Unit,
+    onSaveSplit: (String?, List<OwnerCoverSplit>, Long) -> Unit = { _, _, _ -> }
+) {
     var selectedMethod by remember { mutableStateOf("UPI") }
+    val totalCents = remember(order.total) {
+        val raw = order.total
+        if (raw >= 1000.0 && raw % 1.0 == 0.0) raw.roundToLong() else (raw * 100.0).roundToLong()
+    }.coerceAtLeast(0L)
+
+    var splitMode by remember(order.id) { mutableStateOf<String?>(order.splitType) }
+    var activeEditor by remember(order.id) { mutableStateOf<String?>(null) }
+    var activeSplits by remember(order.id) { mutableStateOf(order.splits) }
+    var selectedCoverId by remember(order.id) { mutableStateOf(order.splits.firstOrNull { !it.isPaid }?.coverId) }
+    var equalCount by remember(order.id) { mutableIntStateOf(2) }
+    var customInputs by remember(order.id, totalCents) {
+        val half = totalCents / 2L
+        val other = totalCents - half
+        mutableStateOf(listOf(String.format(Locale.US, "%.2f", half / 100.0), String.format(Locale.US, "%.2f", other / 100.0)))
+    }
+    val itemKeys = remember(order.items) {
+        order.items.mapIndexed { idx, it -> it.orderItemId.ifBlank { "${order.id}_item_$idx" } to it }
+    }
+    var itemToGuest by remember(order.id) {
+        mutableStateOf(itemKeys.mapIndexed { idx, p -> p.first to (idx % 2) }.toMap())
+    }
+    var seatByItem by remember(order.id) {
+        mutableStateOf(itemKeys.mapIndexed { idx, p -> p.first to (p.second.seatNumber ?: ((idx % 2) + 1)) }.toMap())
+    }
+
+    val customCents = customInputs.map { ((it.toDoubleOrNull() ?: 0.0) * 100.0).roundToLong().coerceAtLeast(0L) }
+    val customRem = totalCents - customCents.sum()
+    val selectedCover = activeSplits.firstOrNull { it.coverId == selectedCoverId && !it.isPaid }
 
     Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(16.dp), color = SurfaceWhite, modifier = Modifier.padding(16.dp)) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Settle Bill", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextPrimary)
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = SurfaceWhite,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(8.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(18.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Settle & Split Bill", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = TextPrimary)
+                    Text("Table ${order.tableNumber}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ForestGreen)
+                }
+
                 Text(
-                    "Table ${order.tableNumber} • Amount: ${RevenueCalculator.formatPaise(order.total)}",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
+                    text = if (selectedCover != null) {
+                        "${selectedCover.coverName}: ₹${String.format(Locale.US, "%.2f", selectedCover.allocatedAmountCents / 100.0)} (of ${RevenueCalculator.formatPaise(order.total)})"
+                    } else {
+                        "Total Amount: ${RevenueCalculator.formatPaise(order.total)}"
+                    },
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Black,
                     color = TerracottaOrange
                 )
+
+                // 4-Mode Split Selector (Single, Equal, By Item, Custom, By Seat)
+                Text("Split Bill Mode", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    @Composable
+                    fun ModeBtn(label: String, active: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (active) ForestGreen else CreamBeige,
+                            border = BorderStroke(1.dp, if (active) ForestGreen else BorderLight),
+                            modifier = Modifier.clickable(enabled = enabled, onClick = onClick)
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (!enabled) TextMuted else if (active) SurfaceWhite else TextPrimary,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+
+                    ModeBtn("Single", activeSplits.isEmpty() && activeEditor == null) {
+                        activeEditor = null
+                        splitMode = null
+                        activeSplits = emptyList()
+                        selectedCoverId = null
+                        onSaveSplit(null, emptyList(), totalCents)
+                    }
+                    ModeBtn("Equal", activeEditor == "EQUAL" || (splitMode == "EQUAL" && activeEditor == null)) {
+                        activeEditor = if (activeEditor == "EQUAL") null else "EQUAL"
+                    }
+                    ModeBtn("By Item", activeEditor == "BY_ITEM" || (splitMode == "BY_ITEM" && activeEditor == null), enabled = itemKeys.size >= 2) {
+                        activeEditor = if (activeEditor == "BY_ITEM") null else "BY_ITEM"
+                    }
+                    ModeBtn("Custom", activeEditor == "CUSTOM_AMOUNT" || (splitMode == "CUSTOM_AMOUNT" && activeEditor == null)) {
+                        activeEditor = if (activeEditor == "CUSTOM_AMOUNT") null else "CUSTOM_AMOUNT"
+                    }
+                    ModeBtn("By Seat", activeEditor == "BY_SEAT" || (splitMode == "BY_SEAT" && activeEditor == null), enabled = itemKeys.size >= 2) {
+                        activeEditor = if (activeEditor == "BY_SEAT") null else "BY_SEAT"
+                    }
+                }
+
+                when (activeEditor) {
+                    "EQUAL" -> {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(2, 3, 4, 5).forEach { n ->
+                                FilterChip(selected = equalCount == n, onClick = { equalCount = n }, label = { Text("$n Guests", fontSize = 11.sp) })
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                val base = totalCents / equalCount
+                                val rem = totalCents % equalCount
+                                val created = (0 until equalCount).map { i ->
+                                    OwnerCoverSplit("COVER-${order.id}-${i + 1}", i + 1, "Guest ${i + 1}", allocatedAmountCents = base + if (i < rem) 1L else 0L)
+                                }
+                                activeSplits = created
+                                splitMode = "EQUAL"
+                                selectedCoverId = created.firstOrNull()?.coverId
+                                activeEditor = null
+                                onSaveSplit("EQUAL", created, totalCents)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Apply Equal Split ($equalCount)", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                    }
+                    "BY_ITEM" -> {
+                        itemKeys.forEach { (k, itm) ->
+                            val gIdx = itemToGuest[k] ?: 0
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("${itm.name} ×${itm.quantity}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    listOf(0, 1, 2).forEach { g ->
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = if (gIdx == g) TerracottaOrange else CreamBeige,
+                                            modifier = Modifier.clickable { itemToGuest = itemToGuest + (k to g) }
+                                        ) {
+                                            Text("G${g + 1}", fontSize = 10.sp, color = if (gIdx == g) SurfaceWhite else TextPrimary, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        val grouped = itemKeys.groupBy { itemToGuest[it.first] ?: 0 }
+                        Button(
+                            onClick = {
+                                val sorted = grouped.keys.sorted()
+                                val itemTotals = itemKeys.sumOf { (_, itm) -> ((if (itm.price > 1000.0) itm.price else itm.price * 100.0) * itm.quantity).roundToLong() }.coerceAtLeast(1L)
+                                var run = 0L
+                                val created = sorted.mapIndexed { idx, g ->
+                                    val lst = grouped[g].orEmpty()
+                                    val sub = lst.sumOf { (_, itm) -> ((if (itm.price > 1000.0) itm.price else itm.price * 100.0) * itm.quantity).roundToLong() }
+                                    val alloc = if (idx == sorted.lastIndex) (totalCents - run).coerceAtLeast(0L) else ((sub.toDouble() / itemTotals.toDouble()) * totalCents).roundToLong()
+                                    run += alloc
+                                    OwnerCoverSplit(
+                                        coverId = "COVER-${order.id}-${idx + 1}",
+                                        coverNumber = idx + 1,
+                                        coverName = "Guest ${g + 1}",
+                                        allocatedAmountCents = alloc,
+                                        itemIds = lst.map { it.first },
+                                        items = lst.map { (k, itm) -> OwnerCoverSplitItem(k, itm.name, itm.quantity, 0L, 0L) }
+                                    )
+                                }
+                                activeSplits = created
+                                splitMode = "BY_ITEM"
+                                selectedCoverId = created.firstOrNull()?.coverId
+                                activeEditor = null
+                                onSaveSplit("BY_ITEM", created, totalCents)
+                            },
+                            enabled = grouped.size >= 2,
+                            colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Apply Item-wise Split", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                    }
+                    "CUSTOM_AMOUNT" -> {
+                        customInputs.forEachIndexed { idx, v ->
+                            OutlinedTextField(
+                                value = v,
+                                onValueChange = { nv -> customInputs = customInputs.toMutableList().apply { this[idx] = nv } },
+                                label = { Text("Share ${idx + 1} (₹)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        Text(
+                            text = if (customRem == 0L) "✓ Total balanced cleanly" else "Difference: ₹${String.format(Locale.US, "%.2f", kotlin.math.abs(customRem) / 100.0)}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (customRem == 0L) SuccessGreen else ErrorRed
+                        )
+                        Button(
+                            onClick = {
+                                val created = customCents.mapIndexed { i, amt ->
+                                    OwnerCoverSplit("COVER-${order.id}-${i + 1}", i + 1, "Share ${i + 1}", allocatedAmountCents = amt)
+                                }
+                                activeSplits = created
+                                splitMode = "CUSTOM_AMOUNT"
+                                selectedCoverId = created.firstOrNull()?.coverId
+                                activeEditor = null
+                                onSaveSplit("CUSTOM_AMOUNT", created, totalCents)
+                            },
+                            enabled = customRem == 0L && customCents.all { it > 0L },
+                            colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Apply Custom Split", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                    }
+                    "BY_SEAT" -> {
+                        itemKeys.forEach { (k, itm) ->
+                            val curSeat = seatByItem[k] ?: 1
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("${itm.name} ×${itm.quantity}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    listOf(1, 2, 3, 4).forEach { sNum ->
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = if (curSeat == sNum) ForestGreen else CreamBeige,
+                                            modifier = Modifier.clickable { seatByItem = seatByItem + (k to sNum) }
+                                        ) {
+                                            Text("S$sNum", fontSize = 10.sp, color = if (curSeat == sNum) SurfaceWhite else TextPrimary, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        val seatGrouped = itemKeys.groupBy { seatByItem[it.first] ?: 1 }
+                        Button(
+                            onClick = {
+                                val sorted = seatGrouped.keys.sorted()
+                                val itemTotals = itemKeys.sumOf { (_, itm) -> ((if (itm.price > 1000.0) itm.price else itm.price * 100.0) * itm.quantity).roundToLong() }.coerceAtLeast(1L)
+                                var run = 0L
+                                val created = sorted.mapIndexed { idx, sNum ->
+                                    val lst = seatGrouped[sNum].orEmpty()
+                                    val sub = lst.sumOf { (_, itm) -> ((if (itm.price > 1000.0) itm.price else itm.price * 100.0) * itm.quantity).roundToLong() }
+                                    val alloc = if (idx == sorted.lastIndex) (totalCents - run).coerceAtLeast(0L) else ((sub.toDouble() / itemTotals.toDouble()) * totalCents).roundToLong()
+                                    run += alloc
+                                    OwnerCoverSplit(
+                                        coverId = "COVER-${order.id}-SEAT-$sNum",
+                                        coverNumber = idx + 1,
+                                        coverName = "Seat $sNum",
+                                        seatNumber = sNum,
+                                        allocatedAmountCents = alloc,
+                                        itemIds = lst.map { it.first },
+                                        items = lst.map { (k, itm) -> OwnerCoverSplitItem(k, itm.name, itm.quantity, 0L, 0L, sNum) }
+                                    )
+                                }
+                                activeSplits = created
+                                splitMode = "BY_SEAT"
+                                selectedCoverId = created.firstOrNull()?.coverId
+                                activeEditor = null
+                                onSaveSplit("BY_SEAT", created, totalCents)
+                            },
+                            enabled = seatGrouped.size >= 2,
+                            colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Apply Seat-wise Split", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                    }
+                }
+
+                if (activeSplits.isNotEmpty()) {
+                    Text("Select Share / Seat to Settle", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), maxItemsInEachRow = 2) {
+                        activeSplits.forEach { cov ->
+                            val isSel = cov.coverId == selectedCoverId
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = when {
+                                    cov.isPaid -> SuccessGreenLight
+                                    isSel -> TerracottaOrangeLight
+                                    else -> CreamBeige
+                                },
+                                border = BorderStroke(1.dp, if (isSel) TerracottaOrange else BorderLight),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable(enabled = !cov.isPaid) { selectedCoverId = cov.coverId }
+                            ) {
+                                Column(modifier = Modifier.padding(8.dp)) {
+                                    Text("${cov.coverName} · ${if (cov.isPaid) "PAID" else "UNPAID"}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (cov.isPaid) SuccessGreen else TextPrimary)
+                                    Text("₹${String.format(Locale.US, "%.2f", cov.allocatedAmountCents / 100.0)}", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = TerracottaOrange)
+                                }
+                            }
+                        }
+                    }
+                }
 
                 Text("Select Payment Tender", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -820,10 +1253,27 @@ fun CheckoutBillDialog(order: OrderRecord, onDismiss: () -> Unit, onSettle: (Str
                     TextButton(onClick = onDismiss) { Text("Cancel", color = TextSecondary) }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
-                        onClick = { onSettle(selectedMethod) },
-                        colors = ButtonDefaults.buttonColors(containerColor = TerracottaOrange)
+                        onClick = {
+                            if (selectedCover != null) {
+                                val nextSplits = activeSplits.map {
+                                    if (it.coverId == selectedCover.coverId) {
+                                        it.copy(isPaid = true, paidAmountCents = it.allocatedAmountCents, paymentMethod = selectedMethod.lowercase())
+                                    } else it
+                                }
+                                activeSplits = nextSplits
+                                selectedCoverId = nextSplits.firstOrNull { !it.isPaid }?.coverId
+                                onSaveSplit(splitMode, nextSplits, totalCents)
+                            } else {
+                                onSettle(selectedMethod)
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
                     ) {
-                        Text("Mark as Paid", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (selectedCover != null) "Settle ${selectedCover.coverName}" else "Mark as Paid",
+                            fontWeight = FontWeight.Bold,
+                            color = SurfaceWhite
+                        )
                     }
                 }
             }

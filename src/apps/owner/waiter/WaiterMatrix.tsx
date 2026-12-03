@@ -262,12 +262,10 @@ export const findAllActiveOrdersForTable = (table: ITable, orderList: IOrder[]):
       }
     }
 
-    // Guard: If table was explicitly marked Available or Empty, only match active orders that were placed
-    // recently and are actively in-flight (kitchen prep, food ready, active dining).
-    // Do NOT resurrect an available table if the order is already served/completed or placed before table cleaning.
+    // Guard: If table was explicitly marked Available or Empty, reject orders completed/paid or created before
+    // the table was cleaned/reset, but STILL surface unpaid active served/dining orders (paymentStatus !== 'paid').
     if (isTableExplicitlyAvailable && !table.activeOrderId && !table.currentOrderId) {
-      // If order is already completely served/dining-completed, do not resurrect an available table
-      if (oStatus === 'SERVED' || oStatus === 'DELIVERED' || oStatus === 'DINING_COMPLETED') {
+      if (oStatus === 'DINING_COMPLETED' || pStatus === 'paid') {
         return false;
       }
 
@@ -281,10 +279,10 @@ export const findAllActiveOrdersForTable = (table: ITable, orderList: IOrder[]):
         }
       }
 
-      // Reject stale orders older than 12 hours
+      // Reject stale orders older than 24 hours
       if (o.createdAt) {
         const ageMs = Date.now() - new Date(o.createdAt).getTime();
-        if (ageMs > 12 * 60 * 60 * 1000) return false;
+        if (ageMs > 24 * 60 * 60 * 1000) return false;
       }
     }
 

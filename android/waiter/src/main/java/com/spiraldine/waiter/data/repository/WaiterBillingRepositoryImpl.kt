@@ -99,6 +99,39 @@ class WaiterBillingRepositoryImpl(
         }
     }
 
+    override suspend fun splitBillBySeat(
+        tenantId: String,
+        branchId: String,
+        tableId: String,
+        billId: String,
+        seatAssignments: Map<String, Int>
+    ): Result<List<CoverSplit>> {
+        val remoteResult = remoteDataSource.splitBillBySeat(tenantId, branchId, billId, seatAssignments)
+        return remoteResult.onSuccess { splits ->
+            val cached = localDataSource.getBillById(tenantId, branchId, billId)
+            if (cached != null) {
+                val updated = cached.copy(splits = splits, isSplit = true, splitType = "BY_SEAT")
+                localDataSource.saveBill(updated)
+            }
+        }
+    }
+
+    override suspend fun clearSplit(
+        tenantId: String,
+        branchId: String,
+        tableId: String,
+        billId: String
+    ): Result<Unit> {
+        val remoteResult = remoteDataSource.clearSplit(tenantId, branchId, billId)
+        return remoteResult.onSuccess {
+            val cached = localDataSource.getBillById(tenantId, branchId, billId)
+            if (cached != null) {
+                val updated = cached.copy(splits = emptyList(), isSplit = false, splitType = null)
+                localDataSource.saveBill(updated)
+            }
+        }
+    }
+
     override suspend fun settlePayment(
         tableId: String,
         tableNumber: String,

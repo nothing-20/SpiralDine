@@ -20,6 +20,7 @@ import com.spiraldine.owner.data.repository.FirebaseConfig
 import com.spiraldine.owner.data.repository.OwnerRepository
 import com.spiraldine.owner.theme.*
 import com.spiraldine.owner.ui.components.OwnerBottomNavBar
+import com.spiraldine.owner.ui.components.OwnerWebNavDrawerContent
 import com.spiraldine.owner.ui.navigation.OwnerNavDestination
 import com.spiraldine.owner.ui.screens.*
 import com.spiraldine.owner.data.util.RevenueCalculator
@@ -263,84 +264,123 @@ fun OwnerApp(repository: OwnerRepository) {
 
     val isTopLevelTab = currentDestination in listOf(
         OwnerNavDestination.Home,
-        OwnerNavDestination.Orders,
         OwnerNavDestination.Menu,
-        OwnerNavDestination.Business,
+        OwnerNavDestination.Tables,
+        OwnerNavDestination.Billing,
         OwnerNavDestination.More
     )
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
-    Scaffold(
-        bottomBar = {
-            if (isTopLevelTab && currentDestination != OwnerNavDestination.Login) {
-                OwnerBottomNavBar(
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = currentDestination != OwnerNavDestination.Login,
+        drawerContent = {
+            if (currentDestination != OwnerNavDestination.Login) {
+                OwnerWebNavDrawerContent(
                     currentDestination = currentDestination,
-                    onTabSelected = { tabDest -> selectTab(tabDest) },
-                    pendingOrdersCount = pendingOrdersCount
+                    restaurantName = overview.name,
+                    branchName = overview.branch,
+                    isOpen = overview.isOpen,
+                    ownerDisplayName = currentUserProfile?.displayName ?: currentUser?.email ?: "Owner",
+                    onNavigate = { dest ->
+                        coroutineScope.launch { drawerState.close() }
+                        if (dest in listOf(
+                                OwnerNavDestination.Home,
+                                OwnerNavDestination.Menu,
+                                OwnerNavDestination.Tables,
+                                OwnerNavDestination.Billing,
+                                OwnerNavDestination.More
+                            )
+                        ) {
+                            selectTab(dest)
+                        } else {
+                            navigateTo(dest)
+                        }
+                    },
+                    onSignOut = {
+                        coroutineScope.launch { drawerState.close() }
+                        performLogout()
+                    }
                 )
             }
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            when (currentDestination) {
-                OwnerNavDestination.Login -> {
-                    OwnerLoginScreen(
-                        onLoginSuccess = { uid ->
-                            coroutineScope.launch {
-                                repository.resolveTenantForUser(uid)
-                                selectTab(OwnerNavDestination.Home)
-                            }
-                        }
+        }
+    ) {
+        Scaffold(
+            bottomBar = {
+                if (isTopLevelTab && currentDestination != OwnerNavDestination.Login) {
+                    OwnerBottomNavBar(
+                        currentDestination = currentDestination,
+                        onTabSelected = { tabDest -> selectTab(tabDest) },
+                        pendingOrdersCount = pendingOrdersCount
                     )
                 }
-
-                OwnerNavDestination.Home -> {
-                    OwnerHomeScreen(
-                        overview = overview,
-                        liveOrders = orders.filter { it.status == "PENDING" || it.status == "NEW" || it.status == "PREPARING" },
-                        reservationsCount = todayBookingsCount,
-                        branches = branches,
-                        onSelectBranch = { branchId ->
-                            repository.switchBranch(branchId)
-                            coroutineScope.launch {
-                                snackbarHostState.showSnackbar("Switched workspace to $branchId")
-                            }
-                        },
-                        onOrderClick = { orderId ->
-                            selectedOrderId = orderId
-                            navigateTo(OwnerNavDestination.OrderDetails)
-                        },
-                        onQuickActionClick = { actionKey ->
-                            when (actionKey) {
-                                "orders" -> selectTab(OwnerNavDestination.Orders)
-                                "add_item" -> {
-                                    selectedMenuItemId = null
-                                    navigateTo(OwnerNavDestination.AddEditItem)
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                when (currentDestination) {
+                    OwnerNavDestination.Login -> {
+                        OwnerLoginScreen(
+                            onLoginSuccess = { uid ->
+                                coroutineScope.launch {
+                                    repository.resolveTenantForUser(uid)
+                                    selectTab(OwnerNavDestination.Home)
                                 }
-                                "tables" -> navigateTo(OwnerNavDestination.Tables)
-                                "analytics" -> navigateTo(OwnerNavDestination.Analytics)
-                                "annual_revenue" -> navigateTo(OwnerNavDestination.AnnualRevenue)
-                                "staff" -> navigateTo(OwnerNavDestination.Staff)
-                                "reservations" -> navigateTo(OwnerNavDestination.Reservations)
-                                "menu_tools" -> navigateTo(OwnerNavDestination.MenuTools)
-                                else -> selectTab(OwnerNavDestination.Orders)
                             }
-                        },
-                        onNotificationsClick = {
-                            coroutineScope.launch {
-                                snackbarHostState.showSnackbar("Notifications: $pendingOrdersCount active order alerts")
-                            }
-                        },
-                        onProfileClick = {
-                            navigateTo(OwnerNavDestination.Settings)
-                        },
-                        userProfile = currentUserProfile
-                    )
-                }
+                        )
+                    }
+
+                    OwnerNavDestination.Home -> {
+                        OwnerHomeScreen(
+                            overview = overview,
+                            liveOrders = orders.filter { it.status == "PENDING" || it.status == "NEW" || it.status == "PREPARING" },
+                            reservationsCount = todayBookingsCount,
+                            reviewsCount = reviews.size,
+                            avgRating = if (reviews.isNotEmpty()) reviews.map { it.rating }.average() else 5.0,
+                            branches = branches,
+                            onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
+                            onSelectBranch = { branchId ->
+                                repository.switchBranch(branchId)
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("Switched workspace to $branchId")
+                                }
+                            },
+                            onOrderClick = { orderId ->
+                                selectedOrderId = orderId
+                                navigateTo(OwnerNavDestination.OrderDetails)
+                            },
+                            onQuickActionClick = { actionKey ->
+                                when (actionKey) {
+                                    "orders" -> navigateTo(OwnerNavDestination.Orders)
+                                    "add_item" -> {
+                                        selectedMenuItemId = null
+                                        navigateTo(OwnerNavDestination.AddEditItem)
+                                    }
+                                    "tables" -> selectTab(OwnerNavDestination.Tables)
+                                    "billing" -> selectTab(OwnerNavDestination.Billing)
+                                    "inventory" -> navigateTo(OwnerNavDestination.Inventory)
+                                    "reviews" -> navigateTo(OwnerNavDestination.Reviews)
+                                    "analytics" -> navigateTo(OwnerNavDestination.Analytics)
+                                    "annual_revenue" -> navigateTo(OwnerNavDestination.AnnualRevenue)
+                                    "staff" -> navigateTo(OwnerNavDestination.Staff)
+                                    "reservations" -> navigateTo(OwnerNavDestination.Reservations)
+                                    "menu_tools" -> navigateTo(OwnerNavDestination.MenuTools)
+                                    else -> navigateTo(OwnerNavDestination.Orders)
+                                }
+                            },
+                            onNotificationsClick = {
+                                navigateTo(OwnerNavDestination.Alerts)
+                            },
+                            onProfileClick = {
+                                navigateTo(OwnerNavDestination.Settings)
+                            },
+                            userProfile = currentUserProfile
+                        )
+                    }
 
                 OwnerNavDestination.Orders -> {
                     OwnerOrdersScreen(
@@ -701,6 +741,15 @@ fun OwnerApp(repository: OwnerRepository) {
                         onSettleBill = { orderId, method ->
                             repository.settleBill(orderId, method) {
                                 coroutineScope.launch { snackbarHostState.showSnackbar("Bill marked paid via $method") }
+                            }
+                        },
+                        onSaveBillSplit = { orderId, splitType, splits, totalCents ->
+                            repository.saveBillSplit(orderId, splitType, splits, totalCents) { ok ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (ok) "Updated bill split & cover settlements" else "Unable to sync split right now"
+                                    )
+                                }
                             }
                         },
                         onProcessRefund = { orderId, amount, reason, type ->
@@ -1076,5 +1125,6 @@ fun OwnerApp(repository: OwnerRepository) {
                 }
             }
         }
+    }
     }
 }

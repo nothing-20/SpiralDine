@@ -38,8 +38,8 @@ class StaffAuthManager(
             val result = Tasks.await(auth.signInWithEmailAndPassword(cleanEmail, cleanPassword))
             val user = result.user ?: throw IllegalStateException("Firebase returned null user upon login.")
             Result.success(user)
-        } catch (e: Exception) {
-            Result.failure(e)
+        } catch (e: Throwable) {
+            Result.failure(if (e is Exception) e else RuntimeException(e))
         }
     }
 

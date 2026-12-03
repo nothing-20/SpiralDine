@@ -15,7 +15,8 @@ data class BillItem(
     val unitPriceCents: Long,
     val totalPriceCents: Long,
     val variantName: String? = null,
-    val notes: String? = null
+    val notes: String? = null,
+    val seatNumber: Int? = null
 ) {
     fun toJson(): JSONObject {
         val obj = JSONObject()
@@ -27,6 +28,7 @@ data class BillItem(
         obj.put("totalPriceCents", totalPriceCents)
         if (variantName != null) obj.put("variantName", variantName)
         if (notes != null) obj.put("notes", notes)
+        if (seatNumber != null) obj.put("seatNumber", seatNumber)
         return obj
     }
 
@@ -40,21 +42,23 @@ data class BillItem(
                 unitPriceCents = obj.optLong("unitPriceCents", 0L),
                 totalPriceCents = obj.optLong("totalPriceCents", 0L),
                 variantName = obj.optString("variantName").takeIf { it.isNotBlank() },
-                notes = obj.optString("notes").takeIf { it.isNotBlank() }
+                notes = obj.optString("notes").takeIf { it.isNotBlank() },
+                seatNumber = if (obj.has("seatNumber") && !obj.isNull("seatNumber")) obj.optInt("seatNumber") else null
             )
         }
     }
 }
 
 /**
- * An item assigned to a specific cover in a By-Item bill split.
+ * An item assigned to a specific cover in a By-Item or By-Seat bill split.
  */
 data class CoverSplitItem(
     val orderItemId: String,
     val name: String,
     val count: Int,
     val unitPriceCents: Long,
-    val totalPriceCents: Long
+    val totalPriceCents: Long,
+    val seatNumber: Int? = null
 ) {
     fun toJson(): JSONObject {
         val obj = JSONObject()
@@ -63,6 +67,7 @@ data class CoverSplitItem(
         obj.put("count", count)
         obj.put("unitPriceCents", unitPriceCents)
         obj.put("totalPriceCents", totalPriceCents)
+        if (seatNumber != null) obj.put("seatNumber", seatNumber)
         return obj
     }
 
@@ -73,7 +78,8 @@ data class CoverSplitItem(
                 name = obj.optString("name", "Item"),
                 count = obj.optInt("count", 1),
                 unitPriceCents = obj.optLong("unitPriceCents", 0L),
-                totalPriceCents = obj.optLong("totalPriceCents", 0L)
+                totalPriceCents = obj.optLong("totalPriceCents", 0L),
+                seatNumber = if (obj.has("seatNumber") && !obj.isNull("seatNumber")) obj.optInt("seatNumber") else null
             )
         }
     }
@@ -93,7 +99,8 @@ data class CoverSplit(
     val paymentRef: String? = null,
     val paidAt: String? = null,
     val itemIds: List<String> = emptyList(),
-    val items: List<CoverSplitItem> = emptyList()
+    val items: List<CoverSplitItem> = emptyList(),
+    val seatNumber: Int? = null
 ) {
     val remainingAmountCents: Long
         get() = (allocatedAmountCents - paidAmountCents).coerceAtLeast(0L)
@@ -117,6 +124,7 @@ data class CoverSplit(
         val itemsArr = JSONArray()
         items.forEach { itemsArr.put(it.toJson()) }
         obj.put("items", itemsArr)
+        if (seatNumber != null) obj.put("seatNumber", seatNumber)
 
         return obj
     }
@@ -153,7 +161,8 @@ data class CoverSplit(
                 paymentRef = obj.optString("paymentRef").takeIf { it.isNotBlank() },
                 paidAt = obj.optString("paidAt").takeIf { it.isNotBlank() },
                 itemIds = itemIdsList,
-                items = itemsList
+                items = itemsList,
+                seatNumber = if (obj.has("seatNumber") && !obj.isNull("seatNumber")) obj.optInt("seatNumber") else null
             )
         }
     }
@@ -165,7 +174,8 @@ data class CoverSplit(
 enum class SplitType {
     EQUAL,
     CUSTOM_AMOUNT,
-    BY_ITEM
+    BY_ITEM,
+    BY_SEAT
 }
 
 /**

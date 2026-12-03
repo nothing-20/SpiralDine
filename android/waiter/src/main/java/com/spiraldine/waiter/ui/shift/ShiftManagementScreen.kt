@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -47,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -71,22 +73,7 @@ import com.spiraldine.waiter.data.model.ShiftStatus
 import com.spiraldine.waiter.data.model.TableHandoverItem
 import com.spiraldine.waiter.data.model.WaiterTable
 import com.spiraldine.waiter.data.model.WaiterUserProfile
-import com.spiraldine.waiter.ui.theme.BackgroundLight
-import com.spiraldine.waiter.ui.theme.BorderLight
-import com.spiraldine.waiter.ui.theme.ErrorRed
-import com.spiraldine.waiter.ui.theme.ErrorRedLight
-import com.spiraldine.waiter.ui.theme.InfoBlue
-import com.spiraldine.waiter.ui.theme.InfoBlueLight
-import com.spiraldine.waiter.ui.theme.SuccessGreen
-import com.spiraldine.waiter.ui.theme.SuccessGreenLight
-import com.spiraldine.waiter.ui.theme.SurfaceWhite
-import com.spiraldine.waiter.ui.theme.TextMuted
-import com.spiraldine.waiter.ui.theme.TextPrimary
-import com.spiraldine.waiter.ui.theme.TextSecondary
-import com.spiraldine.waiter.ui.theme.WaiterNavy
-import com.spiraldine.waiter.ui.theme.WaiterTeal
-import com.spiraldine.waiter.ui.theme.WarningAmber
-import com.spiraldine.waiter.ui.theme.WarningAmberLight
+import com.spiraldine.waiter.ui.theme.*
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,6 +83,8 @@ fun ShiftManagementScreen(
     viewModel: ShiftViewModel,
     onBackToFloorPlan: () -> Unit,
     onLockNow: () -> Unit,
+    onOpenDrawer: (() -> Unit)? = null,
+    liveOrdersSnapshot: com.spiraldine.waiter.data.model.LiveOrdersSnapshot? = null,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -121,12 +110,22 @@ fun ShiftManagementScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBackToFloorPlan) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to Floor Plan",
-                            tint = WaiterNavy
-                        )
+                    if (onOpenDrawer != null) {
+                        IconButton(onClick = onOpenDrawer) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = "Open Menu",
+                                tint = TextPrimary
+                            )
+                        }
+                    } else {
+                        IconButton(onClick = onBackToFloorPlan) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back to Floor Plan",
+                                tint = WaiterNavy
+                            )
+                        }
                     }
                 },
                 actions = {
@@ -157,11 +156,11 @@ fun ShiftManagementScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = SurfaceWhite
+                    containerColor = CardWhite
                 )
             )
         },
-        containerColor = BackgroundLight,
+        containerColor = WarmCanvas,
         modifier = modifier
     ) { innerPadding ->
         LazyColumn(
@@ -249,6 +248,70 @@ fun ShiftManagementScreen(
                                     tint = SuccessGreen,
                                     modifier = Modifier.size(16.dp)
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2.5 Daily Shift Report Summary Strip (Mobile Web Parity)
+            item {
+                val snap = liveOrdersSnapshot
+                val revenueStr = if (snap != null) {
+                    String.format(java.util.Locale.US, "₹%.0f", snap.settledTodayTotalRupees)
+                } else {
+                    "—"
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = CardWhite,
+                    border = BorderStroke(1.dp, WarmBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "DAILY SHIFT REPORT • REVENUE & ALLOCATIONS",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp,
+                            color = TextSecondary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = CardBeige,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text("TABLES", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                                    Text("${uiState.assignedTables.size}", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = TextPrimary)
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = SuccessGreenLight,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text("DELIVERED", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SuccessGreenDark)
+                                    Text("${snap?.deliveredTodayCount ?: 0}", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = ForestGreen)
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = InfoBlueLight,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text("SETTLED", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = InfoBlue)
+                                    Text(revenueStr, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = TextPrimary)
+                                }
                             }
                         }
                     }

@@ -35,6 +35,25 @@ open class WaiterServiceLocalDataSource(
         alertDao.insertOrUpdateAlerts(entities)
     }
 
+    open suspend fun replaceCategoryAlerts(
+        tenantId: String,
+        branchId: String,
+        category: AlertCategory,
+        alerts: List<WaiterServiceAlert>
+    ) {
+        val entities = alerts.map { WaiterAlertEntity.fromDomain(it) }
+        alertDao.replaceCategoryAlerts(tenantId, branchId, category.name, entities)
+    }
+
+    open suspend fun replaceAllActiveAlerts(
+        tenantId: String,
+        branchId: String,
+        alerts: List<WaiterServiceAlert>
+    ) {
+        val entities = alerts.map { WaiterAlertEntity.fromDomain(it) }
+        alertDao.replaceAllActiveAlerts(tenantId, branchId, entities)
+    }
+
     open suspend fun saveAlert(alert: WaiterServiceAlert) {
         alertDao.insertOrUpdateAlert(WaiterAlertEntity.fromDomain(alert))
     }

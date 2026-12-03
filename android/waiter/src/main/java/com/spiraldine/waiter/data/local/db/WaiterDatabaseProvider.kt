@@ -26,6 +26,7 @@ object WaiterDatabaseProvider {
                 WaiterDatabase.MIGRATION_4_5,
                 WaiterDatabase.MIGRATION_5_6
             )
+            .fallbackToDestructiveMigration()
             .build()
             INSTANCE = instance
             instance

@@ -4,8 +4,10 @@ import com.spiraldine.waiter.data.local.entity.WaiterBillEntity
 import com.spiraldine.waiter.data.local.entity.WaiterPaymentEntity
 import com.spiraldine.waiter.data.model.BillItem
 import com.spiraldine.waiter.data.model.CoverSplit
+import com.spiraldine.waiter.data.model.CoverSplitItem
 import com.spiraldine.waiter.data.model.PaymentMethod
 import com.spiraldine.waiter.data.model.PaymentSubmissionRequest
+import com.spiraldine.waiter.data.model.SplitType
 import com.spiraldine.waiter.data.model.WaiterBill
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -170,5 +172,76 @@ class BillingUnitTest {
         assertTrue(json.contains("37000"))
         assertTrue(json.contains("UPI-REF-9988"))
         assertTrue(json.contains("IDEMP-SETTLE-001"))
+    }
+
+    @Test
+    fun testFourModeSplitTypesAndSeatAssignmentsRoundTrip() {
+        val seatBill = WaiterBill(
+            id = "BILL-SEAT-1",
+            billId = "BILL-SEAT-1",
+            orderId = "ORD-SEAT-1",
+            tenantId = "rest_test",
+            branchId = "main",
+            tableId = "TBL-4",
+            tableNumber = "4",
+            sessionId = "SES-4",
+            invoiceNumber = "INV-2026-004",
+            subtotalCents = 60000L,
+            taxCents = 3000L,
+            serviceChargeCents = 3000L,
+            discountCents = 0L,
+            tipCents = 0L,
+            totalCents = 66000L,
+            paidAmountCents = 33000L,
+            remainingAmountCents = 33000L,
+            paymentStatus = "partially_paid",
+            currency = "INR",
+            currencySymbol = "₹",
+            isSplit = true,
+            splitType = SplitType.BY_SEAT.name,
+            items = listOf(
+                BillItem("ITEM-1", "dish-1", "Biryani", 1, 30000L, 30000L, seatNumber = 1),
+                BillItem("ITEM-2", "dish-2", "Pasta", 1, 30000L, 30000L, seatNumber = 2)
+            ),
+            splits = listOf(
+                CoverSplit(
+                    coverId = "SEAT-1",
+                    coverNumber = 1,
+                    coverName = "Seat 1",
+                    seatNumber = 1,
+                    allocatedAmountCents = 33000L,
+                    paidAmountCents = 33000L,
+                    isPaid = true,
+                    items = listOf(CoverSplitItem("ITEM-1", "Biryani", 1, 30000L, 30000L, seatNumber = 1))
+                ),
+                CoverSplit(
+                    coverId = "SEAT-2",
+                    coverNumber = 2,
+                    coverName = "Seat 2",
+                    seatNumber = 2,
+                    allocatedAmountCents = 33000L,
+                    paidAmountCents = 0L,
+                    isPaid = false,
+                    items = listOf(CoverSplitItem("ITEM-2", "Pasta", 1, 30000L, 30000L, seatNumber = 2))
+                )
+            )
+        )
+
+        assertTrue(SplitType.entries.contains(SplitType.EQUAL))
+        assertTrue(SplitType.entries.contains(SplitType.BY_ITEM))
+        assertTrue(SplitType.entries.contains(SplitType.CUSTOM_AMOUNT))
+        assertTrue(SplitType.entries.contains(SplitType.BY_SEAT))
+
+        val entity = WaiterBillEntity.fromDomain(seatBill)
+        val restored = entity.toDomain()
+
+        assertTrue(restored.isSplit)
+        assertEquals(SplitType.BY_SEAT.name, restored.splitType)
+        assertEquals(2, restored.splits.size)
+        assertEquals(1, restored.splits[0].seatNumber)
+        assertEquals("Seat 2", restored.splits[1].coverName)
+        assertEquals(1, restored.splits[0].items.first().seatNumber)
+        assertEquals(33000L, restored.remainingAmountCents)
+        assertFalse(restored.isFullyPaid)
     }
 }

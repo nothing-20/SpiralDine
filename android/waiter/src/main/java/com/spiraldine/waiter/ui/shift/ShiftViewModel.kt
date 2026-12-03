@@ -68,11 +68,13 @@ data class ShiftUiState(
         activeShift.breaks.forEach { b ->
             val bStart = parseIsoToMillis(b.startTime)
             val bEnd = if (b.endTime != null) parseIsoToMillis(b.endTime) else currentTimeMillis
-            if (bEnd > bStart) {
+            if (bEnd > bStart && bStart >= startMillis) {
                 totalBreakMillis += (bEnd - bStart)
             }
         }
-        val duration = (endMillis - startMillis) - totalBreakMillis
+        val rawDiff = endMillis - startMillis
+        if (rawDiff <= 0L) return 0L
+        val duration = rawDiff - totalBreakMillis.coerceAtMost(rawDiff)
         return if (duration > 0) duration else 0L
     }
 
@@ -87,19 +89,37 @@ data class ShiftUiState(
 
     private fun parseIsoToMillis(isoStr: String?): Long {
         if (isoStr.isNullOrBlank()) return 0L
+        isoStr.toLongOrNull()?.let { if (it > 1_000_000_000L) return it }
         return try {
-            val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
-                timeZone = TimeZone.getTimeZone("UTC")
-            }
-            format.parse(isoStr)?.time ?: 0L
+            java.time.Instant.parse(isoStr).toEpochMilli()
         } catch (_: Exception) {
             try {
-                val fallbackFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
-                    timeZone = TimeZone.getTimeZone("UTC")
-                }
-                fallbackFormat.parse(isoStr)?.time ?: 0L
+                java.time.OffsetDateTime.parse(isoStr).toInstant().toEpochMilli()
             } catch (_: Exception) {
-                0L
+                try {
+                    val clean = if (isoStr.contains(".")) {
+                        val dotIdx = isoStr.indexOf('.')
+                        val zIdx = isoStr.indexOf('Z')
+                        if (dotIdx >= 0 && zIdx > dotIdx) {
+                            val secPart = isoStr.substring(0, dotIdx)
+                            val frac = isoStr.substring(dotIdx + 1, zIdx)
+                            "$secPart.${frac.take(3).padEnd(3, '0')}Z"
+                        } else isoStr
+                    } else isoStr
+                    val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+                        timeZone = TimeZone.getTimeZone("UTC")
+                    }
+                    format.parse(clean)?.time ?: 0L
+                } catch (_: Exception) {
+                    try {
+                        val fallbackFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+                            timeZone = TimeZone.getTimeZone("UTC")
+                        }
+                        fallbackFormat.parse(isoStr)?.time ?: 0L
+                    } catch (_: Exception) {
+                        0L
+                    }
+                }
             }
         }
     }

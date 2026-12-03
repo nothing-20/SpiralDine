@@ -36,22 +36,32 @@ class OrderTakingViewModel(
     private val _currencySymbol = MutableStateFlow("₹")
     val currencySymbol: StateFlow<String> = _currencySymbol.asStateFlow()
 
+    private val _seatAssignments = MutableStateFlow<Map<String, Int?>>(emptyMap())
+
     private var activeIdempotencyKey: String? = null
 
-    // Observe active cart from Room database
-    val cart: StateFlow<TableCart> = orderRepository
-        .getCart(tenantId, branchId, table.id, table.tableNumber, table.sessionId ?: "")
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = TableCart(
-                tenantId = tenantId,
-                branchId = branchId,
-                tableId = table.id,
-                tableNumber = table.tableNumber,
-                sessionId = table.sessionId ?: ""
-            )
+    // Observe active cart from Room database merged with server seat assignments
+    val cart: StateFlow<TableCart> = combine(
+        orderRepository.getCart(tenantId, branchId, table.id, table.tableNumber, table.sessionId ?: ""),
+        _seatAssignments
+    ) { tableCart, seatMap ->
+        tableCart.copy(
+            items = tableCart.items.map { item ->
+                val assignedSeat = if (seatMap.containsKey(item.cartItemId)) seatMap[item.cartItemId] else item.seatNumber
+                item.copy(seatNumber = assignedSeat)
+            }
         )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = TableCart(
+            tenantId = tenantId,
+            branchId = branchId,
+            tableId = table.id,
+            tableNumber = table.tableNumber,
+            sessionId = table.sessionId ?: ""
+        )
+    )
 
     // Observe Categories and Menu Items from local Room cache
     val categories: StateFlow<List<WaiterMenuCategory>> = menuRepository
@@ -116,13 +126,21 @@ class OrderTakingViewModel(
         }
     }
 
+    fun updateSeatNumber(cartItemId: String, seatNumber: Int?) {
+        _seatAssignments.value = _seatAssignments.value.toMutableMap().apply {
+            this[cartItemId] = seatNumber?.takeIf { it in 1..30 }
+        }
+    }
+
     fun removeCartItem(cartItemId: String) {
+        _seatAssignments.value = _seatAssignments.value - cartItemId
         viewModelScope.launch {
             orderRepository.removeCartItem(tenantId, branchId, table.id, cartItemId)
         }
     }
 
     fun clearCart() {
+        _seatAssignments.value = emptyMap()
         viewModelScope.launch {
             orderRepository.clearCart(tenantId, branchId, table.id)
         }
@@ -148,7 +166,10 @@ class OrderTakingViewModel(
                     notes = it.notes,
                     station = it.item.station,
                     variantId = it.selectedVariant?.id,
-                    addonIds = it.selectedAddons.map { a -> a.id }
+                    addonIds = it.selectedAddons.map { a -> a.id },
+                    name = it.item.name,
+                    priceCents = it.unitPriceCents,
+                    seatNumber = it.seatNumber
                 )
             }
 

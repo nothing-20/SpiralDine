@@ -36,7 +36,10 @@ fun OwnerHomeScreen(
     overview: RestaurantOverview,
     liveOrders: List<OrderRecord>,
     reservationsCount: Int? = null,
+    reviewsCount: Int = 0,
+    avgRating: Double = 5.0,
     branches: List<com.spiraldine.owner.data.model.BranchRecord> = emptyList(),
+    onOpenDrawer: (() -> Unit)? = null,
     onSelectBranch: ((String) -> Unit)? = null,
     onOrderClick: (String) -> Unit,
     onQuickActionClick: (String) -> Unit,
@@ -47,6 +50,15 @@ fun OwnerHomeScreen(
     var showHealthDialog by remember { mutableStateOf(false) }
     var showAnnualDialog by remember { mutableStateOf(false) }
 
+    val timeGreeting = remember {
+        val hr = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        when {
+            hr < 12 -> "Morning Executive Summary"
+            hr < 17 -> "Afternoon Executive Summary"
+            else -> "Evening Executive Summary"
+        }
+    }
+
     Scaffold(
         topBar = {
             OwnerTopBar(
@@ -54,6 +66,7 @@ fun OwnerHomeScreen(
                 branchName = overview.branch,
                 isOpen = overview.isOpen,
                 branches = branches,
+                onOpenDrawer = onOpenDrawer,
                 onSelectBranch = onSelectBranch,
                 onNotificationsClick = onNotificationsClick,
                 onProfileClick = onProfileClick,
@@ -67,219 +80,283 @@ fun OwnerHomeScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // 1. Web-Parity Executive Hero Card
             item {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Today's Performance",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextSecondary,
-                    letterSpacing = 0.5.sp
-                )
+                Spacer(modifier = Modifier.height(6.dp))
+                OwnerCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(SuccessGreen)
+                            )
+                            Text(
+                                text = "LIVE EXECUTIVE FEED",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.8.sp,
+                                color = SuccessGreen
+                            )
+                        }
+
+                        Text(
+                            text = timeGreeting,
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = TextPrimary
+                        )
+
+                        val bookingLine = when {
+                            reservationsCount == null -> "Loading live bookings..."
+                            reservationsCount == 0 -> "No reservations scheduled today"
+                            reservationsCount == 1 -> "1 reservation scheduled today"
+                            else -> "$reservationsCount reservations scheduled today"
+                        }
+                        Text(
+                            text = "${overview.todayOrders} orders today · ${liveOrders.size} active in kitchen · $bookingLine.",
+                            fontSize = 12.5.sp,
+                            color = TextSecondary,
+                            lineHeight = 18.sp
+                        )
+
+                        Button(
+                            onClick = { onQuickActionClick("reservations") },
+                            colors = ButtonDefaults.buttonColors(containerColor = TerracottaOrange),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CalendarMonth,
+                                contentDescription = null,
+                                tint = SurfaceWhite,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "View Reservations",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = SurfaceWhite
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            Icon(
+                                imageVector = Icons.Default.ArrowForward,
+                                contentDescription = null,
+                                tint = SurfaceWhite,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
             }
 
-            // Summary KPI Cards Grid (2x2)
-            // Row 1: Today's Sales, Total Orders
-            // Row 2: Business Health (replaces Pending), Annual Revenue (replaces Completed)
+            // 2. Web-Parity Executive KPI Grid (Mobile-friendly 2-column rows, zero horizontal scroll)
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         KpiCard(
-                            title = "Today's Sales",
-                            value = RevenueCalculator.formatPaise(overview.todaySales),
-                            subtitle = "Active Today",
-                            icon = Icons.Outlined.TrendingUp,
-                            iconBg = TerracottaOrangeLight,
-                            iconTint = TerracottaOrange,
-                            modifier = Modifier.weight(1f)
-                        )
-                        KpiCard(
-                            title = "Total Orders",
-                            value = overview.todayOrders.toString(),
-                            subtitle = "Across all channels",
-                            icon = Icons.Outlined.ShoppingBag,
-                            iconBg = InfoBlueLight,
-                            iconTint = InfoBlue,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // Business Health Card (Replaces Pending Card)
-                        KpiCard(
-                            title = "Business Health",
+                            title = "BUSINESS HEALTH",
                             value = "${overview.businessHealthScore} / ${overview.businessHealthMax}",
-                            subtitle = "${overview.businessHealthLabel} • ${overview.businessHealthCoverage}% cov",
-                            icon = Icons.Outlined.WorkspacePremium,
+                            subtitle = "${overview.businessHealthLabel} · ${overview.businessHealthCoverage}% cov",
+                            icon = Icons.Outlined.VerifiedUser,
                             iconBg = SuccessGreenLight,
                             iconTint = SuccessGreen,
                             modifier = Modifier.weight(1f),
                             onClick = { showHealthDialog = true }
                         )
-
-                        // Annual Revenue Analysis (Replaces Completed Card)
                         KpiCard(
-                            title = "Annual Revenue",
+                            title = "TODAY'S REVENUE",
+                            value = RevenueCalculator.formatPaise(overview.todaySales),
+                            subtitle = "${overview.todayOrders} completed orders",
+                            icon = Icons.Outlined.AttachMoney,
+                            iconBg = SuccessGreenLight,
+                            iconTint = SuccessGreen,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onQuickActionClick("billing") }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        KpiCard(
+                            title = "ANNUAL REVENUE",
                             value = RevenueCalculator.formatPaise(overview.annualNetRevenue),
-                            subtitle = "FY ${overview.currentFY} • ${overview.annualOrdersCount} ord",
+                            subtitle = "FY ${overview.currentFY} · ${overview.annualOrdersCount} ord",
                             icon = Icons.Outlined.CalendarToday,
                             iconBg = InfoBlueLight,
                             iconTint = InfoBlue,
                             modifier = Modifier.weight(1f),
                             onClick = { showAnnualDialog = true }
                         )
+                        KpiCard(
+                            title = "LIVE OPERATIONS",
+                            value = "${liveOrders.size} Active",
+                            subtitle = "${overview.pendingOrders} awaiting kitchen",
+                            icon = Icons.Outlined.Bolt,
+                            iconBg = TerracottaOrangeLight,
+                            iconTint = TerracottaOrange,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onQuickActionClick("orders") }
+                        )
                     }
-                }
-            }
 
-            // Needs Your Attention (Preserves Pending operational indicator)
-            if (overview.pendingOrders > 0) {
-                item {
+                    // 5th Web Executive KPI Card: Customer Experience
                     OwnerCard(
-                        onClick = { onQuickActionClick("orders") },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { onQuickActionClick("reviews") }
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(WarningAmberLight)
-                                .padding(12.dp),
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(WarningAmber),
-                                contentAlignment = Alignment.Center
-                            ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    overview.pendingOrders.toString(),
-                                    color = SurfaceWhite,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
+                                    text = "CUSTOMER EXPERIENCE",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.6.sp,
+                                    color = TextSecondary
                                 )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "${overview.pendingOrders} orders require kitchen action",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
+                                    text = "${String.format(java.util.Locale.US, "%.1f", avgRating)} / 5.0 Rating",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Black,
                                     color = TextPrimary
                                 )
                                 Text(
-                                    text = "Tap to review incoming tickets",
+                                    text = "$reviewsCount verified diner reviews · Tap to inspect",
                                     fontSize = 11.sp,
-                                    color = TextSecondary
+                                    color = InfoBlue,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
-                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = WarningAmber)
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(WarningAmberLight),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Outlined.ThumbUp, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
                 }
             }
 
-            // Prominent View Reservations Action Card (Parity with Website Owner Dashboard)
+            // 3. Today's Operational Status Banner (matching Web Screenshot 1)
             item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onQuickActionClick("reservations") },
-                    color = TerracottaOrange,
-                    shape = RoundedCornerShape(16.dp),
-                    shadowElevation = 2.dp
+                OwnerCard(
+                    onClick = { onQuickActionClick(if (overview.pendingOrders > 0) "orders" else "inventory") },
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White.copy(alpha = 0.20f)),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                Icons.Outlined.CalendarMonth,
-                                contentDescription = "Reservations",
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp)
+                            Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = TerracottaOrange, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "Today's Operational Status",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = TextPrimary
                             )
                         }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "View Reservations",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                letterSpacing = 0.2.sp
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            val bookingSubtitle = when {
-                                reservationsCount == null -> "Check today's bookings • Loading live data..."
-                                reservationsCount == 0 -> "Check today's bookings • No bookings today"
-                                reservationsCount == 1 -> "Check today's bookings • 1 booking today"
-                                else -> "Check today's bookings • $reservationsCount bookings today"
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (overview.pendingOrders > 0) ErrorRedLight else CreamBeige,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (overview.pendingOrders > 0) "${overview.pendingOrders} Active Kitchen Orders" else "All Kitchen Tickets On Track",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextPrimary
+                                    )
+                                    Text(
+                                        text = "Tap to manage live queue & inventory thresholds",
+                                        fontSize = 11.sp,
+                                        color = TextSecondary
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = SurfaceWhite,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderLight)
+                                ) {
+                                    Text(
+                                        text = if (overview.pendingOrders > 0) "View Queue" else "Inventory",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextPrimary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
                             }
-                            Text(
-                                text = bookingSubtitle,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.White.copy(alpha = 0.88f)
-                            )
                         }
-                        Icon(
-                            Icons.Default.ArrowForward,
-                            contentDescription = "Navigate to reservations",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
                     }
                 }
             }
 
-            // Quick Actions — Adaptive 6 Actions including Manage Staff and Reservations
+            // 4. Quick Actions — Adaptive 3x2 Mobile Grid
             item {
                 Column {
                     Text(
-                        text = "Quick Actions",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
+                        text = "QUICK OPERATIONS",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.6.sp,
                         color = TextSecondary,
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
 
-                    // Adaptive wrapping rows: allows 6 actions without clipping or cramped touch targets
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             QuickActionButton("Live Orders", Icons.Default.ReceiptLong, Modifier.weight(1f)) { onQuickActionClick("orders") }
-                            QuickActionButton("Add Item", Icons.Default.Add, Modifier.weight(1f)) { onQuickActionClick("add_item") }
-                            QuickActionButton("QR Tables", Icons.Default.QrCode, Modifier.weight(1f)) { onQuickActionClick("tables") }
+                            QuickActionButton("Add Dish", Icons.Default.Add, Modifier.weight(1f)) { onQuickActionClick("add_item") }
+                            QuickActionButton("Tables & QR", Icons.Default.QrCode, Modifier.weight(1f)) { onQuickActionClick("tables") }
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            QuickActionButton("Analytics", Icons.Default.BarChart, Modifier.weight(1f)) { onQuickActionClick("analytics") }
-                            QuickActionButton("Manage Staff", Icons.Default.People, Modifier.weight(1f)) { onQuickActionClick("staff") }
-                            QuickActionButton("Reservations", Icons.Default.CalendarToday, Modifier.weight(1f)) { onQuickActionClick("reservations") }
+                            QuickActionButton("Billing POS", Icons.Default.AttachMoney, Modifier.weight(1f)) { onQuickActionClick("billing") }
+                            QuickActionButton("Staff Roster", Icons.Default.People, Modifier.weight(1f)) { onQuickActionClick("staff") }
+                            QuickActionButton("Inventory", Icons.Default.Inventory2, Modifier.weight(1f)) { onQuickActionClick("inventory") }
                         }
                     }
                 }

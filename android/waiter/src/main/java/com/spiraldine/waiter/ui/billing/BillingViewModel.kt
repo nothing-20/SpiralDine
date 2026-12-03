@@ -28,6 +28,7 @@ sealed class BillingUiState {
         val upiRefInput: String = "",
         val cardRefInput: String = "",
         val cardLast4Input: String = "",
+        val cardTypeInput: String = "Credit Card",
         val roomNumberInput: String = "",
         val guestNameInput: String = "",
         val notesInput: String = "",
@@ -151,6 +152,23 @@ class BillingViewModel(
         _uiState.update { current ->
             if (current is BillingUiState.Content) {
                 current.copy(cardRefInput = ref, cardLast4Input = last4, errorMessage = null)
+            } else current
+        }
+    }
+
+    fun setCardType(type: String) {
+        _uiState.update { current ->
+            if (current is BillingUiState.Content) {
+                current.copy(cardTypeInput = type, errorMessage = null)
+            } else current
+        }
+    }
+
+    fun setQuickCashAmount(amountCents: Long) {
+        val formatted = String.format(java.util.Locale.US, "%.2f", amountCents / 100.0)
+        _uiState.update { current ->
+            if (current is BillingUiState.Content) {
+                current.copy(cashTenderedInput = formatted, errorMessage = null)
             } else current
         }
     }
@@ -282,6 +300,72 @@ class BillingViewModel(
         }
     }
 
+    fun splitBillBySeat(seatAssignments: Map<String, Int>) {
+        val current = _uiState.value as? BillingUiState.Content ?: return
+        _uiState.value = current.copy(isSplitting = true, errorMessage = null)
+
+        viewModelScope.launch {
+            val result = billingRepository.splitBillBySeat(
+                tenantId = tenantId,
+                branchId = branchId,
+                tableId = table.id,
+                billId = current.bill.billId,
+                seatAssignments = seatAssignments
+            )
+
+            result.fold(
+                onSuccess = { splits ->
+                    val updatedBill = current.bill.copy(splits = splits, isSplit = true, splitType = "BY_SEAT")
+                    val firstCover = splits.firstOrNull { !it.isPaid }
+                    _uiState.value = current.copy(
+                        bill = updatedBill,
+                        selectedCoverId = firstCover?.coverId,
+                        isSplitting = false,
+                        splitMode = SplitType.BY_SEAT
+                    )
+                },
+                onFailure = { err ->
+                    _uiState.value = current.copy(
+                        isSplitting = false,
+                        errorMessage = err.message ?: "Seat-wise split failed."
+                    )
+                }
+            )
+        }
+    }
+
+    fun clearSplit() {
+        val current = _uiState.value as? BillingUiState.Content ?: return
+        _uiState.value = current.copy(isSplitting = true, errorMessage = null)
+
+        viewModelScope.launch {
+            val result = billingRepository.clearSplit(
+                tenantId = tenantId,
+                branchId = branchId,
+                tableId = table.id,
+                billId = current.bill.billId
+            )
+
+            result.fold(
+                onSuccess = {
+                    val updatedBill = current.bill.copy(splits = emptyList(), isSplit = false, splitType = null)
+                    _uiState.value = current.copy(
+                        bill = updatedBill,
+                        selectedCoverId = null,
+                        isSplitting = false,
+                        splitMode = null
+                    )
+                },
+                onFailure = { err ->
+                    _uiState.value = current.copy(
+                        isSplitting = false,
+                        errorMessage = err.message ?: "Unable to clear split."
+                    )
+                }
+            )
+        }
+    }
+
     fun settlePayment() {
         val current = _uiState.value as? BillingUiState.Content ?: return
         val payable = current.payableAmountCents
@@ -323,7 +407,12 @@ class BillingViewModel(
             roomNumber = if (current.activePaymentMethod == PaymentMethod.ROOM_CHARGE) current.roomNumberInput.trim() else null,
             guestName = if (current.activePaymentMethod == PaymentMethod.ROOM_CHARGE) current.guestNameInput.trim().takeIf { it.isNotBlank() } else null,
             idempotencyKey = idempotencyKey,
-            notes = current.notesInput.takeIf { it.isNotBlank() }
+            notes = current.notesInput.takeIf { it.isNotBlank() } ?: when (current.activePaymentMethod) {
+                PaymentMethod.CASH -> "Cash collected at table by waiter"
+                PaymentMethod.UPI -> "UPI QR payment verified by waiter"
+                PaymentMethod.CARD -> "${current.cardTypeInput} EDC payment confirmed by waiter"
+                PaymentMethod.ROOM_CHARGE -> "Room charge"
+            }
         )
 
         viewModelScope.launch {

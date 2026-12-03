@@ -32,7 +32,8 @@ data class WaiterTable(
     val isArchived: Boolean = false,
     val version: Int = 1,
     val isVersionUnverified: Boolean = false,
-    val sessionId: String? = null
+    val sessionId: String? = null,
+    val lastResetAtMillis: Long? = null
 ) {
     val isActionable: Boolean
         get() = isActive && !isArchived && branchId != null && status != TableStatus.DISABLED && status != TableStatus.UNKNOWN

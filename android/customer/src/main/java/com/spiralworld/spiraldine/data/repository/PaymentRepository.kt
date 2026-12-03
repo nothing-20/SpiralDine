@@ -43,6 +43,14 @@ interface PaymentApiClient {
         customer: CustomerUser?
     ): Result<PaymentOrder>
 
+    suspend fun createPaymentOrderForCover(
+        tenantId: String,
+        orderId: String,
+        billId: String?,
+        customer: CustomerUser?,
+        coverId: String?
+    ): Result<PaymentOrder> = createPaymentOrder(tenantId, orderId, billId, customer)
+
     suspend fun verifyPayment(
         tenantId: String,
         orderId: String,
@@ -62,6 +70,14 @@ class DefaultPaymentApiClient(
         orderId: String,
         billId: String?,
         customer: CustomerUser?
+    ): Result<PaymentOrder> = createPaymentOrderForCover(tenantId, orderId, billId, customer, null)
+
+    override suspend fun createPaymentOrderForCover(
+        tenantId: String,
+        orderId: String,
+        billId: String?,
+        customer: CustomerUser?,
+        coverId: String?
     ): Result<PaymentOrder> = withContext(Dispatchers.IO) {
         try {
             val endpoint = URL("$baseUrl/api/payments/create-order")
@@ -78,6 +94,7 @@ class DefaultPaymentApiClient(
                 put("tenantId", tenantId)
                 put("orderId", orderId)
                 if (!billId.isNullOrBlank()) put("billId", billId)
+                if (!coverId.isNullOrBlank()) put("coverId", coverId)
                 val customerObj = JSONObject().apply {
                     put("id", customer?.uid ?: "guest_customer")
                     put("name", customer?.displayName ?: "Guest Diner")
@@ -195,7 +212,8 @@ class PaymentRepository(
         tenantId: String,
         orderId: String,
         billId: String? = null,
-        customer: CustomerUser? = null
+        customer: CustomerUser? = null,
+        coverId: String? = null
     ): Result<PaymentOrder> {
         if (!isPaymentInFlight.compareAndSet(false, true)) {
             val err = "A payment is already being processed. Please wait."
@@ -205,7 +223,11 @@ class PaymentRepository(
 
         _uiState.value = PaymentUiState.CreatingOrder(orderId)
 
-        val result = apiClient.createPaymentOrder(tenantId, orderId, billId, customer)
+        val result = if (!coverId.isNullOrBlank()) {
+            apiClient.createPaymentOrderForCover(tenantId, orderId, billId, customer, coverId)
+        } else {
+            apiClient.createPaymentOrder(tenantId, orderId, billId, customer)
+        }
         return result.fold(
             onSuccess = { order ->
                 _uiState.value = PaymentUiState.AwaitingSdkCheckout(order)

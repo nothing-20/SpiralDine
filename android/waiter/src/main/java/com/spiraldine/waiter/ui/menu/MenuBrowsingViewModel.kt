@@ -328,6 +328,36 @@ class MenuBrowsingViewModel(
         _orderSummary.value = MenuOrderSummary(items = current)
     }
 
+    fun incrementSummaryItem(item: WaiterMenuItem) {
+        if (!item.isAvailable || !item.isPublished || item.isSoldOut) return
+        val current = _orderSummary.value.items.toMutableList()
+        val idx = current.indexOfLast {
+            it.item.id == item.id && it.selectedVariant == null && it.selectedAddons.isEmpty() && it.notes.isBlank()
+        }.takeIf { it >= 0 } ?: current.indexOfLast { it.item.id == item.id }
+
+        if (idx >= 0) {
+            val existing = current[idx]
+            current[idx] = existing.copy(quantity = (existing.quantity + 1).coerceAtMost(100))
+            _orderSummary.value = MenuOrderSummary(items = current)
+        } else {
+            addItemToSummary(item = item, quantity = 1)
+        }
+    }
+
+    fun decrementSummaryItem(item: WaiterMenuItem) {
+        val current = _orderSummary.value.items.toMutableList()
+        val idx = current.indexOfLast { it.item.id == item.id }
+        if (idx >= 0) {
+            val existing = current[idx]
+            if (existing.quantity > 1) {
+                current[idx] = existing.copy(quantity = existing.quantity - 1)
+            } else {
+                current.removeAt(idx)
+            }
+            _orderSummary.value = MenuOrderSummary(items = current)
+        }
+    }
+
     fun removeItemFromSummary(index: Int) {
         val current = _orderSummary.value.items.toMutableList()
         if (index in current.indices) {

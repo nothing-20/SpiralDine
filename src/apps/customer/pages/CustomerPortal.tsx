@@ -508,12 +508,20 @@ export const CustomerPortal: React.FC = () => {
             tenantId,
             restaurantName: restaurantName || tenantId,
             tableNumber: tableNumber || 'Walk-in',
+            customerName: orderPayload.customerName || customerName,
+            sessionId: orderPayload.sessionId || currentSession.sessionId,
+            items: orderPayload.items || [],
+            subtotal: orderPayload.subtotal || cartTotalVal,
+            tax: orderPayload.tax || 0,
+            serviceCharge: orderPayload.serviceCharge || 0,
             total: cartTotalVal,
+            totalAmount: cartTotalVal,
             status: 'NEW',
+            paymentStatus: 'pending',
             itemsCount: cartItems.length,
             createdAt: orderPayload.createdAt,
             updatedAt: orderPayload.updatedAt
-          });
+          }, { merge: true });
         } catch (custErr) {
           console.warn('[CustomerPortal] Could not save order to customer collection:', custErr);
         }

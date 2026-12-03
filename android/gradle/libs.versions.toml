@@ -13,7 +13,7 @@ junit = "4.13.2"
 kotlin = "2.3.20"
 nav3Core = "1.0.1"
 lifecycleViewmodelNav3 = "2.10.0"
-room = "2.6.1"
+room = "2.8.5"
 firebaseBom = "33.7.0"
 coil = "2.7.0"
 cameraX = "1.4.1"
@@ -61,3 +61,4 @@ mlkit-barcode-scanning = { module = "com.google.mlkit:barcode-scanning", version
 android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+legacy-kapt = { id = "com.android.legacy-kapt", version.ref = "androidGradlePlugin" }

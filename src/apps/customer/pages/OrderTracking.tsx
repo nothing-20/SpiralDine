@@ -424,7 +424,85 @@ export const OrderTracking: React.FC = () => {
           console.warn('[OrderTracking] Menu items lookup warning:', menuErr);
         }
 
-        // B. Real-time Order Subscription with Resilient Order ID Fallback
+        // B. Real-time Order Subscription with Resilient Order ID + Customer Profile Fallback
+        const findFallbackOrder = async (): Promise<any | null> => {
+          const targetNorm = orderId.trim().toUpperCase();
+          const effectiveUid = user?.uid;
+
+          if (effectiveUid) {
+            // 1. Check authenticated user's own orders in restaurant collection
+            try {
+              const qOwner = query(
+                collection(db, 'restaurants', effectiveTenantId, 'orders'),
+                where('customerId', '==', effectiveUid),
+                limit(25)
+              );
+              const ownerSnap = await getDocs(qOwner);
+              for (const d of ownerSnap.docs) {
+                const curId = d.id.trim().toUpperCase();
+                const dataId = (d.data().orderId || '').trim().toUpperCase();
+                const primId = (d.data().primaryOrderId || '').trim().toUpperCase();
+                if (curId === targetNorm || dataId === targetNorm || primId === targetNorm) {
+                  return { id: d.id, ...d.data() };
+                }
+                if (curId.length === targetNorm.length && curId.startsWith('ORD-')) {
+                  let diffs = 0;
+                  for (let i = 0; i < curId.length; i++) {
+                    if (curId[i] !== targetNorm[i]) diffs++;
+                  }
+                  if (diffs <= 2) {
+                    return { id: d.id, ...d.data() };
+                  }
+                }
+              }
+            } catch (ownerErr) {
+              console.warn('[OrderTracking] Owner orders query fallback warning:', ownerErr);
+            }
+
+            // 2. Check customer's private order archive at customers/{uid}/orders/{orderId}
+            try {
+              const custOrderSnap = await getDoc(doc(db, 'customers', effectiveUid, 'orders', orderId));
+              if (custOrderSnap.exists()) {
+                return { id: custOrderSnap.id, customerId: effectiveUid, ...custOrderSnap.data() };
+              }
+            } catch (custErr) {
+              console.warn('[OrderTracking] Customer profile order fallback warning:', custErr);
+            }
+          }
+
+          // 3. Check local recent orders cache
+          try {
+            const localOrdersStr = localStorage.getItem('restaurantos_customer_orders');
+            if (localOrdersStr) {
+              const list = JSON.parse(localOrdersStr);
+              if (Array.isArray(list)) {
+                const hit = list.find((it: any) =>
+                  (it.orderId || '').trim().toUpperCase() === targetNorm ||
+                  (it.supplementaryOrderId || '').trim().toUpperCase() === targetNorm
+                );
+                if (hit) {
+                  return { id: hit.orderId || orderId, customerId: effectiveUid || 'guest-uid', ...hit };
+                }
+              }
+            }
+          } catch (_) {}
+
+          return null;
+        };
+
+        const applyResolvedOrder = (resolvedData: any) => {
+          setOrder(resolvedData);
+          setLoadError(null);
+          if (resolvedData.createdAt) {
+            const diffMs = Date.now() - getTimestampMs(resolvedData.createdAt);
+            setElapsedMinutes(Math.max(0, Math.floor(diffMs / 60000)));
+          }
+          if ((resolvedData.paymentStatus || '').toLowerCase() === 'paid') {
+            setPaymentCompleted(true);
+          }
+          setIsLoading(false);
+        };
+
         const targetOrderRef = doc(db, 'restaurants', effectiveTenantId, 'orders', orderId);
 
         unsubOrderListener = onSnapshot(targetOrderRef, async (docSnap) => {
@@ -432,16 +510,7 @@ export const OrderTracking: React.FC = () => {
 
           if (docSnap.exists()) {
             const orderData = docSnap.data();
-            setOrder({ id: docSnap.id, ...orderData });
-
-            if (orderData.createdAt) {
-              const diffMs = Date.now() - getTimestampMs(orderData.createdAt);
-              setElapsedMinutes(Math.max(0, Math.floor(diffMs / 60000)));
-            }
-
-            if ((orderData.paymentStatus || '').toLowerCase() === 'paid') {
-              setPaymentCompleted(true);
-            }
+            applyResolvedOrder({ id: docSnap.id, ...orderData });
 
             // Synchronize status with local recent orders index
             try {
@@ -468,71 +537,29 @@ export const OrderTracking: React.FC = () => {
                 }
               }
             } catch (_) {}
-
-            setIsLoading(false);
           } else {
-            // Secure fallback: look up within the authenticated user's own orders only
-            try {
-              const effectiveUid = user?.uid;
-              if (effectiveUid) {
-                const qOwner = query(
-                  collection(db, 'restaurants', effectiveTenantId, 'orders'),
-                  where('customerId', '==', effectiveUid),
-                  limit(20)
-                );
-                const ownerSnap = await getDocs(qOwner);
-                let matchedDoc: any = null;
-                const targetNorm = orderId.trim().toUpperCase();
-
-                for (const d of ownerSnap.docs) {
-                  const curId = d.id.trim().toUpperCase();
-                  const dataId = (d.data().orderId || '').trim().toUpperCase();
-
-                  if (curId === targetNorm || dataId === targetNorm) {
-                    matchedDoc = d;
-                    break;
-                  }
-
-                  if (curId.length === targetNorm.length && curId.startsWith('ORD-')) {
-                    let diffs = 0;
-                    for (let i = 0; i < curId.length; i++) {
-                      if (curId[i] !== targetNorm[i]) diffs++;
-                    }
-                    if (diffs <= 2) {
-                      matchedDoc = d;
-                      break;
-                    }
-                  }
-                }
-
-                if (matchedDoc && isSubscribed) {
-                  const resolvedData = matchedDoc.data();
-                  setOrder({ id: matchedDoc.id, ...resolvedData });
-                  if (resolvedData.createdAt) {
-                    const diffMs = Date.now() - getTimestampMs(resolvedData.createdAt);
-                    setElapsedMinutes(Math.max(0, Math.floor(diffMs / 60000)));
-                  }
-                  if ((resolvedData.paymentStatus || '').toLowerCase() === 'paid') {
-                    setPaymentCompleted(true);
-                  }
-                  setIsLoading(false);
-                  return;
-                }
-              }
-            } catch (fallbackErr) {
-              console.warn('[OrderTracking] Fallback order search warning:', fallbackErr);
-            }
-
-            if (isSubscribed) {
+            const fallback = await findFallbackOrder();
+            if (!isSubscribed) return;
+            if (fallback) {
+              applyResolvedOrder(fallback);
+            } else {
               setOrder(null);
               setIsLoading(false);
             }
           }
-        }, (err: any) => {
+        }, async (err: any) => {
           if (!isSubscribed) return;
           console.error('[OrderTracking] Order subscription error:', err);
+
+          // Try customer's own authenticated order sources before showing permission denied
           if (err?.code === 'permission-denied') {
-            setLoadError('Access denied: You do not have permission to view this order.');
+            const fallback = await findFallbackOrder();
+            if (!isSubscribed) return;
+            if (fallback) {
+              applyResolvedOrder(fallback);
+              return;
+            }
+            setLoadError('This order could not be loaded under your current account or session.');
           } else if (err?.code === 'unavailable') {
             setLoadError('Network connection issue. Unable to connect to restaurant order service.');
           } else {

@@ -218,13 +218,14 @@ fun OrderTakingScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             )
 
-            // Category Filter Chips
-            Row(
+            // Category Filter Chips (Wrapped FlowRow - Zero horizontal scrolling)
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 FilterChip(
                     selected = selectedCatId == null,
@@ -268,19 +269,45 @@ fun OrderTakingScreen(
                 }
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 280.dp),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    columns = GridCells.Adaptive(minSize = 300.dp),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 88.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(filteredItems, key = { it.id }) { item ->
+                        val matchingCartItems = cart.items.filter { it.item.id == item.id }
+                        val itemQty = matchingCartItems.sumOf { it.quantity }
                         MenuItemCard(
                             item = item,
                             onClick = {
                                 itemForCustomization = item
                             },
-                            currencySymbol = currencySymbol
+                            currencySymbol = currencySymbol,
+                            quantity = itemQty,
+                            onAddClick = {
+                                viewModel.addItemToCart(item = item, quantity = 1)
+                            },
+                            onIncrementClick = {
+                                val target = matchingCartItems.lastOrNull {
+                                    it.selectedVariant == null && it.selectedAddons.isEmpty() && it.notes.isBlank()
+                                } ?: matchingCartItems.lastOrNull()
+                                if (target != null) {
+                                    viewModel.updateQuantity(target.cartItemId, (target.quantity + 1).coerceAtMost(100))
+                                } else {
+                                    viewModel.addItemToCart(item = item, quantity = 1)
+                                }
+                            },
+                            onDecrementClick = {
+                                val target = matchingCartItems.lastOrNull()
+                                if (target != null) {
+                                    if (target.quantity > 1) {
+                                        viewModel.updateQuantity(target.cartItemId, target.quantity - 1)
+                                    } else {
+                                        viewModel.removeCartItem(target.cartItemId)
+                                    }
+                                }
+                            }
                         )
                     }
                 }
@@ -324,6 +351,9 @@ fun OrderTakingScreen(
             },
             onRemoveItem = { cartItemId ->
                 viewModel.removeCartItem(cartItemId)
+            },
+            onSeatChange = { cartItemId, seat ->
+                viewModel.updateSeatNumber(cartItemId, seat)
             },
             onClearCart = {
                 viewModel.clearCart()

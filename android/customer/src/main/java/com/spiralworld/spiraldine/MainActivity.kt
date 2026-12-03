@@ -230,6 +230,8 @@ fun MainAppContent(
     var isPlacingOrder by remember { mutableStateOf(false) }
     var isServiceAssistanceOpen by remember { mutableStateOf(false) }
     var pendingOnlinePaymentOrder by remember { mutableStateOf<OrderRecord?>(null) }
+    var pendingOnlinePaymentCoverId by remember { mutableStateOf<String?>(null) }
+    var pendingOnlinePaymentAmountPaise by remember { mutableStateOf<Long?>(null) }
     var isBookingScreenOpen by remember { mutableStateOf(false) }
     var bookingPreselectedRestaurant by remember { mutableStateOf<Restaurant?>(null) }
     var pendingDineInRestaurant by remember { mutableStateOf<Restaurant?>(null) }
@@ -532,7 +534,16 @@ fun MainAppContent(
                             selectedOrder = selectedOrderForTracking,
                             onSelectOrder = { selectedOrderForTracking = it },
                             onOpenServiceAssistance = { isServiceAssistanceOpen = true },
-                            onPayOnline = { order -> pendingOnlinePaymentOrder = order },
+                            onPayOnline = { order ->
+                                pendingOnlinePaymentCoverId = null
+                                pendingOnlinePaymentAmountPaise = null
+                                pendingOnlinePaymentOrder = order
+                            },
+                            onPaySplitCoverOnline = { order, coverId, amountPaise ->
+                                pendingOnlinePaymentCoverId = coverId
+                                pendingOnlinePaymentAmountPaise = amountPaise
+                                pendingOnlinePaymentOrder = order
+                            },
                             isGuest = user?.isAnonymous == true,
                             onLinkAccountClick = { currentTab = NavDestination.PROFILE },
                             orderRepository = orderRepository,
@@ -740,6 +751,7 @@ fun MainAppContent(
                         isPlacingOrder = isPlacingOrder,
                         onBack = { isViewingCart = false },
                         onUpdateCount = { lineId, cnt -> cartRepository.updateCount(lineId, cnt) },
+                        onUpdateSeat = { lineId, seat -> cartRepository.updateSeatNumber(lineId, seat) },
                         onRemoveItem = { lineId -> cartRepository.removeItem(lineId) },
                         onClearCart = {
                             cartRepository.clearCart()
@@ -1023,26 +1035,39 @@ fun MainAppContent(
         // Online Payment Checkout Modal
         if (pendingOnlinePaymentOrder != null) {
             val order = pendingOnlinePaymentOrder!!
+            val payablePaise = pendingOnlinePaymentAmountPaise ?: order.total.toLong()
+            val coverId = pendingOnlinePaymentCoverId
             com.spiralworld.spiraldine.ui.components.PaymentCheckoutModal(
                 tenantId = order.tenantId,
                 orderId = order.orderId,
                 billId = "BILL-${order.orderId}",
-                amountInRupees = com.spiralworld.spiraldine.data.repository.CurrencyFormatter.paiseToRupees(order.total.toLong()),
+                amountInRupees = com.spiralworld.spiraldine.data.repository.CurrencyFormatter.paiseToRupees(payablePaise),
                 customer = user,
                 paymentRepository = paymentRepository,
+                coverId = coverId,
                 onPaymentSuccess = { ref ->
                     coroutineScope.launch {
-                        orderRepository.updatePaymentStatus(
-                            tenantId = order.tenantId,
-                            orderId = order.orderId,
-                            paymentStatus = "paid",
-                            paymentReference = ref
-                        )
-                        showToast("Payment verified! Order #${order.orderId} settled.")
+                        if (coverId.isNullOrBlank()) {
+                            orderRepository.updatePaymentStatus(
+                                tenantId = order.tenantId,
+                                orderId = order.orderId,
+                                paymentStatus = "paid",
+                                paymentReference = ref
+                            )
+                            showToast("Payment verified! Order #${order.orderId} settled.")
+                        } else {
+                            showToast("Split share payment verified!")
+                        }
                         pendingOnlinePaymentOrder = null
+                        pendingOnlinePaymentCoverId = null
+                        pendingOnlinePaymentAmountPaise = null
                     }
                 },
-                onDismiss = { pendingOnlinePaymentOrder = null }
+                onDismiss = {
+                    pendingOnlinePaymentOrder = null
+                    pendingOnlinePaymentCoverId = null
+                    pendingOnlinePaymentAmountPaise = null
+                }
             )
         }
         }

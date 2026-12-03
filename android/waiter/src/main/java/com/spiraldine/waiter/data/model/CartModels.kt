@@ -13,7 +13,8 @@ data class CartItem(
     val selectedVariant: WaiterMenuVariant? = null,
     val selectedAddons: List<WaiterMenuAddon> = emptyList(),
     val quantity: Int = 1,
-    val notes: String = ""
+    val notes: String = "",
+    val seatNumber: Int? = null
 ) {
     init {
         require(quantity in 1..100) { "Quantity must be between 1 and 100." }
@@ -138,6 +139,9 @@ data class OrderSubmissionRequest(
             if (!item.variantId.isNullOrBlank()) {
                 itemObj.put("variantId", item.variantId)
             }
+            if (item.seatNumber != null && item.seatNumber >= 1) {
+                itemObj.put("seatNumber", item.seatNumber)
+            }
             if (item.addonIds.isNotEmpty()) {
                 val addonsArr = JSONArray()
                 item.addonIds.forEach { addonsArr.put(it) }
@@ -157,7 +161,10 @@ data class OrderItemSubmissionRequest(
     val notes: String = "",
     val station: String? = null,
     val variantId: String? = null,
-    val addonIds: List<String> = emptyList()
+    val addonIds: List<String> = emptyList(),
+    val name: String? = null,
+    val priceCents: Long? = null,
+    val seatNumber: Int? = null
 )
 
 /**

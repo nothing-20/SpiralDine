@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restaurant
@@ -44,6 +45,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
@@ -70,22 +72,7 @@ import com.spiraldine.waiter.data.model.AlertStatus
 import com.spiraldine.waiter.data.model.UrgencyTier
 import com.spiraldine.waiter.data.model.WaiterServiceAlert
 import com.spiraldine.waiter.data.model.WaiterUserProfile
-import com.spiraldine.waiter.ui.theme.BackgroundLight
-import com.spiraldine.waiter.ui.theme.BorderLight
-import com.spiraldine.waiter.ui.theme.ErrorRed
-import com.spiraldine.waiter.ui.theme.ErrorRedLight
-import com.spiraldine.waiter.ui.theme.InfoBlue
-import com.spiraldine.waiter.ui.theme.InfoBlueLight
-import com.spiraldine.waiter.ui.theme.SuccessGreen
-import com.spiraldine.waiter.ui.theme.SuccessGreenLight
-import com.spiraldine.waiter.ui.theme.SurfaceWhite
-import com.spiraldine.waiter.ui.theme.TextMuted
-import com.spiraldine.waiter.ui.theme.TextPrimary
-import com.spiraldine.waiter.ui.theme.TextSecondary
-import com.spiraldine.waiter.ui.theme.WaiterNavy
-import com.spiraldine.waiter.ui.theme.WaiterTeal
-import com.spiraldine.waiter.ui.theme.WarningAmber
-import com.spiraldine.waiter.ui.theme.WarningAmberLight
+import com.spiraldine.waiter.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,7 +83,10 @@ fun ServiceAlertsHubScreen(
     onLockNow: () -> Unit,
     modifier: Modifier = Modifier,
     soundManager: WaiterSoundManager? = null,
-    hapticManager: WaiterHapticManager? = null
+    hapticManager: WaiterHapticManager? = null,
+    onOpenDrawer: (() -> Unit)? = null,
+    activeTablesCount: Int = 0,
+    pendingBillsCount: Int = 0
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
@@ -126,9 +116,9 @@ fun ServiceAlertsHubScreen(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "Service Requests Hub",
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            text = "Customer & Kitchen Alerts",
+                            fontWeight = FontWeight.ExtraBold,
+                            color = TextPrimary,
                             fontSize = 18.sp
                         )
                         if (uiState.totalPendingCount > 0) {
@@ -150,12 +140,22 @@ fun ServiceAlertsHubScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBackToFloorPlan) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to Floor Plan",
-                            tint = Color.White
-                        )
+                    if (onOpenDrawer != null) {
+                        IconButton(onClick = onOpenDrawer) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = "Open Menu",
+                                tint = TextPrimary
+                            )
+                        }
+                    } else {
+                        IconButton(onClick = onBackToFloorPlan) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back to Floor Plan",
+                                tint = TextPrimary
+                            )
+                        }
                     }
                 },
                 actions = {
@@ -163,23 +163,23 @@ fun ServiceAlertsHubScreen(
                         Icon(
                             imageVector = Icons.Default.Refresh,
                             contentDescription = "Refresh",
-                            tint = Color.White
+                            tint = TextPrimary
                         )
                     }
                     IconButton(onClick = onLockNow) {
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = "Lock Screen",
-                            tint = Color.White
+                            tint = TextPrimary
                         )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = WaiterNavy
+                    containerColor = CardWhite
                 )
             )
         },
-        containerColor = BackgroundLight,
+        containerColor = WarmCanvas,
         modifier = modifier.fillMaxSize()
     ) { paddingValues ->
         Column(
@@ -187,17 +187,51 @@ fun ServiceAlertsHubScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
+            // Mobile Service Desk 4-KPI Summary Strip (Screenshot 1 parity)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(CardWhite)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ServiceDeskMiniKpi(
+                    label = "FOOD ORDERS",
+                    value = uiState.pickupAlerts.size.toString(),
+                    accent = Terracotta,
+                    modifier = Modifier.weight(1f)
+                )
+                ServiceDeskMiniKpi(
+                    label = "ASSISTANCE",
+                    value = uiState.assistanceAlerts.size.toString(),
+                    accent = SuccessGreenDark,
+                    modifier = Modifier.weight(1f)
+                )
+                ServiceDeskMiniKpi(
+                    label = "BILLS",
+                    value = pendingBillsCount.toString(),
+                    accent = WarningAmber,
+                    modifier = Modifier.weight(1f)
+                )
+                ServiceDeskMiniKpi(
+                    label = "TABLES",
+                    value = activeTablesCount.toString(),
+                    accent = InfoBlue,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
             // Category Tabs: Kitchen Pickups vs Tableside Calls
             TabRow(
                 selectedTabIndex = if (uiState.selectedCategory == AlertCategory.PICKUP) 0 else 1,
-                containerColor = SurfaceWhite,
-                contentColor = WaiterTeal,
+                containerColor = CardWhite,
+                contentColor = ForestGreen,
                 indicator = { tabPositions ->
                     TabRowDefaults.SecondaryIndicator(
                         Modifier.tabIndicatorOffset(
                             tabPositions[if (uiState.selectedCategory == AlertCategory.PICKUP) 0 else 1]
                         ),
-                        color = WaiterTeal
+                        color = ForestGreen
                     )
                 }
             ) {
@@ -564,6 +598,42 @@ fun ServiceAlertCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ServiceDeskMiniKpi(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = CardBeige,
+        border = BorderStroke(1.dp, WarmBorder),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                fontSize = 8.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.4.sp,
+                color = TextSecondary,
+                maxLines = 1
+            )
+            Text(
+                text = value,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = accent,
+                maxLines = 1
+            )
         }
     }
 }

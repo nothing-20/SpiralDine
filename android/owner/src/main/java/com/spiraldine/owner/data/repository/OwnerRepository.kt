@@ -159,6 +159,9 @@ class OwnerRepository(initialTenantId: String = "") {
     private var combosListener: ListenerRegistration? = null
     private var tablesListener: ListenerRegistration? = null
     private var staffListener: ListenerRegistration? = null
+    private var employeesListener: ListenerRegistration? = null
+    private var rawEmployeesList: List<StaffRecord> = emptyList()
+    private var rawSubStaffList: List<StaffRecord> = emptyList()
     private var promotionsListener: ListenerRegistration? = null
     private var reservationsListener: ListenerRegistration? = null
     private var floorsListener: ListenerRegistration? = null
@@ -435,16 +438,35 @@ class OwnerRepository(initialTenantId: String = "") {
                             try {
                                 val data = doc.data ?: return@mapNotNull null
                                 val rawItems = data["items"] as? List<Map<String, Any>> ?: emptyList()
+                                val rawSubtotal = (data["subtotal"] as? Number)?.toDouble() ?: 0.0
+                                val rawTax = (data["tax"] as? Number)?.toDouble() ?: (data["taxAmount"] as? Number)?.toDouble() ?: 0.0
+                                val rawDiscount = (data["discount"] as? Number)?.toDouble() ?: (data["discountAmount"] as? Number)?.toDouble() ?: 0.0
+                                val rawTotal = (data["total"] as? Number)?.toDouble() ?: (data["grandTotal"] as? Number)?.toDouble() ?: 0.0
+                                val orderSource = (data["orderSource"] as? String).orEmpty().lowercase()
+                                val rawPricesAreRupees = run {
+                                    val hasFraction = (rawTotal > 0.0 && Math.abs(rawTotal - Math.round(rawTotal)) > 0.001) ||
+                                        (rawTax > 0.0 && Math.abs(rawTax - Math.round(rawTax)) > 0.001)
+                                    val firstPrice = rawItems.firstOrNull()?.let {
+                                        (it["price"] as? Number)?.toDouble() ?: (it["pricePerUnit"] as? Number)?.toDouble()
+                                    } ?: 0.0
+                                    val isWaiterRupeeOrder = orderSource == "waiter" &&
+                                        firstPrice > 0.0 && firstPrice < 1000.0 && rawTotal in 1.0..15000.0
+                                    hasFraction || isWaiterRupeeOrder
+                                }
+                                val unitScale = if (rawPricesAreRupees) 100.0 else 1.0
                                 val itemsList = rawItems.map { itm ->
+                                    val rawItemPrice = (itm["price"] as? Number)?.toDouble()
+                                        ?: (itm["pricePerUnit"] as? Number)?.toDouble()
+                                        ?: 0.0
                                     OrderItemRecord(
+                                        orderItemId = (itm["orderItemId"] as? String)?.ifBlank { null } ?: (itm["id"] as? String).orEmpty(),
                                         name = itm["name"] as? String ?: "Dish",
-                                        quantity = (itm["quantity"] as? Number)?.toInt() 
-                                            ?: (itm["count"] as? Number)?.toInt() 
+                                        quantity = (itm["quantity"] as? Number)?.toInt()
+                                            ?: (itm["count"] as? Number)?.toInt()
                                             ?: 1,
-                                        price = (itm["price"] as? Number)?.toDouble() 
-                                            ?: (itm["pricePerUnit"] as? Number)?.toDouble() 
-                                            ?: 0.0,
-                                        notes = itm["notes"] as? String ?: ""
+                                        price = rawItemPrice * unitScale,
+                                        notes = itm["notes"] as? String ?: "",
+                                        seatNumber = (itm["seatNumber"] as? Number)?.toInt()
                                     )
                                 }
                                 val bId = data["branchId"] as? String ?: "main"
@@ -456,10 +478,10 @@ class OwnerRepository(initialTenantId: String = "") {
                                     customerName = data["customerName"] as? String ?: "Guest Diner",
                                     status = data["status"] as? String ?: "PENDING",
                                     items = itemsList,
-                                    subtotal = (data["subtotal"] as? Number)?.toDouble() ?: 0.0,
-                                    tax = (data["tax"] as? Number)?.toDouble() ?: (data["taxAmount"] as? Number)?.toDouble() ?: 0.0,
-                                    discount = (data["discount"] as? Number)?.toDouble() ?: (data["discountAmount"] as? Number)?.toDouble() ?: 0.0,
-                                    total = (data["total"] as? Number)?.toDouble() ?: (data["grandTotal"] as? Number)?.toDouble() ?: 0.0,
+                                    subtotal = rawSubtotal * unitScale,
+                                    tax = rawTax * unitScale,
+                                    discount = rawDiscount * unitScale,
+                                    total = rawTotal * unitScale,
                                     paymentMethod = data["paymentMethod"] as? String ?: "UPI / Cash",
                                     paymentStatus = data["paymentStatus"] as? String ?: "pending",
                                     createdAt = data["createdAt"] as? String ?: "",
@@ -490,6 +512,7 @@ class OwnerRepository(initialTenantId: String = "") {
                                 val rawItems = d["items"] as? List<Map<String, Any>> ?: emptyList()
                                 val itemsList = rawItems.map { itm ->
                                     OrderItemRecord(
+                                        orderItemId = (itm["orderItemId"] as? String)?.ifBlank { null } ?: (itm["id"] as? String).orEmpty(),
                                         name = itm["name"] as? String ?: "Dish",
                                         quantity = (itm["quantity"] as? Number)?.toInt() 
                                             ?: (itm["count"] as? Number)?.toInt() 
@@ -497,7 +520,8 @@ class OwnerRepository(initialTenantId: String = "") {
                                         price = (itm["price"] as? Number)?.toDouble() 
                                             ?: (itm["pricePerUnit"] as? Number)?.toDouble() 
                                             ?: 0.0,
-                                        notes = itm["notes"] as? String ?: ""
+                                        notes = itm["notes"] as? String ?: "",
+                                        seatNumber = (itm["seatNumber"] as? Number)?.toInt()
                                     )
                                 }
                                 TransactionRecord(
@@ -557,7 +581,13 @@ class OwnerRepository(initialTenantId: String = "") {
                                 showServingsToStaff = (d["showServingsToStaff"] as? Boolean) ?: true,
                                 allowRefill = (d["allowRefill"] as? Boolean) ?: true,
                                 preparationMethod = d["preparationMethod"] as? String ?: (if (prodMode == "Batch Production") "batch" else "fresh"),
-                                image = d["image"] as? String ?: (d["imageUrl"] as? String ?: ""),
+                                image = ((d["image"] as? String)
+                                    ?: (d["imageUrl"] as? String)
+                                    ?: (d["photoUrl"] as? String)
+                                    ?: (d["thumbnail"] as? String)
+                                    ?: "").trim().let { raw ->
+                                    if (raw.startsWith("/")) "https://dine.spiralworld.in$raw" else raw
+                                },
                                 available = d["available"] as? Boolean ?: (d["isAvailable"] as? Boolean ?: true),
                                 isPublished = d["isPublished"] as? Boolean ?: true,
                                 isBestSeller = d["isBestSeller"] as? Boolean ?: (d["bestseller"] as? Boolean ?: false),
@@ -581,6 +611,12 @@ class OwnerRepository(initialTenantId: String = "") {
                                 name = d["name"] as? String ?: "",
                                 description = d["description"] as? String ?: "",
                                 order = (d["order"] as? Number)?.toInt() ?: (d["displayOrder"] as? Number)?.toInt() ?: 1,
+                                image = ((d["image"] as? String)
+                                    ?: (d["imageUrl"] as? String)
+                                    ?: (d["photoUrl"] as? String)
+                                    ?: "").trim().let { raw ->
+                                    if (raw.startsWith("/")) "https://dine.spiralworld.in$raw" else raw
+                                },
                                 isActive = d["isActive"] as? Boolean ?: true,
                                 tenantId = tenantId
                             )
@@ -657,7 +693,12 @@ class OwnerRepository(initialTenantId: String = "") {
                                 description = d["description"] as? String ?: "",
                                 price = (d["price"] as? Number)?.toDouble() ?: 0.0,
                                 items = comboItems,
-                                image = d["image"] as? String ?: "",
+                                image = ((d["image"] as? String)
+                                    ?: (d["imageUrl"] as? String)
+                                    ?: (d["photoUrl"] as? String)
+                                    ?: "").trim().let { raw ->
+                                    if (raw.startsWith("/")) "https://dine.spiralworld.in$raw" else raw
+                                },
                                 isAvailable = d["isAvailable"] as? Boolean ?: (d["available"] as? Boolean ?: true),
                                 isPublished = d["isPublished"] as? Boolean ?: true,
                                 tenantId = tenantId
@@ -675,6 +716,18 @@ class OwnerRepository(initialTenantId: String = "") {
                         val list = snapshot.documents.mapNotNull { doc ->
                             val d = doc.data ?: return@mapNotNull null
                             val num = d["tableNumber"] as? String ?: d["number"] as? String ?: doc.id.replace("T-", "")
+                            val rawTableStatus = (d["status"] as? String ?: d["tableStatus"] as? String ?: "AVAILABLE").trim()
+                            val rawSub = (d["subStatus"] as? String ?: d["diningStatus"] as? String ?: "").trim().lowercase()
+                            val hasOrderRef = (d["activeOrderId"] as? String)?.isNotBlank() == true ||
+                                (d["currentOrderId"] as? String)?.isNotBlank() == true
+                            val reconciledStatus = if (
+                                (rawTableStatus.equals("AVAILABLE", ignoreCase = true) || rawTableStatus.equals("empty", ignoreCase = true)) &&
+                                (hasOrderRef || rawSub in setOf("ordered", "ordering", "dining", "seated", "bill_requested"))
+                            ) {
+                                "OCCUPIED"
+                            } else {
+                                rawTableStatus
+                            }
                             TableRecord(
                                 id = doc.id,
                                 tableNumber = num,
@@ -686,7 +739,7 @@ class OwnerRepository(initialTenantId: String = "") {
                                 positionX = (d["positionX"] as? Number)?.toDouble() ?: (d["x"] as? Number)?.toDouble() ?: 0.0,
                                 positionY = (d["positionY"] as? Number)?.toDouble() ?: (d["y"] as? Number)?.toDouble() ?: 0.0,
                                 notes = d["notes"] as? String ?: "",
-                                status = d["status"] as? String ?: "AVAILABLE",
+                                status = reconciledStatus,
                                 qrCodeId = d["qrCodeId"] as? String ?: "",
                                 isActive = d["isActive"] as? Boolean ?: true,
                                 tenantId = tenantId
@@ -734,28 +787,29 @@ class OwnerRepository(initialTenantId: String = "") {
                     }
                 }
 
-            // Staff listener
+            // Primary Staff listener: top-level employees collection (matches Web OwnerStaffManager)
+            employeesListener = firestore.collection("employees")
+                .whereEqualTo("tenantId", tenantId)
+                .addSnapshotListener { snapshot, _ ->
+                    if (snapshot != null) {
+                        rawEmployeesList = snapshot.documents.mapNotNull { doc ->
+                            val d = doc.data ?: return@mapNotNull null
+                            parseStaffDoc(doc.id, d, tenantId)
+                        }
+                        reconcileStaffList()
+                    }
+                }
+
+            // Secondary Staff listener: subcollection restaurants/{tenantId}/staff (invited/legacy docs)
             staffListener = firestore.collection("restaurants").document(tenantId)
                 .collection("staff")
                 .addSnapshotListener { snapshot, _ ->
                     if (snapshot != null) {
-                        val list = snapshot.documents.mapNotNull { doc ->
+                        rawSubStaffList = snapshot.documents.mapNotNull { doc ->
                             val d = doc.data ?: return@mapNotNull null
-                            StaffRecord(
-                                id = doc.id,
-                                name = d["name"] as? String ?: d["displayName"] as? String ?: d["fullName"] as? String ?: "Staff Member",
-                                email = d["email"] as? String ?: "",
-                                phone = d["phone"] as? String ?: "",
-                                role = d["role"] as? String ?: "waiter",
-                                department = d["department"] as? String ?: "Service",
-                                active = d["active"] as? Boolean ?: (d["status"] != "suspended" && d["status"] != "archived"),
-                                status = d["status"] as? String ?: if (d["active"] == false) "suspended" else "active",
-                                invitedAt = d["invitedAt"] as? String ?: d["createdAt"] as? String ?: "",
-                                activationToken = d["invitationToken"] as? String ?: "",
-                                tenantId = tenantId
-                            )
+                            parseStaffDoc(doc.id, d, tenantId)
                         }
-                        _staff.value = list
+                        reconcileStaffList()
                     }
                 }
 
@@ -1714,6 +1768,7 @@ class OwnerRepository(initialTenantId: String = "") {
                 "displayOrder" to category.order,
                 "isActive" to category.isActive,
                 "image" to category.image,
+                "imageUrl" to category.image,
                 "tenantId" to tenantId
             )
             docRef.set(data)
@@ -2084,9 +2139,14 @@ class OwnerRepository(initialTenantId: String = "") {
 
     fun toggleStaffStatus(staffId: String, active: Boolean) {
         try {
+            val updates = mapOf(
+                "active" to !active,
+                "status" to if (!active) "active" else "suspended"
+            )
+            firestore.collection("employees").document(staffId).update(updates)
             firestore.collection("restaurants").document(tenantId)
                 .collection("staff").document(staffId)
-                .update("active", !active)
+                .update(updates)
         } catch (_: Exception) {}
     }
 
@@ -2282,19 +2342,27 @@ class OwnerRepository(initialTenantId: String = "") {
 
     fun updateStaffMember(staffId: String, name: String, role: String, department: String, phone: String, onComplete: ((Boolean) -> Unit)? = null) {
         try {
+            val updates = mapOf(
+                "name" to name.trim(),
+                "fullName" to name.trim(),
+                "displayName" to name.trim(),
+                "role" to role.trim().lowercase(),
+                "department" to department.trim(),
+                "phone" to phone.trim()
+            )
+            firestore.collection("employees").document(staffId)
+                .update(updates)
+                .addOnSuccessListener { onComplete?.invoke(true) }
+                .addOnFailureListener {
+                    firestore.collection("restaurants").document(tenantId)
+                        .collection("staff").document(staffId)
+                        .update(updates)
+                        .addOnSuccessListener { onComplete?.invoke(true) }
+                        .addOnFailureListener { onComplete?.invoke(false) }
+                }
             firestore.collection("restaurants").document(tenantId)
                 .collection("staff").document(staffId)
-                .update(
-                    mapOf(
-                        "name" to name.trim(),
-                        "displayName" to name.trim(),
-                        "role" to role.trim().lowercase(),
-                        "department" to department.trim(),
-                        "phone" to phone.trim()
-                    )
-                )
-                .addOnSuccessListener { onComplete?.invoke(true) }
-                .addOnFailureListener { onComplete?.invoke(false) }
+                .update(updates)
         } catch (_: Exception) {
             onComplete?.invoke(false)
         }
@@ -2302,11 +2370,20 @@ class OwnerRepository(initialTenantId: String = "") {
 
     fun archiveStaffMember(staffId: String, onComplete: ((Boolean) -> Unit)? = null) {
         try {
+            val updates = mapOf("status" to "archived", "active" to false)
+            firestore.collection("employees").document(staffId)
+                .update(updates)
+                .addOnSuccessListener { onComplete?.invoke(true) }
+                .addOnFailureListener {
+                    firestore.collection("restaurants").document(tenantId)
+                        .collection("staff").document(staffId)
+                        .update(updates)
+                        .addOnSuccessListener { onComplete?.invoke(true) }
+                        .addOnFailureListener { onComplete?.invoke(false) }
+                }
             firestore.collection("restaurants").document(tenantId)
                 .collection("staff").document(staffId)
-                .update(mapOf("status" to "archived", "active" to false))
-                .addOnSuccessListener { onComplete?.invoke(true) }
-                .addOnFailureListener { onComplete?.invoke(false) }
+                .update(updates)
         } catch (_: Exception) {
             onComplete?.invoke(false)
         }
@@ -2366,18 +2443,98 @@ class OwnerRepository(initialTenantId: String = "") {
     fun settleBill(orderId: String, paymentMethod: String, onComplete: ((Boolean) -> Unit)? = null) {
         try {
             val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).format(java.util.Date())
-            firestore.collection("restaurants").document(tenantId)
-                .collection("orders").document(orderId)
+            val restRef = firestore.collection("restaurants").document(tenantId)
+            restRef.collection("orders").document(orderId)
                 .update(
                     mapOf(
                         "paymentStatus" to "paid",
                         "isPaid" to true,
-                        "paymentMethod" to paymentMethod,
+                        "paymentMethod" to paymentMethod.lowercase(),
                         "status" to "COMPLETED",
                         "paidAt" to nowIso
                     )
                 )
-                .addOnSuccessListener { onComplete?.invoke(true) }
+                .addOnSuccessListener {
+                    val billId = if (orderId.startsWith("BILL-", true)) orderId else "BILL-$orderId"
+                    restRef.collection("bills").document(billId)
+                        .set(
+                            mapOf(
+                                "paymentStatus" to "paid",
+                                "paymentMethod" to paymentMethod.lowercase(),
+                                "paidAt" to nowIso,
+                                "updatedAt" to nowIso
+                            ),
+                            com.google.firebase.firestore.SetOptions.merge()
+                        )
+                    onComplete?.invoke(true)
+                }
+                .addOnFailureListener { onComplete?.invoke(false) }
+        } catch (_: Exception) {
+            onComplete?.invoke(false)
+        }
+    }
+
+    fun saveBillSplit(
+        orderId: String,
+        splitType: String?,
+        splits: List<OwnerCoverSplit>,
+        totalBillCents: Long,
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
+        try {
+            val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).format(java.util.Date())
+            val restRef = firestore.collection("restaurants").document(tenantId)
+            val billId = if (orderId.startsWith("BILL-", true)) orderId else "BILL-$orderId"
+            val splitMaps = splits.map { s ->
+                hashMapOf(
+                    "coverId" to s.coverId,
+                    "coverNumber" to s.coverNumber,
+                    "coverName" to s.coverName,
+                    "seatNumber" to s.seatNumber,
+                    "allocatedAmountCents" to s.allocatedAmountCents,
+                    "paidAmountCents" to s.paidAmountCents,
+                    "isPaid" to s.isPaid,
+                    "paymentMethod" to s.paymentMethod,
+                    "itemIds" to s.itemIds,
+                    "items" to s.items.map { itm ->
+                        hashMapOf(
+                            "orderItemId" to itm.orderItemId,
+                            "name" to itm.name,
+                            "count" to itm.count,
+                            "unitPriceCents" to itm.unitPriceCents,
+                            "totalPriceCents" to itm.totalPriceCents,
+                            "seatNumber" to itm.seatNumber
+                        )
+                    }
+                )
+            }
+            val paidSoFar = splits.filter { it.isPaid }.sumOf { it.allocatedAmountCents }
+            val remaining = (totalBillCents - paidSoFar).coerceAtLeast(0L)
+            val isAllPaid = splits.isNotEmpty() && (remaining <= 0L || splits.all { it.isPaid })
+            val payload = hashMapOf<String, Any?>(
+                "isSplit" to splits.isNotEmpty(),
+                "splitType" to splitType,
+                "splits" to splitMaps,
+                "paidAmountCents" to paidSoFar,
+                "remainingAmountCents" to remaining,
+                "updatedAt" to nowIso
+            )
+            if (isAllPaid) {
+                payload["paymentStatus"] = "paid"
+                payload["paidAt"] = nowIso
+            } else if (paidSoFar > 0L) {
+                payload["paymentStatus"] = "partially_paid"
+            }
+
+            restRef.collection("bills").document(billId)
+                .set(payload, com.google.firebase.firestore.SetOptions.merge())
+                .addOnSuccessListener {
+                    if (isAllPaid) {
+                        restRef.collection("orders").document(orderId)
+                            .update(mapOf("paymentStatus" to "paid", "isPaid" to true, "status" to "COMPLETED", "paidAt" to nowIso))
+                    }
+                    onComplete?.invoke(true)
+                }
                 .addOnFailureListener { onComplete?.invoke(false) }
         } catch (_: Exception) {
             onComplete?.invoke(false)
@@ -3155,6 +3312,53 @@ class OwnerRepository(initialTenantId: String = "") {
         } catch (_: Exception) {}
     }
 
+    private fun parseStaffDoc(docId: String, d: Map<String, Any>, tenantId: String): StaffRecord {
+        val rawStatus = ((d["status"] as? String) ?: if ((d["active"] as? Boolean) == false) "suspended" else "active")
+            .trim()
+            .lowercase()
+        val normalizedStatus = when (rawStatus) {
+            "pending", "invited" -> "invited"
+            "suspended", "disabled", "inactive" -> "suspended"
+            "archived" -> "archived"
+            else -> "active"
+        }
+        val isActive = (d["active"] as? Boolean) ?: (normalizedStatus == "active")
+        return StaffRecord(
+            id = docId,
+            name = (d["fullName"] as? String)?.takeIf { it.isNotBlank() }
+                ?: (d["name"] as? String)?.takeIf { it.isNotBlank() }
+                ?: (d["displayName"] as? String)?.takeIf { it.isNotBlank() }
+                ?: "Staff Member",
+            email = (d["email"] as? String).orEmpty(),
+            phone = (d["phone"] as? String).orEmpty(),
+            role = ((d["role"] as? String)?.takeIf { it.isNotBlank() } ?: "waiter").lowercase(),
+            department = (d["department"] as? String)?.takeIf { it.isNotBlank() } ?: "Service",
+            active = isActive && normalizedStatus == "active",
+            status = normalizedStatus,
+            invitedAt = (d["invitedAt"] as? String) ?: (d["createdAt"] as? String) ?: "",
+            activationToken = (d["invitationToken"] as? String).orEmpty(),
+            tenantId = (d["tenantId"] as? String)?.takeIf { it.isNotBlank() } ?: tenantId
+        )
+    }
+
+    private fun reconcileStaffList() {
+        val merged = LinkedHashMap<String, StaffRecord>()
+        rawEmployeesList.forEach { rec ->
+            val key = rec.email.trim().lowercase().ifBlank { rec.id }
+            merged[key] = rec
+        }
+        rawSubStaffList.forEach { rec ->
+            val key = rec.email.trim().lowercase().ifBlank { rec.id }
+            if (!merged.containsKey(key)) {
+                merged[key] = rec
+            }
+        }
+        _staff.value = merged.values.sortedWith(
+            compareByDescending<StaffRecord> { it.active }
+                .thenBy { it.name.lowercase() }
+        )
+    }
+
     fun clearListeners() {
         ordersListener?.remove()
         transactionsListener?.remove()
@@ -3162,6 +3366,7 @@ class OwnerRepository(initialTenantId: String = "") {
         categoriesListener?.remove()
         tablesListener?.remove()
         staffListener?.remove()
+        employeesListener?.remove()
         promotionsListener?.remove()
         reservationsListener?.remove()
         variantsListener?.remove()
@@ -3205,6 +3410,8 @@ class OwnerRepository(initialTenantId: String = "") {
         _categories.value = emptyList()
         _tables.value = emptyList()
         _staff.value = emptyList()
+        rawEmployeesList = emptyList()
+        rawSubStaffList = emptyList()
         _promotions.value = emptyList()
         _reservations.value = emptyList()
         _variants.value = emptyList()

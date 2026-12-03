@@ -1120,13 +1120,21 @@ export const CustomerMenu: React.FC = () => {
             tenantId,
             restaurantName: restaurantName || tenantId,
             tableNumber: cleanTableNum,
+            customerName: orderPayload.customerName,
+            sessionId: orderPayload.sessionId,
+            items: orderPayload.items,
+            subtotal: orderPayload.subtotal,
+            tax: orderPayload.tax,
+            serviceCharge: orderPayload.serviceCharge,
             total: verifiedTotal,
+            totalAmount: verifiedTotal,
             discount: effectiveVerifiedDiscount,
             status: 'NEW',
+            paymentStatus: 'pending',
             itemsCount: cartItems.length,
             createdAt: orderPayload.createdAt,
             updatedAt: orderPayload.updatedAt
-          });
+          }, { merge: true });
         } catch (custOrderErr) {
           console.warn('[CustomerMenu] Failed to save customer profile order ref:', custOrderErr);
         }

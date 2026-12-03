@@ -51,7 +51,7 @@ class TenantResolutionManager(
                 selectedBranchId = selectedBranchId,
                 firestore = firestore
             )
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             return@withContext TenantResolutionState.Error(
                 "Network or database error during authorization: ${e.message}"
             )

@@ -1,8 +1,10 @@
 package com.spiraldine.waiter.table
 
+import com.spiraldine.waiter.data.model.LiveOrdersSnapshot
 import com.spiraldine.waiter.data.model.TableParser
 import com.spiraldine.waiter.data.model.TableStatus
 import com.spiraldine.waiter.data.model.TableSubStatus
+import com.spiraldine.waiter.data.model.WaiterLiveOrder
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -336,5 +338,60 @@ class TableParserTest {
         assertEquals(5, table!!.version)
         assertFalse("Explicit valid version must NOT be flagged unverified", table.isVersionUnverified)
         assertTrue(table.isActionable)
+    }
+
+    @Test
+    fun testAvailableTableWithDiningSubStatusPromotesToOccupied() {
+        val json = JSONObject().apply {
+            put("id", "TBL-2")
+            put("tableNumber", "2")
+            put("tenantId", "tenant_001")
+            put("branchId", "main")
+            put("seatingCapacity", 4)
+            put("status", "Available")
+            put("subStatus", "ORDERED")
+            put("activeOrderId", "ORD-20261202-ZBAMHQ")
+        }
+
+        val table = TableParser.parseTable(json)
+        assertNotNull(table)
+        assertEquals(TableStatus.OCCUPIED, table!!.status)
+        assertEquals(TableSubStatus.ORDERED, table.subStatus)
+        assertTrue(table.hasActiveOrder)
+        assertFalse(table.isSeatable)
+    }
+
+    @Test
+    fun testUnpaidServedOrderRemainsAttachedToTableUntilPaidOrCleaned() {
+        val tableJson = JSONObject().apply {
+            put("id", "TBL-2")
+            put("tableNumber", "2")
+            put("tenantId", "tenant_001")
+            put("branchId", "main")
+            put("seatingCapacity", 4)
+            put("status", "Available")
+        }
+        val table = TableParser.parseTable(tableJson)!!
+
+        val now = System.currentTimeMillis()
+        val servedUnpaidOrder = WaiterLiveOrder(
+            docId = "ORD-20261202-ZBAMHQ",
+            orderId = "ORD-20261202-ZBAMHQ",
+            tenantId = "tenant_001",
+            branchId = "main",
+            tableId = "TBL-2",
+            tableNumber = "2",
+            customerName = "Guest Diner",
+            status = "SERVED",
+            paymentStatus = "pending",
+            totalAmount = 437.80,
+            items = emptyList(),
+            createdAtMillis = now - 600_000L
+        )
+        val snapshot = LiveOrdersSnapshot.fromOrders(listOf(servedUnpaidOrder))
+        assertEquals(1, snapshot.ordersForTable(table).size)
+
+        val cleanedAfterOrder = table.copy(lastResetAtMillis = now - 60_000L)
+        assertTrue(snapshot.ordersForTable(cleanedAfterOrder).isEmpty())
     }
 }

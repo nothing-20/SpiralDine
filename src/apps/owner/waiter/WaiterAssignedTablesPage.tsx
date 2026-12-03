@@ -361,8 +361,7 @@ export const WaiterAssignedTablesPage: React.FC = () => {
       const cumulativeBill = tableOrders.reduce((sum, o) => sum + (Number(o.total || (o as any).totalAmount) || 0), 0);
 
       let status = 'Available';
-      if (table.status === 'empty') status = 'Available';
-      else if (table.status === 'cleaning') status = 'Needs Attention';
+      if (table.status === 'cleaning') status = 'Needs Attention';
       else if (tableRequests.length > 0) status = 'Needs Attention';
       else if (table.status === 'bill_requested' || (activeOrder && activeOrder.status === 'BILL_REQUESTED')) status = 'Billing';
       else if (activeOrder) {
@@ -373,6 +372,8 @@ export const WaiterAssignedTablesPage: React.FC = () => {
         } else {
           status = 'Serving';
         }
+      } else if (table.status === 'empty') {
+        status = 'Available';
       } else if (table.status === 'occupied') {
         status = 'Ordering';
       }

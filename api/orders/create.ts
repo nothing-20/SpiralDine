@@ -43,6 +43,7 @@ interface OrderItemInput {
   specialInstructions?: unknown;
   variantId?: unknown;
   addonIds?: unknown;
+  seatNumber?: unknown;
 }
 
 interface VerifiedOrderItem {
@@ -60,6 +61,7 @@ interface VerifiedOrderItem {
   status: 'NOT_STARTED';
   prepStatus: 'NOT_STARTED';
   specialInstructions?: string;
+  seatNumber?: number;
   variantId?: string;
   variantName?: string;
   selectedVariant?: { id: string; name: string; price: number };
@@ -297,25 +299,57 @@ export default async function handler(
     }
 
     const rawTableNum = String(tableNumber || '').trim();
-    const cleanTableNum = rawTableNum.replace(/^TBL-/i, '').trim();
+    const cleanTableNum = rawTableNum.replace(/^(table|tbl)[-\s]*/i, '').trim();
     const isWalkInNoTable = cleanTableNum.toLowerCase() === 'walk-in' || cleanTableNum.toLowerCase() === 'walkin';
 
-    const resolvedTableId =
+    let resolvedTableId =
       typeof body.tableId === 'string' && body.tableId.trim()
         ? body.tableId.trim()
         : isWalkInNoTable
           ? 'TBL-WALKIN'
           : `TBL-${cleanTableNum}`;
+    let existingTableData: Record<string, unknown> = {};
+    let resolvedTableDocRef: FirebaseFirestore.DocumentReference | null = null;
 
     if (!isWalkInNoTable) {
-      const tableDocRef = firestore
+      const tablesColRef = firestore
         .collection('restaurants')
         .doc(cleanTenantId)
-        .collection('tables')
-        .doc(resolvedTableId);
-      const tableSnap = await tableDocRef.get();
+        .collection('tables');
+      let tableDocRef = tablesColRef.doc(resolvedTableId);
+      let tableSnap = await tableDocRef.get();
+
+      // Fallback: if tableId did not match doc ID directly (e.g. customer scanned QR without tableId or doc uses UUID),
+      // look up the physical table doc by normalized tableNumber / number within the branch.
+      if (!tableSnap.exists && cleanTableNum) {
+        const allTablesSnap = await tablesColRef.get();
+        const reqBranch = typeof body.branchId === 'string' && body.branchId.trim() ? body.branchId.trim().toLowerCase() : '';
+        let bestDoc: FirebaseFirestore.QueryDocumentSnapshot | null = null;
+        for (const doc of allTablesSnap.docs) {
+          const d = (doc.data() as Record<string, unknown>) || {};
+          if (d.isArchived === true || d.archived === true || d.isActive === false) continue;
+          const docNum = String(d.tableNumber || d.number || d.tableName || d.name || '')
+            .replace(/^(table|tbl)[-\s]*/i, '')
+            .trim();
+          if (docNum.toLowerCase() !== cleanTableNum.toLowerCase()) continue;
+          const docBranch = String(d.branchId || '').trim().toLowerCase();
+          if (reqBranch && docBranch === reqBranch) {
+            bestDoc = doc;
+            break;
+          }
+          if (!bestDoc) bestDoc = doc;
+        }
+        if (bestDoc) {
+          tableDocRef = bestDoc.ref;
+          resolvedTableId = bestDoc.id;
+          tableSnap = bestDoc;
+        }
+      }
+
+      resolvedTableDocRef = tableDocRef;
       if (tableSnap.exists) {
         const tableData = (tableSnap.data() as Record<string, unknown>) || {};
+        existingTableData = tableData;
         if (tableData.restaurantId && tableData.restaurantId !== cleanTenantId) {
           return res.status(400).json({
             error: `Order creation rejected: Table does not belong to restaurant "${cleanTenantId}".`,
@@ -619,6 +653,12 @@ export default async function handler(
         specialInstructions:
           typeof itemReq.specialInstructions === 'string'
             ? itemReq.specialInstructions.slice(0, 200)
+            : undefined,
+        seatNumber:
+          Number.isInteger(Number(itemReq.seatNumber)) &&
+          Number(itemReq.seatNumber) >= 1 &&
+          Number(itemReq.seatNumber) <= 30
+            ? Number(itemReq.seatNumber)
             : undefined,
         variantId: selectedVariant?.id,
         variantName: selectedVariant?.name,
@@ -957,18 +997,31 @@ export default async function handler(
     // 8a. Update Table document status & session linkage
     if (!isWalkInNoTable) {
       try {
-        const tableDocRef = firestore
-          .collection('restaurants')
-          .doc(cleanTenantId)
-          .collection('tables')
-          .doc(resolvedTableId);
+        const tableDocRef =
+          resolvedTableDocRef ||
+          firestore
+            .collection('restaurants')
+            .doc(cleanTenantId)
+            .collection('tables')
+            .doc(resolvedTableId);
         await tableDocRef.set(
           {
+            status: 'Occupied',
+            tableStatus: 'Occupied',
+            customerPresent: true,
             activeOrderId: targetOrderId,
             currentOrderId: targetOrderId,
+            activeOrderIds: FieldValue.arrayUnion(targetOrderId),
             subStatus: 'ORDERED',
             diningStatus: 'ordered',
             sessionId: sessionId,
+            customerName:
+              validatedOrder.customerName ||
+              (typeof existingTableData.customerName === 'string' && existingTableData.customerName) ||
+              'Walk-in Guest',
+            seatedAt: existingTableData.seatedAt || nowIso,
+            occupiedAt: existingTableData.occupiedAt || nowIso,
+            seatingTime: existingTableData.seatingTime || nowIso,
             updatedAt: nowIso,
           },
           { merge: true }

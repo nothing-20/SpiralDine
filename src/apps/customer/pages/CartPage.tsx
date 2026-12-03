@@ -88,6 +88,9 @@ export const CartPage: React.FC = () => {
     cartSubtotal 
   } = useCart();
 
+  // Optional Seat Number tags per cart item (for Seat-wise Split Bill)
+  const [seatMap, setSeatMap] = useState<Record<string, number>>({});
+
   // Restaurant, Table, and Session context
   const [activeTenantId, setActiveTenantId] = useState<string>('');
   const [restaurantName, setRestaurantName] = useState<string>('');
@@ -635,7 +638,8 @@ export const CartPage: React.FC = () => {
         items: cartItems.map(item => ({
           itemId: item.itemId,
           count: item.count,
-          notes: item.notes || ''
+          notes: item.notes || '',
+          ...(seatMap[item.itemId] ? { seatNumber: seatMap[item.itemId] } : {})
         }))
       }, { dbInstance: db });
 
@@ -697,12 +701,21 @@ export const CartPage: React.FC = () => {
             tenantId,
             restaurantName: restaurantName || restaurantData?.name || tenantId,
             tableNumber: tableNumber || 'Walk-in',
+            customerName: orderPayload.customerName,
+            sessionId: orderPayload.sessionId,
+            items: orderPayload.items,
+            subtotal: orderPayload.subtotal,
+            tax: orderPayload.tax,
+            serviceCharge: orderPayload.serviceCharge,
+            discount: orderPayload.discount || 0,
             total: grandTotal,
+            totalAmount: grandTotal,
             status: 'NEW',
+            paymentStatus: 'pending',
             itemsCount: cartItems.length,
             createdAt: orderPayload.createdAt,
             updatedAt: orderPayload.updatedAt
-          });
+          }, { merge: true });
         } catch (custOrderErr) {
           console.warn('[CartPage] Failed to save customer profile order ref:', custOrderErr);
         }
@@ -1012,6 +1025,35 @@ export const CartPage: React.FC = () => {
                               </span>
                             </div>
                           )}
+
+                          {/* Optional Seat Tagging (for Seat-wise bill split) */}
+                          <div className="flex flex-wrap items-center gap-1 pt-1.5">
+                            <span className="text-[10px] font-bold text-[#756B64] mr-0.5">Seat:</span>
+                            {[1, 2, 3, 4].map(seatNum => {
+                              const isSeatActive = seatMap[item.itemId] === seatNum;
+                              return (
+                                <button
+                                  key={seatNum}
+                                  type="button"
+                                  onClick={() =>
+                                    setSeatMap(prev => {
+                                      const next = { ...prev };
+                                      if (next[item.itemId] === seatNum) delete next[item.itemId];
+                                      else next[item.itemId] = seatNum;
+                                      return next;
+                                    })
+                                  }
+                                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                                    isSeatActive
+                                      ? 'bg-[#202124] text-white border-[#202124]'
+                                      : 'bg-[#FCFAF7] text-[#756B64] border-[#E5DCD5] hover:border-[#C85A3F]'
+                                  }`}
+                                >
+                                  S{seatNum}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
 

@@ -2,22 +2,31 @@ package com.spiraldine.owner.theme
 
 import androidx.compose.ui.graphics.Color
 
-val TerracottaOrange = Color(0xFFFF7518)
-val TerracottaOrangeDark = Color(0xFFE05D07)
-val TerracottaOrangeLight = Color(0xFFFFF4EE)
-val DarkBrownEspresso = Color(0xFF63351F)
-val DarkBrownLight = Color(0xFFFAF4F0)
+// Web Owner Portal Brand Palette
+val ForestGreen = Color(0xFF183B2B)
+val ForestGreenDark = Color(0xFF11291E)
+val ForestGreenLight = Color(0xFFE8F2ED)
+val SidebarDarkGreen = Color(0xFF153327)
+val SidebarItemHover = Color(0xFF1E4434)
+val SidebarTextMuted = Color(0xFFA7BDB2)
+
+val TerracottaOrange = Color(0xFFD96240)
+val TerracottaOrangeDark = Color(0xFFB84D30)
+val TerracottaOrangeLight = Color(0xFFFCF0EC)
+val DarkBrownEspresso = ForestGreen
+val DarkBrownLight = Color(0xFFF5EFE6)
+val CreamBeige = Color(0xFFF5EFE6)
 
 val SurfaceWhite = Color(0xFFFFFFFF)
-val BackgroundLight = Color(0xFFF7F7F7)
-val BorderLight = Color(0xFFEBEBEB)
+val BackgroundLight = Color(0xFFF9F6F1)
+val BorderLight = Color(0xFFE7DFD5)
 
-val TextPrimary = Color(0xFF202124)
-val TextSecondary = Color(0xFF707070)
-val TextMuted = Color(0xFF9E9E9E)
+val TextPrimary = Color(0xFF1E2022)
+val TextSecondary = Color(0xFF6B655E)
+val TextMuted = Color(0xFF9A938B)
 
-val SuccessGreen = Color(0xFF16A34A)
-val SuccessGreenLight = Color(0xFFDCFCE7)
+val SuccessGreen = Color(0xFF16845B)
+val SuccessGreenLight = Color(0xFFE6F6EE)
 val WarningAmber = Color(0xFFD97706)
 val WarningAmberLight = Color(0xFFFEF3C7)
 val ErrorRed = Color(0xFFDC2626)

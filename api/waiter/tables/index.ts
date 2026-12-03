@@ -23,6 +23,7 @@ export interface StructuralTableResponse {
   seatingTime: string | null;
   hasActiveOrder: boolean;
   qrCodeUrl: string | null;
+  lastResetAt?: string | null;
   isActive: boolean;
   version: number;
 }
@@ -111,13 +112,26 @@ export async function handleGetTables(
       const seatingCapacity = Number(data.seatingCapacity ?? data.capacity ?? 0);
       const safeCapacity = isNaN(seatingCapacity) || seatingCapacity < 0 ? 0 : seatingCapacity;
 
+      const rawSubStatus = (data.subStatus || data.diningStatus || '').toString().trim();
+      const rawSubLower = rawSubStatus.toLowerCase();
       const hasActiveOrder = Boolean(
         data.activeOrderId ||
         data.currentOrderId ||
         (rawStatus === 'occupied' && (data.customerPresent === true || (data.guestsCount || 0) > 0))
       );
 
+      // Reconcile tables whose subStatus/activeOrderId indicates an active diner even if status lagged behind
+      const isEffectivelyOccupied =
+        (rawStatus === 'available' || rawStatus === 'empty' || rawStatus === '') &&
+        (hasActiveOrder ||
+          ['seated', 'ordered', 'ordering', 'dining', 'bill_requested'].includes(rawSubLower));
+
+      const effectiveStatus = isEffectivelyOccupied
+        ? 'Occupied'
+        : ((data.status || data.tableStatus || 'Available') as string);
+
       const seatingTime = data.seatingTime || data.seatedAt || data.occupiedAt || null;
+      const lastResetAtRaw = data.cleaningCompletedAt || data.billPaidAt || data.availableSince || null;
 
       // 3. Construct sanitized structural payload (Zero Customer Phone, Zero Revenue Totals)
       structuralTables.push({
@@ -128,14 +142,15 @@ export async function handleGetTables(
         floor: (data.floor as string)?.trim() || 'Main Floor',
         section: (data.section as string)?.trim() || 'General',
         seatingCapacity: safeCapacity,
-        status: (data.status || data.tableStatus || 'Available') as string,
-        subStatus: (data.subStatus || data.diningStatus || null) as string | null,
+        status: effectiveStatus,
+        subStatus: rawSubStatus || null,
         assignedWaiterId: (data.assignedWaiterId as string)?.trim() || null,
         assignedWaiterName: (data.assignedWaiterName as string)?.trim() || null,
         guestsCount: Number(data.guestsCount || 0),
         seatingTime: typeof seatingTime === 'string' ? seatingTime : (seatingTime ? new Date(seatingTime).toISOString() : null),
         hasActiveOrder,
         qrCodeUrl: (data.qrCodeUrl as string)?.trim() || null,
+        lastResetAt: typeof lastResetAtRaw === 'string' ? lastResetAtRaw : null,
         isActive: true,
         version: typeof data.version === 'number' ? data.version : 1,
       });

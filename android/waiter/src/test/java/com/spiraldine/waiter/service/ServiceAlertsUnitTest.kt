@@ -1,6 +1,11 @@
 package com.spiraldine.waiter.service
 
+import com.spiraldine.waiter.data.datasource.WaiterServiceRemoteDataSource
 import com.spiraldine.waiter.data.local.entity.WaiterAlertEntity
+import com.spiraldine.waiter.data.model.LiveOrdersSnapshot
+import com.spiraldine.waiter.data.model.TableStatus
+import com.spiraldine.waiter.data.model.WaiterLiveOrder
+import com.spiraldine.waiter.data.model.WaiterTable
 import com.spiraldine.waiter.data.model.AlertCategory
 import com.spiraldine.waiter.data.model.AlertStatus
 import com.spiraldine.waiter.data.model.AlertType
@@ -229,5 +234,113 @@ class ServiceAlertsUnitTest {
         assertEquals("2", sorted[0].alertId) // Oldest pending first
         assertEquals("1", sorted[1].alertId) // Newer pending second
         assertEquals("3", sorted[2].alertId) // In-progress/claimed last
+    }
+
+    @Test
+    fun testParseFirestoreOrderPickupReadyAndTerminalStates() {
+        val readyOrder = mapOf(
+            "orderId" to "ORD-1234",
+            "status" to "READY",
+            "tableId" to "tbl_1",
+            "tableNumber" to "Table 1",
+            "branchId" to "",
+            "createdAt" to "2026-12-02T06:20:00.000Z",
+            "readyAt" to "2026-12-02T06:24:00.000Z",
+            "items" to listOf(
+                mapOf("name" to "Chicken Biryani", "count" to 1, "station" to "MAIN_KITCHEN"),
+                mapOf("name" to "Chicken Clear Soup", "count" to 2, "station" to "STARTERS")
+            )
+        )
+
+        val alert = WaiterServiceRemoteDataSource.parseFirestoreOrderPickup(
+            data = readyOrder,
+            docId = "ORD-1234",
+            tenantId = "spiral-restaurant-ilpc",
+            branchId = "main"
+        )
+        assertNotNull(alert)
+        assertEquals(AlertCategory.PICKUP, alert!!.category)
+        assertEquals(AlertType.KITCHEN_PICKUP, alert.alertType)
+        assertEquals("1", alert.tableNumber)
+        assertEquals("main", alert.branchId) // Empty doc branch falls back to active branch
+        assertEquals(2, alert.items.size)
+        assertEquals("Chicken Biryani", alert.items[0].name)
+        assertEquals(1, alert.items[0].quantity)
+        assertEquals(2, alert.items[1].quantity)
+
+        // Served order should not produce a pickup alert
+        val servedOrder = readyOrder + ("status" to "SERVED")
+        val servedAlert = WaiterServiceRemoteDataSource.parseFirestoreOrderPickup(
+            data = servedOrder,
+            docId = "ORD-1234",
+            tenantId = "spiral-restaurant-ilpc",
+            branchId = "main"
+        )
+        assertEquals(null, servedAlert)
+
+        // Partially ready order (item-level READY while order status is PREPARING)
+        val partialOrder = mapOf(
+            "orderId" to "ORD-5678",
+            "status" to "PREPARING",
+            "tableId" to "tbl_2",
+            "tableNumber" to "2",
+            "branchId" to "main",
+            "items" to listOf(
+                mapOf("name" to "Crispy Corn", "count" to 1, "status" to "READY"),
+                mapOf("name" to "Paneer Tikka", "count" to 1, "status" to "PREPARING")
+            )
+        )
+        val partialAlert = WaiterServiceRemoteDataSource.parseFirestoreOrderPickup(
+            data = partialOrder,
+            docId = "ORD-5678",
+            tenantId = "spiral-restaurant-ilpc",
+            branchId = "main"
+        )
+        assertNotNull(partialAlert)
+        assertEquals(1, partialAlert!!.items.size)
+        assertEquals("Crispy Corn", partialAlert.items[0].name)
+    }
+
+    @Test
+    fun testLiveOrdersSnapshotAndTableMatching() {
+        val now = System.currentTimeMillis()
+        val readyOrder = WaiterLiveOrder.parseFromFirestore(
+            data = mapOf(
+                "orderId" to "ORD-LIVE-1",
+                "tableId" to "tbl_1",
+                "tableNumber" to "1",
+                "customerName" to "Walk-in Guest",
+                "status" to "READY",
+                "paymentStatus" to "pending",
+                "total" to 5.37,
+                "createdAt" to now,
+                "items" to listOf(
+                    mapOf("name" to "Chicken Biryani", "count" to 1, "pricePerUnit" to 3.0),
+                    mapOf("name" to "Chicken Clear Soup", "count" to 1, "pricePerUnit" to 2.37)
+                )
+            ),
+            docId = "ORD-LIVE-1",
+            tenantId = "spiral-restaurant-ilpc",
+            branchId = "main"
+        )
+        assertNotNull(readyOrder)
+        assertTrue(readyOrder!!.isReadyForPickup)
+        assertEquals(2, readyOrder.totalItemCount)
+
+        val snap = LiveOrdersSnapshot.fromOrders(listOf(readyOrder))
+        assertEquals(1, snap.readyOrdersCount)
+        assertEquals(1, snap.activeOrders.size)
+
+        val table1 = WaiterTable(
+            id = "tbl_1",
+            tableNumber = "Table 1",
+            tenantId = "spiral-restaurant-ilpc",
+            branchId = "main",
+            seatingCapacity = 4,
+            status = TableStatus.OCCUPIED
+        )
+        val matched = snap.ordersForTable(table1)
+        assertEquals(1, matched.size)
+        assertEquals("ORD-LIVE-1", matched[0].orderId)
     }
 }

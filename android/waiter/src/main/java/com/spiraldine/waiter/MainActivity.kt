@@ -11,6 +11,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -24,12 +29,18 @@ import com.spiraldine.waiter.audio.WaiterSoundManager
 import com.spiraldine.waiter.util.NetworkConnectivityMonitor
 import com.spiraldine.waiter.util.NetworkStatus
 import com.spiraldine.waiter.data.datasource.WaiterBillingLocalDataSource
+import com.spiraldine.waiter.data.datasource.WaiterLiveOrdersManager
 import com.spiraldine.waiter.data.datasource.WaiterOrderLocalDataSource
 import com.spiraldine.waiter.data.datasource.WaiterServiceLocalDataSource
 import com.spiraldine.waiter.data.datasource.WaiterShiftLocalDataSource
 import com.spiraldine.waiter.data.datasource.WaiterTableLocalDataSource
 import com.spiraldine.waiter.data.local.db.WaiterDatabaseProvider
+import com.spiraldine.waiter.data.model.AlertCategory
+import com.spiraldine.waiter.data.model.AlertStatus
+import com.spiraldine.waiter.data.model.AlertType
 import com.spiraldine.waiter.data.model.SessionState
+import com.spiraldine.waiter.data.model.TableStatus
+import com.spiraldine.waiter.data.model.WaiterServiceAlert
 import com.spiraldine.waiter.data.model.WaiterTable
 import com.spiraldine.waiter.data.repository.WaiterBillingRepositoryImpl
 import com.spiraldine.waiter.data.repository.WaiterMenuRepositoryImpl
@@ -43,11 +54,15 @@ import com.spiraldine.waiter.ui.billing.BillingScreen
 import com.spiraldine.waiter.ui.billing.BillingViewModel
 import com.spiraldine.waiter.ui.common.BranchSelectionScreen
 import com.spiraldine.waiter.ui.common.LoadingScreen
+import com.spiraldine.waiter.ui.common.StartupErrorFallbackScreen
 import com.spiraldine.waiter.ui.common.UnauthorizedScreen
 import com.spiraldine.waiter.ui.floorplan.FloorPlanScreen
 import com.spiraldine.waiter.ui.floorplan.FloorPlanViewModel
 import com.spiraldine.waiter.ui.menu.MenuBrowsingScreen
 import com.spiraldine.waiter.ui.menu.MenuBrowsingViewModel
+import com.spiraldine.waiter.ui.navigation.WaiterBottomNavBar
+import com.spiraldine.waiter.ui.navigation.WaiterSidebarDrawerSheet
+import com.spiraldine.waiter.ui.order.LiveOrdersScreen
 import com.spiraldine.waiter.ui.order.OrderTakingScreen
 import com.spiraldine.waiter.ui.order.OrderTakingViewModel
 import com.spiraldine.waiter.ui.pin.PinLockScreen
@@ -56,25 +71,31 @@ import com.spiraldine.waiter.ui.service.ServiceAlertsViewModel
 import com.spiraldine.waiter.ui.shift.ShiftManagementScreen
 import com.spiraldine.waiter.ui.shift.ShiftViewModel
 import com.spiraldine.waiter.ui.theme.SpiralDineWaiterTheme
+import com.spiraldine.waiter.ui.waiterweb.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
-    private val sessionManager = SessionManager()
+    private val sessionManager by lazy { SessionManager() }
     private var loginErrorMessage by mutableStateOf<String?>(null)
     private var isAuthenticating by mutableStateOf(false)
+    private var fatalStartupError by mutableStateOf<Throwable?>(null)
 
     private var soundManager: WaiterSoundManager? = null
     private var hapticManager: WaiterHapticManager? = null
     private var networkMonitor: NetworkConnectivityMonitor? = null
 
     private fun applyImmersiveMode() {
-        val insetsController = WindowCompat.getInsetsController(window, window.decorView)
-        insetsController.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        insetsController.hide(WindowInsetsCompat.Type.systemBars())
+        try {
+            val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+            insetsController.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            insetsController.hide(WindowInsetsCompat.Type.systemBars())
+        } catch (e: Throwable) {
+            Log.w("MainActivity", "applyImmersiveMode warning: ${e.message}")
+        }
     }
 
     fun isLockTaskPermitted(): Boolean {
@@ -137,49 +158,109 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Mandatory Frame-0 FLAG_SECURE protection against screen recording & task switcher leak
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_SECURE,
-            WindowManager.LayoutParams.FLAG_SECURE
-        )
-
-        // Terminal screen retention & fullscreen immersive mode for handheld operations
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        applyImmersiveMode()
-
-        // Initialize audio, haptics, and connectivity services
-        soundManager = WaiterSoundManager(applicationContext)
-        hapticManager = WaiterHapticManager(applicationContext)
-        networkMonitor = NetworkConnectivityMonitor(applicationContext)
-
-        // Register application-scoped Room table cache cleaner
-        sessionManager.cacheCleaner = {
-            val db = WaiterDatabaseProvider.getDatabase(applicationContext)
-            db.tableDao().clearAll()
-            db.menuDao().clearAll()
-            db.orderDao().clearAllCartItems()
-            db.orderDao().clearAllSubmissions()
-            db.billingDao().clearAll()
-            db.alertDao().clearAll()
-            db.shiftDao().clearAllShifts()
-            db.shiftDao().clearAllHandovers()
+        val priorCrash = SpiralDineWaiterApplication.getCrashLog(applicationContext)
+        val isRestartedAfterCrash = intent.getBooleanExtra("is_restarted_after_crash", false)
+        if (isRestartedAfterCrash) {
+            SpiralDineWaiterApplication.clearCrashLog(applicationContext)
+            fatalStartupError = null
+        } else if (SpiralDineWaiterApplication.startupError != null) {
+            fatalStartupError = SpiralDineWaiterApplication.startupError
         }
 
-        // Restore existing Firebase Auth session on startup
-        sessionManager.restoreSession()
+        try {
+            // Ensure screenshots and screen capture are permitted across the app
+            try {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            } catch (e: Throwable) {
+                Log.w("MainActivity", "FLAG_SECURE clear warning: ${e.message}")
+            }
 
-        // Background inactivity timer checking every 2 seconds
-        lifecycleScope.launch {
-            while (isActive) {
-                delay(2000)
-                if (sessionManager.sessionState.value is SessionState.Authenticated) {
-                    sessionManager.lockManager.checkInactivity()
+            // Terminal screen retention & fullscreen immersive mode for handheld operations
+            try {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                applyImmersiveMode()
+            } catch (e: Throwable) {
+                Log.w("MainActivity", "Immersive mode warning: ${e.message}")
+            }
+
+            // Initialize audio, haptics, and connectivity services
+            try {
+                soundManager = WaiterSoundManager(applicationContext)
+                hapticManager = WaiterHapticManager(applicationContext)
+                networkMonitor = NetworkConnectivityMonitor(applicationContext)
+            } catch (e: Throwable) {
+                Log.w("MainActivity", "Hardware managers init warning: ${e.message}")
+            }
+
+            // Register application-scoped Room table cache cleaner
+            sessionManager.cacheCleaner = {
+                val db = WaiterDatabaseProvider.getDatabase(applicationContext)
+                db.tableDao().clearAll()
+                db.menuDao().clearAll()
+                db.orderDao().clearAllCartItems()
+                db.orderDao().clearAllSubmissions()
+                db.billingDao().clearAll()
+                db.alertDao().clearAll()
+                db.shiftDao().clearAllShifts()
+                db.shiftDao().clearAllHandovers()
+            }
+
+            // Restore existing Firebase Auth session on startup
+            sessionManager.restoreSession()
+
+            // Background inactivity timer checking every 2 seconds
+            lifecycleScope.launch {
+                while (isActive) {
+                    delay(2000)
+                    if (sessionManager.sessionState.value is SessionState.Authenticated) {
+                        sessionManager.lockManager.checkInactivity()
+                    }
                 }
             }
+        } catch (t: Throwable) {
+            Log.e("MainActivity", "Fatal initialization error during onCreate", t)
+            fatalStartupError = t
+            SpiralDineWaiterApplication.saveCrashLog(applicationContext, t)
         }
 
         setContent {
             SpiralDineWaiterTheme {
+                val currentFatal = fatalStartupError
+                if (currentFatal != null) {
+                    StartupErrorFallbackScreen(
+                        error = currentFatal,
+                        priorCrash = priorCrash,
+                        onRetry = {
+                            SpiralDineWaiterApplication.clearCrashLog(applicationContext)
+                            fatalStartupError = null
+                            SpiralDineWaiterApplication.startupError = null
+                            sessionManager.logout()
+                        },
+                        onClearCache = {
+                            lifecycleScope.launch {
+                                try {
+                                    val db = WaiterDatabaseProvider.getDatabase(applicationContext)
+                                    db.clearAllTables()
+                                } catch (_: Throwable) {}
+                                try {
+                                    applicationContext.deleteDatabase("spiraldine_waiter.db")
+                                } catch (_: Throwable) {}
+                                SpiralDineWaiterApplication.clearCrashLog(applicationContext)
+                                fatalStartupError = null
+                                SpiralDineWaiterApplication.startupError = null
+                                sessionManager.logout()
+                            }
+                        }
+                    )
+                } else {
+                    AppContent()
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun AppContent() {
                 val sessionState by sessionManager.sessionState.collectAsState()
                 val lockState by sessionManager.lockManager.lockState.collectAsState()
 
@@ -202,10 +283,17 @@ class MainActivity : ComponentActivity() {
                                     isAuthenticating = true
                                     loginErrorMessage = null
                                     lifecycleScope.launch {
-                                        val result = sessionManager.loginWithEmail(email, pass)
-                                        isAuthenticating = false
-                                        if (result.isFailure) {
-                                            loginErrorMessage = result.exceptionOrNull()?.message ?: "Login failed."
+                                        try {
+                                            val result = sessionManager.loginWithEmail(email, pass)
+                                            isAuthenticating = false
+                                            if (result.isFailure) {
+                                                loginErrorMessage = result.exceptionOrNull()?.message ?: "Login failed."
+                                            }
+                                        } catch (t: Throwable) {
+                                            isAuthenticating = false
+                                            loginErrorMessage = "Sign-in error: ${t.javaClass.simpleName}: ${t.message}"
+                                            Log.e("MainActivity", "Sign-in uncaught error", t)
+                                            SpiralDineWaiterApplication.saveCrashLog(applicationContext, t)
                                         }
                                     }
                                 },
@@ -257,218 +345,668 @@ class MainActivity : ComponentActivity() {
                                 var currentTab by rememberSaveable { mutableStateOf("FLOOR_PLAN") }
                                 var activeOrderTable by remember { mutableStateOf<WaiterTable?>(null) }
                                 var activeBillingTable by remember { mutableStateOf<WaiterTable?>(null) }
+                                val sharedContext = LocalContext.current
+                                val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+                                val shellScope = rememberCoroutineScope()
 
-                                when (currentTab) {
-                                    "FLOOR_PLAN" -> {
-                                        val context = LocalContext.current
-                                        val floorPlanViewModel = remember(state.profile.tenantId, branchId) {
-                                            val db = WaiterDatabaseProvider.getDatabase(context)
-                                            val localDataSource = WaiterTableLocalDataSource(db.tableDao())
-                                            val repository = WaiterTableRepositoryImpl(localDataSource)
-                                            FloorPlanViewModel(
-                                                tenantId = state.profile.tenantId,
-                                                branchId = branchId,
-                                                repository = repository
-                                            )
+                                val sharedDb = remember { WaiterDatabaseProvider.getDatabase(sharedContext) }
+
+                                val tableRepository = remember(state.profile.tenantId, branchId) {
+                                    WaiterTableRepositoryImpl(WaiterTableLocalDataSource(sharedDb.tableDao()))
+                                }
+
+                                val serviceViewModel = remember(state.profile.tenantId, branchId) {
+                                    val localDataSource = WaiterServiceLocalDataSource(sharedDb.alertDao())
+                                    val repository = WaiterServiceRepositoryImpl(localDataSource)
+                                    ServiceAlertsViewModel(
+                                        tenantId = state.profile.tenantId,
+                                        branchId = branchId,
+                                        repository = repository
+                                    )
+                                }
+                                val serviceUiState by serviceViewModel.uiState.collectAsState()
+
+                                val shiftViewModel = remember(state.profile.tenantId, branchId, state.profile.staffId) {
+                                    val localDataSource = WaiterShiftLocalDataSource(sharedDb.shiftDao())
+                                    val repository = WaiterShiftRepositoryImpl(localDataSource)
+                                    ShiftViewModel(
+                                        tenantId = state.profile.tenantId,
+                                        branchId = branchId,
+                                        staffId = state.profile.staffId,
+                                        staffName = state.profile.displayName ?: state.profile.email ?: "Staff",
+                                        shiftRepository = repository,
+                                        tableRepository = tableRepository
+                                    )
+                                }
+                                val shiftUiState by shiftViewModel.uiState.collectAsState()
+
+                                val liveOrdersManager = remember { WaiterLiveOrdersManager() }
+                                val liveOrdersSnapshot by liveOrdersManager.snapshot.collectAsState()
+
+                                DisposableEffect(state.profile.tenantId, branchId) {
+                                    liveOrdersManager.startObserving(state.profile.tenantId, branchId)
+                                    onDispose {
+                                        liveOrdersManager.stopObserving()
+                                    }
+                                }
+
+                                val sharedTables by tableRepository.observeTables(state.profile.tenantId, branchId)
+                                    .collectAsState(initial = emptyList())
+
+                                // Alert sound and vibration when new kitchen pickup or tableside request arrives
+                                LaunchedEffect(serviceUiState.allAlerts) {
+                                    val pickups = serviceUiState.pickupAlerts
+                                    val pendingAssist = serviceUiState.assistanceAlerts.filter {
+                                        it.status == AlertStatus.PENDING
+                                    }
+                                    if (pickups.isNotEmpty()) {
+                                        val latest = pickups.first()
+                                        val orderId = latest.orderId ?: latest.alertId
+                                        val readyAt = latest.readyAt ?: latest.createdAt
+                                        if (sndManager.notifyKitchenPickup(orderId, latest.tableNumber, readyAt)) {
+                                            hptManager.vibrateKitchenPickup()
                                         }
+                                    }
+                                    if (pendingAssist.isNotEmpty()) {
+                                        val latest = pendingAssist.first()
+                                        if (sndManager.notifyAssistanceRequest(latest.alertId, latest.tableNumber, latest.category.name, latest.createdAt)) {
+                                            hptManager.vibrateAssistanceRequest()
+                                        }
+                                    }
+                                }
 
-                                        FloorPlanScreen(
+                                val showBottomBar = currentTab in setOf(
+                                    "FLOOR_PLAN",
+                                    "SERVICE_ALERTS",
+                                    "ASSIGNED_TABLES",
+                                    "LIVE_ORDERS",
+                                    "MENU",
+                                    "BILLING_DESK",
+                                    "ORDER_HISTORY",
+                                    "ITEM_HISTORY",
+                                    "WAITER_PERFORMANCE",
+                                    "KITCHEN_TIMELINE",
+                                    "SHIFT_MANAGEMENT"
+                                )
+
+                                ModalNavigationDrawer(
+                                    drawerState = drawerState,
+                                    gesturesEnabled = showBottomBar,
+                                    drawerContent = {
+                                        WaiterSidebarDrawerSheet(
                                             profile = state.profile,
-                                            viewModel = floorPlanViewModel,
-                                            isVerificationDegraded = state.isVerificationDegraded,
-                                            degradationReason = state.degradationReason,
+                                            branchId = branchId,
+                                            currentTab = currentTab,
+                                            pendingAlertsCount = serviceUiState.totalPendingCount,
+                                            readyOrdersCount = liveOrdersSnapshot.readyOrdersCount,
+                                            isShiftActive = shiftUiState.isClockedIn,
+                                            isMuted = isMuted,
+                                            isHapticsEnabled = isHapticsEnabled,
+                                            onToggleMute = { sndManager.toggleMute() },
+                                            onToggleHaptics = { hptManager.toggleHaptics() },
+                                            onSelectTab = { target ->
+                                                currentTab = target
+                                                shellScope.launch { drawerState.close() }
+                                            },
                                             onLockNow = {
+                                                shellScope.launch { drawerState.close() }
                                                 sessionManager.lockManager.lockNow()
                                             },
                                             onSignOut = {
+                                                shellScope.launch { drawerState.close() }
                                                 handleSignOut()
-                                            },
-                                            onNavigateToMenu = {
-                                                currentTab = "MENU"
-                                            },
-                                            onNavigateToAlerts = {
-                                                currentTab = "SERVICE_ALERTS"
-                                            },
-                                            onNavigateToShift = {
-                                                currentTab = "SHIFT_MANAGEMENT"
-                                            },
-                                            onTakeOrderClick = { table ->
-                                                activeOrderTable = table
-                                                currentTab = "ORDER_TAKING"
-                                            },
-                                            onBillAndPayClick = { table ->
-                                                activeBillingTable = table
-                                                currentTab = "BILLING_PAYMENT"
-                                            },
-                                            isMuted = isMuted,
-                                            onToggleMute = { sndManager.toggleMute() },
-                                            isHapticsEnabled = isHapticsEnabled,
-                                            onToggleHaptics = { hptManager.toggleHaptics() },
-                                            networkStatus = networkStatus,
-                                            isKioskActive = isKioskActive,
-                                            onToggleKiosk = {
-                                                if (isKioskActive) {
-                                                    stopKioskMode()
-                                                    isKioskActive = false
-                                                } else {
-                                                    if (startKioskMode()) {
-                                                        isKioskActive = true
+                                            }
+                                        )
+                                    }
+                                ) {
+                                    Scaffold(
+                                        bottomBar = {
+                                            if (showBottomBar) {
+                                                WaiterBottomNavBar(
+                                                    currentTab = currentTab,
+                                                    readyOrdersCount = liveOrdersSnapshot.readyOrdersCount,
+                                                    pendingAlertsCount = serviceUiState.totalPendingCount,
+                                                    onSelectTab = { target -> currentTab = target }
+                                                )
+                                            }
+                                        }
+                                    ) { innerPadding ->
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(bottom = innerPadding.calculateBottomPadding())
+                                        ) {
+                                            when (currentTab) {
+                                                "FLOOR_PLAN" -> {
+                                                    var tabError by remember { mutableStateOf<Throwable?>(null) }
+                                                    val floorPlanViewModel = remember(state.profile.tenantId, branchId) {
+                                                        try {
+                                                            FloorPlanViewModel(
+                                                                tenantId = state.profile.tenantId,
+                                                                branchId = branchId,
+                                                                repository = tableRepository
+                                                            )
+                                                        } catch (t: Throwable) {
+                                                            Log.e("MainActivity", "FloorPlanViewModel initialization error", t)
+                                                            tabError = t
+                                                            null
+                                                        }
+                                                    }
+
+                                                    val currentTabError = tabError
+                                                    if (currentTabError != null || floorPlanViewModel == null) {
+                                                        StartupErrorFallbackScreen(
+                                                            error = currentTabError ?: IllegalStateException("Floor plan service initialization failed."),
+                                                            priorCrash = null,
+                                                            onRetry = {
+                                                                tabError = null
+                                                                handleSignOut()
+                                                            },
+                                                            onClearCache = {
+                                                                tabError = null
+                                                                handleSignOut()
+                                                            }
+                                                        )
+                                                    } else {
+                                                        FloorPlanScreen(
+                                                            profile = state.profile,
+                                                            viewModel = floorPlanViewModel,
+                                                            isVerificationDegraded = state.isVerificationDegraded,
+                                                            degradationReason = state.degradationReason,
+                                                            onLockNow = {
+                                                                sessionManager.lockManager.lockNow()
+                                                            },
+                                                            onSignOut = {
+                                                                handleSignOut()
+                                                            },
+                                                            onOpenDrawer = {
+                                                                shellScope.launch { drawerState.open() }
+                                                            },
+                                                            onNavigateToMenu = {
+                                                                currentTab = "MENU"
+                                                            },
+                                                            onNavigateToAlerts = {
+                                                                currentTab = "SERVICE_ALERTS"
+                                                            },
+                                                            onNavigateToLiveOrders = {
+                                                                currentTab = "LIVE_ORDERS"
+                                                            },
+                                                            onNavigateToShift = {
+                                                                currentTab = "SHIFT_MANAGEMENT"
+                                                            },
+                                                            onTakeOrderClick = { table ->
+                                                                activeOrderTable = table
+                                                                currentTab = "ORDER_TAKING"
+                                                            },
+                                                            onBillAndPayClick = { table ->
+                                                                activeBillingTable = table
+                                                                currentTab = "BILLING_PAYMENT"
+                                                            },
+                                                            isMuted = isMuted,
+                                                            onToggleMute = { sndManager.toggleMute() },
+                                                            isHapticsEnabled = isHapticsEnabled,
+                                                            onToggleHaptics = { hptManager.toggleHaptics() },
+                                                            networkStatus = networkStatus,
+                                                            isKioskActive = isKioskActive,
+                                                            onToggleKiosk = {
+                                                                if (isKioskActive) {
+                                                                    stopKioskMode()
+                                                                    isKioskActive = false
+                                                                } else {
+                                                                    if (startKioskMode()) {
+                                                                        isKioskActive = true
+                                                                    }
+                                                                }
+                                                            },
+                                                            pickupAlerts = serviceUiState.pickupAlerts,
+                                                            assistanceAlerts = serviceUiState.assistanceAlerts,
+                                                            totalPendingAlertsCount = serviceUiState.totalPendingCount,
+                                                            isServingOrderId = serviceUiState.actionInProgressId,
+                                                            onServeOrderClick = { alert ->
+                                                                serviceViewModel.markOrderDelivered(alert)
+                                                            },
+                                                            liveOrdersSnapshot = liveOrdersSnapshot,
+                                                            activeShift = shiftUiState.activeShift,
+                                                            isShiftActionInProgress = shiftUiState.isActionInProgress,
+                                                            onClockInClick = { shiftViewModel.clockIn() },
+                                                            onStartBreakClick = { shiftViewModel.startBreak() },
+                                                            onEndBreakClick = { shiftViewModel.endBreak() },
+                                                            onEndShiftClick = { currentTab = "SHIFT_MANAGEMENT" }
+                                                        )
                                                     }
                                                 }
-                                            }
-                                        )
-                                    }
 
-                                    "BILLING_PAYMENT" -> {
-                                        val targetTable = activeBillingTable
-                                        if (targetTable != null) {
-                                            val context = LocalContext.current
-                                            val billingViewModel = remember(state.profile.tenantId, branchId, targetTable.id) {
-                                                val db = WaiterDatabaseProvider.getDatabase(context)
-                                                val billingLocal = WaiterBillingLocalDataSource(db.billingDao())
-                                                val billingRepo = WaiterBillingRepositoryImpl(billingLocal)
-                                                BillingViewModel(
-                                                    tenantId = state.profile.tenantId,
-                                                    branchId = branchId,
-                                                    table = targetTable,
-                                                    billingRepository = billingRepo
-                                                )
-                                            }
-
-                                            BillingScreen(
-                                                profile = state.profile,
-                                                table = targetTable,
-                                                viewModel = billingViewModel,
-                                                onBackToFloorPlan = {
-                                                    currentTab = "FLOOR_PLAN"
-                                                    activeBillingTable = null
-                                                },
-                                                onLockNow = {
-                                                    sessionManager.lockManager.lockNow()
+                                                "LIVE_ORDERS" -> {
+                                                    LiveOrdersScreen(
+                                                        snapshot = liveOrdersSnapshot,
+                                                        tables = sharedTables,
+                                                        servingOrderId = serviceUiState.actionInProgressId,
+                                                        onOpenDrawer = {
+                                                            shellScope.launch { drawerState.open() }
+                                                        },
+                                                        onNavigateToAlerts = {
+                                                            currentTab = "SERVICE_ALERTS"
+                                                        },
+                                                        onServeOrderClick = { order ->
+                                                            val alert = WaiterServiceAlert(
+                                                                alertId = order.docId,
+                                                                tenantId = order.tenantId,
+                                                                branchId = order.branchId,
+                                                                category = AlertCategory.PICKUP,
+                                                                alertType = AlertType.KITCHEN_PICKUP,
+                                                                status = AlertStatus.PENDING,
+                                                                tableId = order.tableId,
+                                                                tableNumber = order.tableNumber,
+                                                                orderId = order.orderId,
+                                                                description = "Kitchen Order Ready",
+                                                                createdAt = order.createdAtMillis
+                                                            )
+                                                            serviceViewModel.markOrderDelivered(alert)
+                                                        },
+                                                        onBillTableClick = { table ->
+                                                            activeBillingTable = table
+                                                            currentTab = "BILLING_PAYMENT"
+                                                        },
+                                                        onLockNow = {
+                                                            sessionManager.lockManager.lockNow()
+                                                        },
+                                                        totalPendingAlertsCount = serviceUiState.totalPendingCount
+                                                    )
                                                 }
-                                            )
-                                        } else {
-                                            currentTab = "FLOOR_PLAN"
-                                        }
-                                    }
 
-                                    "ORDER_TAKING" -> {
-                                        val targetTable = activeOrderTable
-                                        if (targetTable != null) {
-                                            val context = LocalContext.current
-                                            val orderTakingViewModel = remember(state.profile.tenantId, branchId, targetTable.id) {
-                                                val db = WaiterDatabaseProvider.getDatabase(context)
-                                                val menuRepo = WaiterMenuRepositoryImpl(db.menuDao())
-                                                val orderLocalDataSource = WaiterOrderLocalDataSource(db.orderDao())
-                                                val orderRepo = WaiterOrderRepositoryImpl(orderLocalDataSource)
-                                                OrderTakingViewModel(
-                                                    tenantId = state.profile.tenantId,
-                                                    branchId = branchId,
-                                                    table = targetTable,
-                                                    menuRepository = menuRepo,
-                                                    orderRepository = orderRepo
-                                                )
-                                            }
+                                                "BILLING_PAYMENT" -> {
+                                                    val targetTable = activeBillingTable
+                                                    if (targetTable != null) {
+                                                        val billingViewModel = remember(state.profile.tenantId, branchId, targetTable.id) {
+                                                            val billingLocal = WaiterBillingLocalDataSource(sharedDb.billingDao())
+                                                            val billingRepo = WaiterBillingRepositoryImpl(billingLocal)
+                                                            BillingViewModel(
+                                                                tenantId = state.profile.tenantId,
+                                                                branchId = branchId,
+                                                                table = targetTable,
+                                                                billingRepository = billingRepo
+                                                            )
+                                                        }
 
-                                            OrderTakingScreen(
-                                                profile = state.profile,
-                                                table = targetTable,
-                                                viewModel = orderTakingViewModel,
-                                                onBackToFloorPlan = {
-                                                    currentTab = "FLOOR_PLAN"
-                                                    activeOrderTable = null
-                                                },
-                                                onLockNow = {
-                                                    sessionManager.lockManager.lockNow()
+                                                        BillingScreen(
+                                                            profile = state.profile,
+                                                            table = targetTable,
+                                                            viewModel = billingViewModel,
+                                                            onBackToFloorPlan = {
+                                                                currentTab = "FLOOR_PLAN"
+                                                                activeBillingTable = null
+                                                            },
+                                                            onLockNow = {
+                                                                sessionManager.lockManager.lockNow()
+                                                            }
+                                                        )
+                                                    } else {
+                                                        currentTab = "FLOOR_PLAN"
+                                                    }
                                                 }
-                                            )
-                                        } else {
-                                            currentTab = "FLOOR_PLAN"
-                                        }
-                                    }
 
-                                    "SERVICE_ALERTS" -> {
-                                        val context = LocalContext.current
-                                        val serviceViewModel = remember(state.profile.tenantId, branchId) {
-                                            val db = WaiterDatabaseProvider.getDatabase(context)
-                                            val localDataSource = WaiterServiceLocalDataSource(db.alertDao())
-                                            val repository = WaiterServiceRepositoryImpl(localDataSource)
-                                            ServiceAlertsViewModel(
-                                                tenantId = state.profile.tenantId,
-                                                branchId = branchId,
-                                                repository = repository
-                                            )
-                                        }
+                                                "ORDER_TAKING" -> {
+                                                    val targetTable = activeOrderTable
+                                                    if (targetTable != null) {
+                                                        val orderTakingViewModel = remember(state.profile.tenantId, branchId, targetTable.id) {
+                                                            val menuRepo = WaiterMenuRepositoryImpl(sharedDb.menuDao())
+                                                            val orderLocalDataSource = WaiterOrderLocalDataSource(sharedDb.orderDao())
+                                                            val orderRepo = WaiterOrderRepositoryImpl(orderLocalDataSource)
+                                                            OrderTakingViewModel(
+                                                                tenantId = state.profile.tenantId,
+                                                                branchId = branchId,
+                                                                table = targetTable,
+                                                                menuRepository = menuRepo,
+                                                                orderRepository = orderRepo
+                                                            )
+                                                        }
 
-                                        ServiceAlertsHubScreen(
-                                            profile = state.profile,
-                                            viewModel = serviceViewModel,
-                                            onBackToFloorPlan = {
-                                                currentTab = "FLOOR_PLAN"
-                                            },
-                                            onLockNow = {
-                                                sessionManager.lockManager.lockNow()
-                                            },
-                                            soundManager = sndManager,
-                                            hapticManager = hptManager
-                                        )
-                                    }
+                                                        OrderTakingScreen(
+                                                            profile = state.profile,
+                                                            table = targetTable,
+                                                            viewModel = orderTakingViewModel,
+                                                            onBackToFloorPlan = {
+                                                                currentTab = "FLOOR_PLAN"
+                                                                activeOrderTable = null
+                                                            },
+                                                            onLockNow = {
+                                                                sessionManager.lockManager.lockNow()
+                                                            }
+                                                        )
+                                                    } else {
+                                                        currentTab = "FLOOR_PLAN"
+                                                    }
+                                                }
 
-                                    "SHIFT_MANAGEMENT" -> {
-                                        val context = LocalContext.current
-                                        val shiftViewModel = remember(state.profile.tenantId, branchId, state.profile.staffId) {
-                                            val db = WaiterDatabaseProvider.getDatabase(context)
-                                            val localDataSource = WaiterShiftLocalDataSource(db.shiftDao())
-                                            val repository = WaiterShiftRepositoryImpl(localDataSource)
-                                            val tableLocalDataSource = WaiterTableLocalDataSource(db.tableDao())
-                                            val tableRepository = WaiterTableRepositoryImpl(tableLocalDataSource)
-                                            ShiftViewModel(
-                                                tenantId = state.profile.tenantId,
-                                                branchId = branchId,
-                                                staffId = state.profile.staffId,
-                                                staffName = state.profile.displayName ?: state.profile.email ?: "Staff",
-                                                shiftRepository = repository,
-                                                tableRepository = tableRepository
-                                            )
-                                        }
+                                                "SERVICE_ALERTS" -> {
+                                                    ServiceAlertsHubScreen(
+                                                        profile = state.profile,
+                                                        viewModel = serviceViewModel,
+                                                        onBackToFloorPlan = {
+                                                            currentTab = "FLOOR_PLAN"
+                                                        },
+                                                        onLockNow = {
+                                                            sessionManager.lockManager.lockNow()
+                                                        },
+                                                        soundManager = sndManager,
+                                                        hapticManager = hptManager,
+                                                        onOpenDrawer = {
+                                                            shellScope.launch { drawerState.open() }
+                                                        },
+                                                        activeTablesCount = sharedTables.count {
+                                                            it.status != TableStatus.AVAILABLE
+                                                        },
+                                                        pendingBillsCount = liveOrdersSnapshot.pendingBillsCount
+                                                    )
+                                                }
 
-                                        ShiftManagementScreen(
-                                            profile = state.profile,
-                                            viewModel = shiftViewModel,
-                                            onBackToFloorPlan = {
-                                                currentTab = "FLOOR_PLAN"
-                                            },
-                                            onLockNow = {
-                                                sessionManager.lockManager.lockNow()
+                                                "ASSIGNED_TABLES" -> {
+                                                    WaiterAssignedTablesScreen(
+                                                        profile = state.profile,
+                                                        tables = sharedTables,
+                                                        liveOrdersSnapshot = liveOrdersSnapshot,
+                                                        pendingAlertsCount = serviceUiState.totalPendingCount,
+                                                        onOpenDrawer = {
+                                                            shellScope.launch { drawerState.open() }
+                                                        },
+                                                        onNavigateToAlerts = {
+                                                            currentTab = "SERVICE_ALERTS"
+                                                        },
+                                                        onLockNow = {
+                                                            sessionManager.lockManager.lockNow()
+                                                        },
+                                                        onSeatCustomer = { table ->
+                                                            shellScope.launch {
+                                                                tableRepository.occupyTable(
+                                                                    tenantId = state.profile.tenantId,
+                                                                    branchId = branchId,
+                                                                    tableId = table.id,
+                                                                    guestsCount = 2,
+                                                                    customerName = "Walk-in Guest",
+                                                                    notes = null,
+                                                                    reservationId = null,
+                                                                    managerOverride = false,
+                                                                    expectedVersion = table.version,
+                                                                    idempotencyKey = "IDEMP-SEAT-${java.util.UUID.randomUUID()}"
+                                                                )
+                                                            }
+                                                        },
+                                                        onTakeOrder = { table ->
+                                                            activeOrderTable = table
+                                                            currentTab = "ORDER_TAKING"
+                                                        },
+                                                        onBillAndPay = { table ->
+                                                            activeBillingTable = table
+                                                            currentTab = "BILLING_PAYMENT"
+                                                        },
+                                                        onServeReadyFood = { order ->
+                                                            val alert = WaiterServiceAlert(
+                                                                alertId = order.docId,
+                                                                tenantId = order.tenantId,
+                                                                branchId = order.branchId,
+                                                                category = AlertCategory.PICKUP,
+                                                                alertType = AlertType.KITCHEN_PICKUP,
+                                                                status = AlertStatus.PENDING,
+                                                                tableId = order.tableId,
+                                                                tableNumber = order.tableNumber,
+                                                                orderId = order.orderId,
+                                                                description = "Kitchen Order Ready",
+                                                                createdAt = order.createdAtMillis
+                                                            )
+                                                            serviceViewModel.markOrderDelivered(alert)
+                                                        },
+                                                        onReleaseOrClean = { table ->
+                                                            shellScope.launch {
+                                                                if (table.status == TableStatus.CLEANING) {
+                                                                    tableRepository.markAvailable(
+                                                                        tenantId = state.profile.tenantId,
+                                                                        branchId = branchId,
+                                                                        tableId = table.id,
+                                                                        expectedVersion = table.version,
+                                                                        idempotencyKey = "IDEMP-CLEAN-${java.util.UUID.randomUUID()}"
+                                                                    )
+                                                                } else {
+                                                                    tableRepository.releaseTable(
+                                                                        tenantId = state.profile.tenantId,
+                                                                        branchId = branchId,
+                                                                        tableId = table.id,
+                                                                        reason = "Released by waiter",
+                                                                        expectedVersion = table.version,
+                                                                        idempotencyKey = "IDEMP-REL-${java.util.UUID.randomUUID()}"
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    )
+                                                }
+
+                                                "BILLING_DESK" -> {
+                                                    WaiterBillingDeskScreen(
+                                                        profile = state.profile,
+                                                        tables = sharedTables,
+                                                        liveOrdersSnapshot = liveOrdersSnapshot,
+                                                        pendingAlertsCount = serviceUiState.totalPendingCount,
+                                                        onOpenDrawer = {
+                                                            shellScope.launch { drawerState.open() }
+                                                        },
+                                                        onNavigateToAlerts = {
+                                                            currentTab = "SERVICE_ALERTS"
+                                                        },
+                                                        onLockNow = {
+                                                            sessionManager.lockManager.lockNow()
+                                                        },
+                                                        onOpenTableBilling = { table ->
+                                                            activeBillingTable = table
+                                                            currentTab = "BILLING_PAYMENT"
+                                                        }
+                                                    )
+                                                }
+
+                                                "ORDER_HISTORY" -> {
+                                                    OrderHistoryScreen(
+                                                        profile = state.profile,
+                                                        snapshot = liveOrdersSnapshot,
+                                                        pendingAlertsCount = serviceUiState.totalPendingCount,
+                                                        onOpenDrawer = {
+                                                            shellScope.launch { drawerState.open() }
+                                                        },
+                                                        onNavigateToAlerts = {
+                                                            currentTab = "SERVICE_ALERTS"
+                                                        },
+                                                        onLockNow = {
+                                                            sessionManager.lockManager.lockNow()
+                                                        }
+                                                    )
+                                                }
+
+                                                "ITEM_HISTORY" -> {
+                                                    ItemHistoryScreen(
+                                                        profile = state.profile,
+                                                        snapshot = liveOrdersSnapshot,
+                                                        pendingAlertsCount = serviceUiState.totalPendingCount,
+                                                        onOpenDrawer = {
+                                                            shellScope.launch { drawerState.open() }
+                                                        },
+                                                        onNavigateToAlerts = {
+                                                            currentTab = "SERVICE_ALERTS"
+                                                        },
+                                                        onLockNow = {
+                                                            sessionManager.lockManager.lockNow()
+                                                        }
+                                                    )
+                                                }
+
+                                                "WAITER_PERFORMANCE" -> {
+                                                    WaiterPerformanceScreen(
+                                                        profile = state.profile,
+                                                        snapshot = liveOrdersSnapshot,
+                                                        serviceUiState = serviceUiState,
+                                                        pendingAlertsCount = serviceUiState.totalPendingCount,
+                                                        onOpenDrawer = {
+                                                            shellScope.launch { drawerState.open() }
+                                                        },
+                                                        onNavigateToAlerts = {
+                                                            currentTab = "SERVICE_ALERTS"
+                                                        },
+                                                        onLockNow = {
+                                                            sessionManager.lockManager.lockNow()
+                                                        }
+                                                    )
+                                                }
+
+                                                "KITCHEN_TIMELINE" -> {
+                                                    KitchenTimelineScreen(
+                                                        profile = state.profile,
+                                                        snapshot = liveOrdersSnapshot,
+                                                        pendingAlertsCount = serviceUiState.totalPendingCount,
+                                                        onOpenDrawer = {
+                                                            shellScope.launch { drawerState.open() }
+                                                        },
+                                                        onNavigateToAlerts = {
+                                                            currentTab = "SERVICE_ALERTS"
+                                                        },
+                                                        onLockNow = {
+                                                            sessionManager.lockManager.lockNow()
+                                                        }
+                                                    )
+                                                }
+
+                                                "SHIFT_MANAGEMENT" -> {
+                                                    ShiftManagementScreen(
+                                                        profile = state.profile,
+                                                        viewModel = shiftViewModel,
+                                                        onBackToFloorPlan = {
+                                                            currentTab = "FLOOR_PLAN"
+                                                        },
+                                                        onLockNow = {
+                                                            sessionManager.lockManager.lockNow()
+                                                        },
+                                                        onOpenDrawer = {
+                                                            shellScope.launch { drawerState.open() }
+                                                        },
+                                                        liveOrdersSnapshot = liveOrdersSnapshot
+                                                    )
+                                                }
+
+                                                else -> {
+                                                    val menuViewModel = remember(state.profile.tenantId, branchId) {
+                                                        val repository = WaiterMenuRepositoryImpl(sharedDb.menuDao())
+                                                        MenuBrowsingViewModel(
+                                                            tenantId = state.profile.tenantId,
+                                                            branchId = branchId,
+                                                            repository = repository
+                                                        )
+                                                    }
+                                                    val orderRepo = remember(state.profile.tenantId, branchId) {
+                                                        WaiterOrderRepositoryImpl(WaiterOrderLocalDataSource(sharedDb.orderDao()))
+                                                    }
+
+                                                    var isMenuOrderSubmitting by remember { mutableStateOf(false) }
+                                                    var menuOrderError by remember { mutableStateOf<String?>(null) }
+                                                    val coroutineScope = rememberCoroutineScope()
+
+                                                    MenuBrowsingScreen(
+                                                        profile = state.profile,
+                                                        viewModel = menuViewModel,
+                                                        tables = sharedTables,
+                                                        onNavigateToFloorPlan = {
+                                                            currentTab = "FLOOR_PLAN"
+                                                        },
+                                                        onLockNow = {
+                                                            sessionManager.lockManager.lockNow()
+                                                        },
+                                                        onSignOut = {
+                                                            handleSignOut()
+                                                        },
+                                                        onOpenDrawer = {
+                                                            shellScope.launch { drawerState.open() }
+                                                        },
+                                                        isSubmittingOrder = isMenuOrderSubmitting,
+                                                        orderSubmissionError = menuOrderError,
+                                                        onSubmitOrderForTable = { table, instructions ->
+                                                            val summary = (menuViewModel.uiState.value as? com.spiraldine.waiter.ui.menu.MenuUiState.Success)?.orderSummary
+                                                            if (summary != null && summary.items.isNotEmpty()) {
+                                                                isMenuOrderSubmitting = true
+                                                                menuOrderError = null
+                                                                coroutineScope.launch {
+                                                                    try {
+                                                                        val orderItems = summary.items.mapIndexed { idx, it ->
+                                                                            com.spiraldine.waiter.data.model.OrderItemSubmissionRequest(
+                                                                                itemId = it.item.id,
+                                                                                orderItemId = "item_${idx + 1}",
+                                                                                count = it.quantity,
+                                                                                notes = it.notes,
+                                                                                station = it.item.station,
+                                                                                variantId = it.selectedVariant?.id,
+                                                                                addonIds = it.selectedAddons.map { a -> a.id },
+                                                                                name = it.item.name,
+                                                                                priceCents = it.unitPriceCents
+                                                                            )
+                                                                        }
+
+                                                                        val isAdditional = table.hasActiveOrder
+                                                                        val request = com.spiraldine.waiter.data.model.OrderSubmissionRequest(
+                                                                            tenantId = state.profile.tenantId,
+                                                                            branchId = branchId,
+                                                                            tableId = table.id,
+                                                                            tableNumber = table.tableNumber,
+                                                                            tableName = "Table ${table.tableNumber}",
+                                                                            sessionId = table.sessionId ?: "SES-${System.currentTimeMillis()}",
+                                                                            primaryOrderId = null,
+                                                                            orderSequence = if (isAdditional) 2 else 1,
+                                                                            isAdditionalOrder = isAdditional,
+                                                                            idempotencyKey = "IDEMP-ORD-${java.util.UUID.randomUUID()}",
+                                                                            orderSource = "waiter",
+                                                                            orderType = "dine_in",
+                                                                            specialInstructions = instructions,
+                                                                            items = orderItems
+                                                                        )
+
+                                                                        val result = orderRepo.submitOrder(request)
+                                                                        result.fold(
+                                                                            onSuccess = {
+                                                                                isMenuOrderSubmitting = false
+                                                                                menuViewModel.clearSummary()
+                                                                                currentTab = "FLOOR_PLAN"
+                                                                            },
+                                                                            onFailure = { err ->
+                                                                                isMenuOrderSubmitting = false
+                                                                                menuOrderError = err.message ?: "Failed to submit order."
+                                                                            }
+                                                                        )
+                                                                    } catch (e: Exception) {
+                                                                        isMenuOrderSubmitting = false
+                                                                        menuOrderError = e.message ?: "Failed to submit order."
+                                                                    }
+                                                                }
+                                                            }
+                                                        },
+                                                        onOpenTableCart = { table ->
+                                                            val summary = (menuViewModel.uiState.value as? com.spiraldine.waiter.ui.menu.MenuUiState.Success)?.orderSummary
+                                                            if (summary != null) {
+                                                                coroutineScope.launch {
+                                                                    for (sel in summary.items) {
+                                                                        orderRepo.addItemToCart(
+                                                                            tenantId = state.profile.tenantId,
+                                                                            branchId = branchId,
+                                                                            tableId = table.id,
+                                                                            item = sel.item,
+                                                                            variant = sel.selectedVariant,
+                                                                            addons = sel.selectedAddons,
+                                                                            quantity = sel.quantity,
+                                                                            notes = sel.notes
+                                                                        )
+                                                                    }
+                                                                    menuViewModel.clearSummary()
+                                                                    activeOrderTable = table
+                                                                    currentTab = "ORDER_TAKING"
+                                                                }
+                                                            }
+                                                        }
+                                                    )
+                                                }
                                             }
-                                        )
-                                    }
-
-                                    else -> {
-                                        val context = LocalContext.current
-                                        val menuViewModel = remember(state.profile.tenantId, branchId) {
-                                            val db = WaiterDatabaseProvider.getDatabase(context)
-                                            val repository = WaiterMenuRepositoryImpl(db.menuDao())
-                                            MenuBrowsingViewModel(
-                                                tenantId = state.profile.tenantId,
-                                                branchId = branchId,
-                                                repository = repository
-                                            )
                                         }
-
-                                        MenuBrowsingScreen(
-                                            profile = state.profile,
-                                            viewModel = menuViewModel,
-                                            onNavigateToFloorPlan = {
-                                                currentTab = "FLOOR_PLAN"
-                                            },
-                                            onLockNow = {
-                                                sessionManager.lockManager.lockNow()
-                                            },
-                                            onSignOut = {
-                                                handleSignOut()
-                                            }
-                                        )
                                     }
                                 }
                             }
@@ -489,8 +1027,6 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-            }
-        }
     }
 
     private fun handleSignOut() {

@@ -22,6 +22,7 @@ export interface IOrderItemRequest {
   notes?: string;
   variantId?: string;
   addonIds?: string[];
+  seatNumber?: number;
   restaurantId?: string;
   tenantId?: string;
   // Untrusted client inputs - will be strictly overridden by canonical values

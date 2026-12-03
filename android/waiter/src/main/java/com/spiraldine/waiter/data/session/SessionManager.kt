@@ -91,13 +91,17 @@ class SessionManager(
         }
 
         coroutineScope.launch {
-            _sessionState.value = SessionState.Authenticating
-            val cleanupCheck = awaitAndVerifyCacheCleaned()
-            if (cleanupCheck.isFailure) {
-                _sessionState.value = SessionState.Unauthorized("Cannot restore session: cache cleanup failed.")
-                return@launch
+            try {
+                _sessionState.value = SessionState.Authenticating
+                val cleanupCheck = awaitAndVerifyCacheCleaned()
+                if (cleanupCheck.isFailure) {
+                    _sessionState.value = SessionState.Unauthorized("Cannot restore session: cache cleanup failed.")
+                    return@launch
+                }
+                resolveAndBindProfile(user.uid, user.email, selectedBranchId = null)
+            } catch (t: Throwable) {
+                _sessionState.value = SessionState.Unauthenticated
             }
-            resolveAndBindProfile(user.uid, user.email, selectedBranchId = null)
         }
     }
 
@@ -122,11 +126,15 @@ class SessionManager(
         }
 
         val user = authResult.getOrThrow()
-        val resolution = tenantResolver.resolveStaffTenant(
-            uid = user.uid,
-            authEmail = user.email,
-            selectedBranchId = null
-        )
+        val resolution = try {
+            tenantResolver.resolveStaffTenant(
+                uid = user.uid,
+                authEmail = user.email,
+                selectedBranchId = null
+            )
+        } catch (t: Throwable) {
+            TenantResolutionState.Error("Tenant resolution error: ${t.message}")
+        }
 
         return when (resolution) {
             is TenantResolutionState.Success -> {

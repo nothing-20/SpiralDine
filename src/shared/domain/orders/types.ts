@@ -4,12 +4,15 @@ export type TItemServingStatus = 'WAITING_FOR_READY' | 'READY_TO_SERVE' | 'SERVE
 export interface IOrderItem {
   itemId: string;
   id?: string;
+  orderItemId?: string;
   menuItemId?: string;
   name: string;
   count: number;
   notes: string;
   pricePerUnit: number; // in cents snapshotted at purchase
   price?: number;
+  seatNumber?: number; // 1-based guest seat mapping for Seat-wise split billing
+  seatLabel?: string;
   
   // Item-level KDS preparation & Waiter serving fields
   status?: TItemPreparationStatus;

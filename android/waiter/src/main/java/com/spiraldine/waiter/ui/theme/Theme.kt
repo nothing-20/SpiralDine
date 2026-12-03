@@ -1,50 +1,38 @@
 package com.spiraldine.waiter.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 
-private val LightColorScheme = lightColorScheme(
-    primary = WaiterTeal,
+private val SpiralDineLightColorScheme = lightColorScheme(
+    primary = ForestGreen,
     onPrimary = SurfaceWhite,
-    primaryContainer = WaiterTealLight,
-    onPrimaryContainer = WaiterTealDark,
-    secondary = InfoBlue,
+    primaryContainer = SuccessGreenLight,
+    onPrimaryContainer = ForestGreenDark,
+    secondary = Terracotta,
     onSecondary = SurfaceWhite,
-    background = BackgroundLight,
+    secondaryContainer = TerracottaSoft,
+    onSecondaryContainer = TerracottaDark,
+    tertiary = InfoBlue,
+    onTertiary = SurfaceWhite,
+    background = WarmCanvas,
     onBackground = TextPrimary,
     surface = SurfaceWhite,
     onSurface = TextPrimary,
-    error = ErrorRed,
-    onError = SurfaceWhite
-)
-
-private val DarkColorScheme = darkColorScheme(
-    primary = WaiterTeal,
-    onPrimary = SurfaceWhite,
-    primaryContainer = WaiterDarkSurface,
-    onPrimaryContainer = WaiterTealLight,
-    secondary = InfoBlue,
-    onSecondary = SurfaceWhite,
-    background = WaiterDarkBackground,
-    onBackground = TextLight,
-    surface = WaiterDarkSurface,
-    onSurface = TextLight,
+    surfaceVariant = CardBeige,
+    onSurfaceVariant = TextSecondary,
+    outline = WarmBorder,
     error = ErrorRed,
     onError = SurfaceWhite
 )
 
 @Composable
 fun SpiralDineWaiterTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = SpiralDineLightColorScheme,
         content = content
     )
 }
