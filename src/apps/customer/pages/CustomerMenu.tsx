@@ -297,68 +297,69 @@ export const CustomerMenu: React.FC = () => {
     }
 
 
-    // Fetch Tenant Info from Firestore (tenants/{tenantId})
-    const fetchTenantData = async () => {
-      try {
-        let tenantDoc = await getDoc(doc(db, 'tenants', tenantId));
-        if (!tenantDoc.exists()) {
-          // Fallback to restaurants collection if stored there
-          tenantDoc = await getDoc(doc(db, 'restaurants', tenantId));
-        }
+    // Stream Tenant Info in real-time (tenants/{tenantId} with fallback to restaurants/{tenantId})
+    const applyTenantData = (data: Record<string, any>) => {
+      const name = data.restaurantName || data.name || data.title || 'Restaurant';
+      setRestaurantName(name);
+      setCoverImage(data.coverImageUrl || data.coverImage || data.bannerImage || data.image || '');
+      setLogoUrl(data.logoUrl || data.logo || '');
 
-        if (tenantDoc.exists()) {
-          const data = tenantDoc.data();
-          const name = data.restaurantName || data.name || data.title || 'Restaurant';
-          setRestaurantName(name);
-          setCoverImage(data.coverImageUrl || data.coverImage || data.bannerImage || data.image || '');
-          setLogoUrl(data.logoUrl || data.logo || '');
+      if (data.cuisines && Array.isArray(data.cuisines)) {
+        setCuisines(data.cuisines.slice(0, 3).join(' · '));
+      } else if (typeof data.cuisine === 'string' && data.cuisine) {
+        setCuisines(data.cuisine.split(/[/,]/).map((s: string) => s.trim()).slice(0, 3).join(' · '));
+      }
 
-          // Cuisines
-          if (data.cuisines && Array.isArray(data.cuisines)) {
-            setCuisines(data.cuisines.slice(0, 3).join(' · '));
-          } else if (typeof data.cuisine === 'string' && data.cuisine) {
-            setCuisines(data.cuisine.split(/[/,]/).map((s: string) => s.trim()).slice(0, 3).join(' · '));
-          }
+      if (typeof data.rating === 'number' && data.rating > 0) {
+        setRating(data.rating);
+      } else if (typeof data.avgRating === 'number' && data.avgRating > 0) {
+        setRating(data.avgRating);
+      }
+      if (data.reviewCount || data.reviewsCount || data.totalReviews) {
+        setReviewCount(data.reviewCount || data.reviewsCount || data.totalReviews);
+      }
 
-          // Rating and Review Count
-          if (typeof data.rating === 'number' && data.rating > 0) {
-            setRating(data.rating);
-          } else if (typeof data.avgRating === 'number' && data.avgRating > 0) {
-            setRating(data.avgRating);
-          }
-          if (data.reviewCount || data.reviewsCount || data.totalReviews) {
-            setReviewCount(data.reviewCount || data.reviewsCount || data.totalReviews);
-          }
+      const city = typeof data.address === 'object' && data.address?.city
+        ? data.address.city
+        : (data.city || '');
+      const street = typeof data.address === 'string'
+        ? data.address
+        : (data.address?.street || data.street || '');
+      const area = (typeof data.address === 'object' && data.address?.area) || data.area || '';
+      const locationStr = [area || street, city].filter(Boolean).join(', ');
+      setLocality(locationStr);
 
-          // Locality & City
-          const city = typeof data.address === 'object' && data.address?.city
-            ? data.address.city
-            : (data.city || '');
-          const street = typeof data.address === 'string'
-            ? data.address
-            : (data.address?.street || data.street || '');
-          const area = (typeof data.address === 'object' && data.address?.area) || data.area || '';
-          const locationStr = [area || street, city].filter(Boolean).join(', ');
-          setLocality(locationStr);
+      setIsOpen(data.status !== 'inactive' && data.status !== 'suspended' && data.isOpen !== false);
 
-          // Open status
-          setIsOpen(data.status !== 'inactive' && data.status !== 'suspended' && data.isOpen !== false);
+      if (data.avgPrepTime || data.prepTime) {
+        setAvgPrepTime(data.avgPrepTime || data.prepTime);
+      }
 
-          // Average Prep Time
-          if (data.avgPrepTime || data.prepTime) {
-            setAvgPrepTime(data.avgPrepTime || data.prepTime);
-          }
-
-          // Currency config
-          if (data.currency) {
-            setGlobalCurrencyConfig(data.currency);
-          }
-        }
-      } catch (err) {
-        console.error('[CustomerMenu] Failed to fetch tenant info', err);
+      if (data.currency) {
+        setGlobalCurrencyConfig(data.currency);
       }
     };
-    fetchTenantData();
+
+    let unsubRestaurantDoc: (() => void) | null = null;
+    const unsubTenantDoc = onSnapshot(
+      doc(db, 'tenants', tenantId),
+      (tenantSnap) => {
+        if (tenantSnap.exists()) {
+          applyTenantData(tenantSnap.data());
+        } else if (!unsubRestaurantDoc) {
+          unsubRestaurantDoc = onSnapshot(
+            doc(db, 'restaurants', tenantId),
+            (restSnap) => {
+              if (restSnap.exists()) applyTenantData(restSnap.data());
+            },
+            () => {}
+          );
+        }
+      },
+      (err) => {
+        console.error('[CustomerMenu] Tenant live stream error:', err);
+      }
+    );
 
     // Stream Categories in real-time from canonical Firestore path
     // restaurants/{tenantId}/menu/default/categories
@@ -443,6 +444,8 @@ export const CustomerMenu: React.FC = () => {
     });
 
     return () => {
+      unsubTenantDoc();
+      if (unsubRestaurantDoc) unsubRestaurantDoc();
       unsubCats();
       unsubItems();
       unsubVariants();
@@ -707,6 +710,11 @@ export const CustomerMenu: React.FC = () => {
   const handleQuickAdd = (item: IMenuItem, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
 
+    if (!isOpen) {
+      toast.error(`${restaurantName} is currently closed and not accepting new orders.`);
+      return;
+    }
+
     // Check cross-restaurant cart
     if (isCartFromDifferentRestaurant) {
       toast((t) => (
@@ -767,6 +775,12 @@ export const CustomerMenu: React.FC = () => {
 
   const handleCustomizedAdd = () => {
     if (!customizingItem) return;
+
+    if (!isOpen) {
+      toast.error(`${restaurantName} is currently closed and not accepting new orders.`);
+      setCustomizingItem(null);
+      return;
+    }
 
     if (tenantId) {
       localStorage.setItem('restaurantos_cart_tenantId', tenantId);

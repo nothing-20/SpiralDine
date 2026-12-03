@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useCart } from '../../../context/CartContext';
 import { useAuth } from '../../../context/AuthContext';
 import { useCurrency } from '../../../context/CurrencyContext';
-import { doc, getDoc, setDoc, collection, getDocs, query, where } from 'firebase/firestore';
+import { doc, getDoc, setDoc, collection, getDocs, onSnapshot, query, where } from 'firebase/firestore';
 import { db, auth } from '../../../config/firebase';
 import { generateUniqueOrderId, isOrderActive } from '../../../shared/utils/orderUtils';
 import { getMenuItemPath } from '../../../shared/firebase/collections';
@@ -207,43 +207,62 @@ export const CartPage: React.FC = () => {
     }
     setActiveTenantId(currentTenant);
 
-    // Fetch Restaurant Details & Menu items for thumbnail enrichment
-    const loadRestaurantAndMenu = async () => {
-      setIsLoading(true);
-      setLoadError(null);
-      try {
-        let tenantDoc = await getDoc(doc(db, 'tenants', currentTenant));
-        if (!tenantDoc.exists()) {
-          tenantDoc = await getDoc(doc(db, 'restaurants', currentTenant));
-        }
+    // Subscribe in real time to Restaurant Details & Menu items for thumbnail/availability enrichment
+    setIsLoading(true);
+    setLoadError(null);
 
-        if (tenantDoc.exists()) {
-          const tData = tenantDoc.data();
-          setRestaurantData(tData);
-          const name = tData.restaurantName || tData.name || tData.title || 'Restaurant';
-          setRestaurantName(name);
-        }
-
-        // Fetch menu collection once to map images and descriptions
-        try {
-          const itemsSnap = await getDocs(collection(db, getMenuItemPath(currentTenant)));
-          const lookup: Record<string, any> = {};
-          itemsSnap.forEach(d => {
-            lookup[d.id] = d.data();
-          });
-          setMenuLookup(lookup);
-        } catch (menuErr) {
-          console.warn('[CartPage] Menu enrichment items unavailable:', menuErr);
-        }
-      } catch (err: any) {
-        console.error('[CartPage] Failed to load tenant information:', err);
-        setLoadError('Unable to load restaurant information. Please try again.');
-      } finally {
-        setIsLoading(false);
-      }
+    const handleTenantData = (tData: Record<string, any>) => {
+      setRestaurantData(tData);
+      const name = tData.restaurantName || tData.name || tData.title || 'Restaurant';
+      setRestaurantName(name);
     };
 
-    loadRestaurantAndMenu();
+    let unsubRestaurantFallback: (() => void) | null = null;
+    const unsubTenant = onSnapshot(
+      doc(db, 'tenants', currentTenant),
+      (tenantSnap) => {
+        if (tenantSnap.exists()) {
+          handleTenantData(tenantSnap.data());
+          setIsLoading(false);
+        } else if (!unsubRestaurantFallback) {
+          unsubRestaurantFallback = onSnapshot(
+            doc(db, 'restaurants', currentTenant),
+            (restSnap) => {
+              if (restSnap.exists()) {
+                handleTenantData(restSnap.data());
+              }
+              setIsLoading(false);
+            },
+            () => setIsLoading(false)
+          );
+        }
+      },
+      (err) => {
+        console.error('[CartPage] Failed to load tenant information:', err);
+        setLoadError('Unable to load restaurant information. Please try again.');
+        setIsLoading(false);
+      }
+    );
+
+    const unsubMenu = onSnapshot(
+      collection(db, getMenuItemPath(currentTenant)),
+      (itemsSnap) => {
+        const lookup: Record<string, any> = {};
+        itemsSnap.forEach((d) => {
+          lookup[d.id] = d.data();
+        });
+        setMenuLookup(lookup);
+      },
+      (menuErr) => {
+        console.warn('[CartPage] Live menu enrichment unavailable:', menuErr);
+      }
+    );
+
+    return () => {
+      unsubTenant();
+      if (unsubRestaurantFallback) unsubRestaurantFallback();
+      unsubMenu();
+    };
   }, [searchParams]);
 
   // Subscribe to active restaurant promotions and coupons

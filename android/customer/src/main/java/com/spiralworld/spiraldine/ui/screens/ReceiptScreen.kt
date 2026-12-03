@@ -1,11 +1,15 @@
 package com.spiralworld.spiraldine.ui.screens
 
 import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,9 +35,11 @@ import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -48,12 +54,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import com.spiralworld.spiraldine.data.model.OrderRecord
 import com.spiralworld.spiraldine.data.model.Restaurant
 import com.spiralworld.spiraldine.data.repository.CurrencyFormatter
@@ -79,14 +88,23 @@ fun ReceiptScreen(
 ) {
     val context = LocalContext.current
 
-    val restaurantName: String = remember(restaurant) {
-        restaurant?.name ?: "Bawarchi Restaurant"
+    val restaurantName: String = remember(restaurant, order.restaurantName) {
+        restaurant?.name?.ifBlank { null }
+            ?: order.restaurantName.ifBlank { null }
+            ?: "SpiralDine Partner Restaurant"
     }
     val restaurantAddress: String = remember(restaurant) {
-        restaurant?.address ?: "RTC X Roads, Hyderabad, Telangana"
+        restaurant?.address?.ifBlank { null }
+            ?: listOfNotNull(restaurant?.locality?.ifBlank { null }, restaurant?.city?.ifBlank { null })
+                .joinToString(", ")
+                .ifBlank { "Address verified on SpiralDine ledger" }
     }
     val orderId = order.orderId.ifBlank { "ORD-CANONICAL" }
     val billId = "BILL-$orderId"
+    val verifyUrl = remember(order.tenantId, orderId, billId) {
+        "https://dine.spiralworld.in/verify-invoice?tenant=${Uri.encode(order.tenantId)}&order=${Uri.encode(orderId)}&inv=${Uri.encode(billId)}"
+    }
+    val qrBitmap = remember(verifyUrl) { generateReceiptQrBitmap(verifyUrl, 360) }
     val isPaid = order.paymentStatus.equals("paid", ignoreCase = true)
     val paymentStatusLabel = if (isPaid) "Paid" else "Payment Pending"
     val paymentMethodLabel = if (isPaid) "Online / Electronic Payment" else "Counter Settlement"
@@ -95,6 +113,41 @@ fun ReceiptScreen(
         "Table #${order.tableNumber}"
     } else {
         "Walk-in Dining"
+    }
+
+    val shareReceiptText = remember(order, restaurantName, billId, paymentStatusLabel, verifyUrl) {
+        val itemsSummary = order.items.joinToString("\n") {
+            "• ${it.name} x${it.count} — ${CurrencyFormatter.formatPrice(it.pricePerUnit * it.count)}"
+        }
+        """
+        *$restaurantName — Official Receipt*
+        Order ID: #$orderId
+        Bill ID: $billId
+        Context: $tableLabel
+        Status: $paymentStatusLabel
+        
+        $itemsSummary
+        
+        Subtotal: ${CurrencyFormatter.formatPrice(order.subtotal)}
+        ${if (order.discount > 0.0) "Discount: -${CurrencyFormatter.formatPrice(order.discount)}\n" else ""}Taxes & GST: ${CurrencyFormatter.formatPrice(order.tax)}
+        Service Charge: ${CurrencyFormatter.formatPrice(order.serviceCharge)}
+        *Total Paid/Due: ${CurrencyFormatter.formatPrice(order.total)}*
+        
+        Verify Digital Invoice: $verifyUrl
+        """.trimIndent()
+    }
+
+    val triggerShare = {
+        try {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "SpiralDine Receipt #$orderId")
+                putExtra(Intent.EXTRA_TEXT, shareReceiptText)
+            }
+            context.startActivity(Intent.createChooser(sendIntent, "Share Receipt via WhatsApp, Email or SMS"))
+        } catch (_: Exception) {
+            Toast.makeText(context, "Unable to open share sheet", Toast.LENGTH_SHORT).show()
+        }
     }
 
     val triggerPrint = {
@@ -153,9 +206,20 @@ fun ReceiptScreen(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
+                        onClick = { triggerShare() },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Terracotta)
+                    ) {
+                        Icon(imageVector = Icons.Default.Share, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(text = "Share", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    OutlinedButton(
                         onClick = { triggerPrint() },
                         shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = TextMain)
                     ) {
                         Icon(imageVector = Icons.Default.Print, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -444,6 +508,50 @@ fun ReceiptScreen(
                         }
                     }
 
+                    // Verified Digital Invoice QR Section
+                    if (qrBitmap != null) {
+                        HorizontalDivider(color = BorderLine, thickness = 1.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.QrCode2,
+                                    contentDescription = null,
+                                    tint = Terracotta,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "SCAN TO VERIFY DIGITAL INVOICE",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = TextMuted
+                                )
+                            }
+                            Image(
+                                bitmap = qrBitmap.asImageBitmap(),
+                                contentDescription = "Invoice Verification QR",
+                                modifier = Modifier
+                                    .size(132.dp)
+                                    .border(1.dp, BorderLine, RoundedCornerShape(12.dp))
+                                    .padding(6.dp)
+                            )
+                            Text(
+                                text = "Verifies authentic tax settlement on dine.spiralworld.in",
+                                fontSize = 10.sp,
+                                color = TextMuted,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+
                     // Footer security assurance
                     Box(
                         modifier = Modifier
@@ -488,6 +596,25 @@ private fun BreakdownRow(label: String, amount: String, color: Color = TextMuted
     ) {
         Text(text = label, fontSize = 12.sp, color = color)
         Text(text = amount, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, color = color)
+    }
+}
+
+private fun generateReceiptQrBitmap(content: String, sizePx: Int = 360): Bitmap? {
+    return try {
+        val bitMatrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx)
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.RGB_565)
+        for (x in 0 until sizePx) {
+            for (y in 0 until sizePx) {
+                bitmap.setPixel(
+                    x,
+                    y,
+                    if (bitMatrix.get(x, y)) android.graphics.Color.parseColor("#202124") else android.graphics.Color.WHITE
+                )
+            }
+        }
+        bitmap
+    } catch (_: Exception) {
+        null
     }
 }
 

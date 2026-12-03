@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import QRCode from 'qrcode';
+import toast from 'react-hot-toast';
 import { useCurrency } from '../../../context/CurrencyContext';
 import CustomerHeader from '../../../shared/ui/navigation/CustomerHeader';
 import {
@@ -18,7 +20,12 @@ import {
   CreditCard,
   Building,
   UserCheck,
-  Star
+  Star,
+  Share2,
+  MessageCircle,
+  Mail,
+  QrCode,
+  Copy
 } from 'lucide-react';
 
 interface OrderItem {
@@ -93,6 +100,7 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
   const navigate = useNavigate();
   const { formatPrice } = useCurrency();
   const [showTimeline, setShowTimeline] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
 
   if (!order) {
     return (
@@ -216,6 +224,77 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
     window.print();
   };
 
+  const verifyOrigin = typeof window !== 'undefined' && window.location?.origin
+    ? window.location.origin
+    : 'https://dine.spiralworld.in';
+  const verifyInvoiceUrl = `${verifyOrigin}/verify-invoice?tenant=${encodeURIComponent(effectiveTenantId)}&order=${encodeURIComponent(orderId)}&inv=${encodeURIComponent(invoiceNumber)}`;
+
+  useEffect(() => {
+    let active = true;
+    if (!effectiveTenantId || !orderId || orderId === 'N/A') return;
+    QRCode.toDataURL(verifyInvoiceUrl, {
+      width: 200,
+      margin: 1,
+      color: { dark: '#202124', light: '#FFFFFF' }
+    })
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [verifyInvoiceUrl, effectiveTenantId, orderId]);
+
+  const buildShareText = () => {
+    const itemLines = (order.items || [])
+      .map((item) => {
+        const qty = Number(item.count || item.quantity || 1);
+        const unit = Number(item.pricePerUnit || item.price || 0);
+        return `• ${item.name || (item as any).itemName || 'Dish'} x${qty} (${formatPrice(unit * qty)})`;
+      })
+      .join('\n');
+    return [
+      `*${restaurantName} — Official Receipt*`,
+      `Order ID: ${orderId}`,
+      `Bill ID: ${billId}`,
+      `Context: ${seatingLabel}`,
+      `Status: ${paymentStatusLabel}`,
+      '',
+      itemLines,
+      '',
+      `Subtotal: ${formatPrice(subtotal)}`,
+      discount > 0 ? `Discount: -${formatPrice(discount)}` : null,
+      tax > 0 ? `Taxes & GST: ${formatPrice(tax)}` : null,
+      serviceCharge > 0 ? `Service Charge: ${formatPrice(serviceCharge)}` : null,
+      `Total: ${formatPrice(total)}`,
+      '',
+      `Verify Invoice: ${verifyInvoiceUrl}`
+    ]
+      .filter((l) => l !== null)
+      .join('\n');
+  };
+
+  const handleShareWhatsApp = () => {
+    const text = buildShareText();
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleShareEmail = () => {
+    const subject = `${restaurantName} Receipt — ${orderId}`;
+    const body = buildShareText();
+    window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  };
+
+  const handleCopyVerifyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(verifyInvoiceUrl);
+      toast.success('Verification link copied!');
+    } catch {
+      toast.error('Unable to copy link');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#FCFAF7] text-left select-none pb-16">
       {/* 1. TOP CUSTOMER HEADER (Hidden when printing) */}
@@ -235,7 +314,27 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
             <span>Back to My Orders</span>
           </button>
 
-          <div className="flex items-center space-x-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleShareWhatsApp}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 text-xs font-bold rounded-xl transition-all shadow-2xs cursor-pointer"
+              title="Share on WhatsApp"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">WhatsApp</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShareEmail}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E5DCD5] hover:border-[#C85A3F] text-[#202124] hover:text-[#C85A3F] text-xs font-bold rounded-xl transition-all shadow-2xs cursor-pointer"
+              title="Email Receipt"
+            >
+              <Mail className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Email</span>
+            </button>
+
             <button
               type="button"
               onClick={handlePrint}
@@ -499,6 +598,35 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
                 </span>
               </div>
             </div>
+
+            {/* Verified Digital Invoice QR Code */}
+            {qrDataUrl && (
+              <div className="pt-4 border-t border-[#E5DCD5] flex flex-col sm:flex-row items-center justify-between gap-4 bg-[#FCFAF7]/60 p-4 rounded-2xl border">
+                <div className="space-y-1 text-center sm:text-left">
+                  <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#C85A3F]">
+                    <QrCode className="w-3.5 h-3.5" />
+                    <span>Verifiable Digital Invoice</span>
+                  </div>
+                  <p className="text-xs font-bold text-[#202124]">
+                    Scan QR to verify authentic settlement
+                  </p>
+                  <p className="text-[11px] text-[#756B64]">
+                    Validates invoice <span className="font-mono font-bold text-[#202124]">{invoiceNumber}</span> directly against SpiralDine records.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleCopyVerifyLink}
+                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-[#C85A3F] hover:underline cursor-pointer print:hidden"
+                  >
+                    <Copy className="w-3 h-3" />
+                    <span>Copy verification link</span>
+                  </button>
+                </div>
+                <div className="bg-white p-2 rounded-xl border border-[#E5DCD5] shadow-2xs shrink-0">
+                  <img src={qrDataUrl} alt="Verify Invoice QR Code" className="w-24 h-24 object-contain" />
+                </div>
+              </div>
+            )}
 
             {/* Tax & Compliance Disclaimers */}
             {(restaurantData?.fssaiNumber || restaurantData?.gstNumber) && (

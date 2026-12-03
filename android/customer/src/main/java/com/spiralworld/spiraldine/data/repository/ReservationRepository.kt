@@ -376,19 +376,26 @@ class ReservationRepository(
                     transaction.set(lockDocRef, hashMapOf("status" to "Cancelled", "updatedAt" to nowIso), SetOptions.merge())
                 }
 
-                // 3. Update customer / user profile history
+                // 3. Update customer / user profile history safely (read first so missing mirror docs never abort transaction)
                 if (reservation.customerId.isNotBlank() && reservation.customerId != "guest-uid") {
                     val custDocRef = firestore.collection("customers")
                         .document(reservation.customerId)
                         .collection("reservations")
                         .document(resId)
-                    transaction.update(custDocRef, cancelData)
+                    val custSnap = transaction.get(custDocRef)
 
                     val userDocRef = firestore.collection("users")
                         .document(reservation.customerId)
                         .collection("reservations")
                         .document(resId)
-                    transaction.update(userDocRef, cancelData)
+                    val userSnap = transaction.get(userDocRef)
+
+                    if (custSnap.exists()) {
+                        transaction.update(custDocRef, cancelData)
+                    }
+                    if (userSnap.exists()) {
+                        transaction.update(userDocRef, cancelData)
+                    }
                 }
             }.await()
 

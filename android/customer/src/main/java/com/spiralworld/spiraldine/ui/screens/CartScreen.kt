@@ -438,7 +438,36 @@ fun CartScreen(
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         // Applied Coupon Tag
-                        if (appliedPromotion != null) {
+                        if (pricing.specialBenefitDiscount > 0.0) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(SuccessGreenBg, RoundedCornerShape(10.dp))
+                                    .border(1.dp, SuccessGreen.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column {
+                                        Text(
+                                            text = pricing.specialBenefitTitle ?: "Member Special Benefit",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = SuccessGreen
+                                        )
+                                        Text(
+                                            text = "Automatically applied • Saving ${CurrencyFormatter.formatPrice(pricing.specialBenefitDiscount)}",
+                                            fontSize = 10.sp,
+                                            color = TextSecondary
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                        } else if (appliedPromotion != null) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -617,7 +646,11 @@ fun CartScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    "Discount (${appliedPromotion?.effectiveCode ?: "Promo"})",
+                                    if (pricing.specialBenefitDiscount > 0.0) {
+                                        "Discount (${pricing.specialBenefitTitle ?: "Member Benefit"})"
+                                    } else {
+                                        "Discount (${appliedPromotion?.effectiveCode ?: "Promo"})"
+                                    },
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = SuccessGreen

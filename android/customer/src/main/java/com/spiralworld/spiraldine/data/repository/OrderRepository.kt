@@ -34,12 +34,12 @@ import java.util.UUID
 
 class OrderRepository(
     private val firestoreProvider: () -> FirebaseFirestore = { FirebaseConfig.firestore },
-    private val apiBaseUrl: String = "https://spiral-dine.vercel.app"
+    private val apiBaseUrl: String = "https://dine.spiralworld.in"
 ) {
     private val firestore: FirebaseFirestore
         get() = firestoreProvider()
 
-    constructor(firestore: FirebaseFirestore, apiBaseUrl: String = "https://spiral-dine.vercel.app") : this({ firestore }, apiBaseUrl)
+    constructor(firestore: FirebaseFirestore, apiBaseUrl: String = "https://dine.spiralworld.in") : this({ firestore }, apiBaseUrl)
 
     /**
      * Places an order via the trusted SpiralDine backend endpoint (/api/orders/create).
@@ -57,7 +57,8 @@ class OrderRepository(
         pricing: CartPricing,
         couponCode: String?,
         specialInstructions: String = "",
-        clientOrderId: String? = null
+        clientOrderId: String? = null,
+        restaurantName: String = ""
     ): Result<OrderRecord> = withContext(Dispatchers.IO) {
         if (cartItems.isEmpty()) {
             return@withContext Result.failure(IllegalArgumentException("Cannot place order with an empty basket."))
@@ -123,7 +124,7 @@ class OrderRepository(
                             "orderId" to createdOrder.orderId,
                             "primaryOrderId" to createdOrder.primaryOrderId,
                             "tenantId" to tenantId,
-                            "restaurantName" to tenantId,
+                            "restaurantName" to restaurantName.ifBlank { "Restaurant" },
                             "tableNumber" to cleanTableNum,
                             "total" to createdOrder.total,
                             "status" to createdOrder.status,
@@ -160,7 +161,8 @@ class OrderRepository(
                         cartItems = cartItems,
                         pricing = pricing,
                         couponCode = couponCode,
-                        specialInstructions = specialInstructions
+                        specialInstructions = specialInstructions,
+                        restaurantName = restaurantName
                     )
                 }
                 return@withContext serverResult
@@ -192,7 +194,8 @@ class OrderRepository(
                 cartItems = cartItems,
                 pricing = pricing,
                 couponCode = couponCode,
-                specialInstructions = specialInstructions
+                specialInstructions = specialInstructions,
+                restaurantName = restaurantName
             )
         }
     }
@@ -218,7 +221,8 @@ class OrderRepository(
         cartItems: List<CartItem>,
         pricing: CartPricing,
         couponCode: String?,
-        specialInstructions: String
+        specialInstructions: String,
+        restaurantName: String = ""
     ): Result<OrderRecord> {
         val nowIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date())
 
@@ -252,6 +256,7 @@ class OrderRepository(
             "phone" to phone.ifBlank { "+91 98765 43210" },
             "tenantId" to tenantId,
             "restaurantId" to tenantId,
+            "restaurantName" to restaurantName.ifBlank { "Restaurant" },
             "branchId" to "main",
             "tableId" to tableId,
             "tableNumber" to tableNumber,
@@ -314,7 +319,7 @@ class OrderRepository(
                     "orderId" to orderId,
                     "primaryOrderId" to orderId,
                     "tenantId" to tenantId,
-                    "restaurantName" to tenantId,
+                    "restaurantName" to restaurantName.ifBlank { "Restaurant" },
                     "tableNumber" to tableNumber,
                     "total" to pricing.total,
                     "status" to "NEW",
@@ -378,7 +383,8 @@ class OrderRepository(
                 total = pricing.total,
                 status = "NEW",
                 paymentStatus = "pending",
-                createdAt = nowIso
+                createdAt = nowIso,
+                restaurantName = restaurantName.ifBlank { "Restaurant" }
             )
 
             Result.success(createdRecord)
@@ -591,7 +597,8 @@ class OrderRepository(
                 total = FirestoreFieldParser.safeDouble(data, "total", "totalAmount"),
                 status = FirestoreFieldParser.safeString(data, "status", fallback = "NEW"),
                 paymentStatus = FirestoreFieldParser.safeString(data, "paymentStatus", fallback = "pending"),
-                createdAt = FirestoreFieldParser.safeString(data, "createdAt")
+                createdAt = FirestoreFieldParser.safeString(data, "createdAt"),
+                restaurantName = FirestoreFieldParser.safeString(data, "restaurantName", fallback = "")
             )
         }
 
@@ -645,7 +652,8 @@ class OrderRepository(
                 total = FirestoreFieldParser.safeDouble(doc, "total", "totalAmount"),
                 status = FirestoreFieldParser.safeString(doc, "status", fallback = "NEW"),
                 paymentStatus = FirestoreFieldParser.safeString(doc, "paymentStatus", fallback = "pending"),
-                createdAt = FirestoreFieldParser.safeString(doc, "createdAt")
+                createdAt = FirestoreFieldParser.safeString(doc, "createdAt"),
+                restaurantName = FirestoreFieldParser.safeString(doc, "restaurantName", fallback = "")
             )
         }
     }
@@ -862,7 +870,7 @@ class OrderRepository(
                                     "orderId" to order.orderId,
                                     "primaryOrderId" to order.primaryOrderId,
                                     "tenantId" to order.tenantId,
-                                    "restaurantName" to order.tenantId,
+                                    "restaurantName" to order.restaurantName.ifBlank { "Restaurant" },
                                     "tableNumber" to order.tableNumber,
                                     "total" to order.total,
                                     "status" to order.status,

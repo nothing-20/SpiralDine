@@ -175,9 +175,23 @@ class RestaurantRepository(
             googleMapsUrl = doc.getString("googleMapsUrl"),
             activeOffersCount = (doc.getLong("activeOffersCount") ?: doc.getLong("offersCount") ?: 0).toInt(),
             activeOfferBadge = doc.getString("activeOfferBadge") ?: doc.getString("offerBadge"),
-            taxPercent = doc.getDouble("taxPercent") ?: doc.getDouble("taxRate") ?: 5.0,
-            serviceChargePercent = doc.getDouble("serviceChargePercent") ?: 5.0,
+            taxPercent = doc.getDouble("taxPercent")
+                ?: doc.getDouble("taxRate")
+                ?: (settingsMap?.get("taxRate") as? Number)?.toDouble()
+                ?: (settingsMap?.get("taxPercent") as? Number)?.toDouble()
+                ?: 5.0,
+            serviceChargePercent = doc.getDouble("serviceChargePercent")
+                ?: doc.getDouble("serviceFeeRate")
+                ?: (settingsMap?.get("serviceChargePercent") as? Number)?.toDouble()
+                ?: (settingsMap?.get("serviceFeeRate") as? Number)?.toDouble()
+                ?: 5.0,
             phone = doc.getString("phone") ?: "",
+            upiId = (doc.getString("upiId")
+                ?: doc.getString("upiVpa")
+                ?: doc.getString("merchantVpa")
+                ?: (settingsMap?.get("upiId") as? String)
+                ?: (settingsMap?.get("upiVpa") as? String)
+                ?: "").trim(),
             isDemoFallback = false,
             supportsTableBooking = doc.getBoolean("supportsTableBooking") ?: true,
             bookingConfig = run {

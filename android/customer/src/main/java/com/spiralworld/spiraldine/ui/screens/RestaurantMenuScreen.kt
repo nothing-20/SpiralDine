@@ -140,6 +140,37 @@ fun RestaurantMenuScreen(
     var vegFilter by remember { mutableStateOf<Boolean?>(null) } // null = all, true = veg, false = non-veg
     var customizingItem by remember { mutableStateOf<MenuItem?>(null) }
     var pendingConflictItem by remember { mutableStateOf<PendingCustomizedAdd?>(null) }
+    var showClosedDialog by remember { mutableStateOf(false) }
+
+    val openStatus = remember(restaurant.businessHours, restaurant.timezone, restaurant.isOpen) {
+        if (restaurant.businessHours != null) {
+            OperatingHoursEngine.getStatus(restaurant.businessHours, restaurant.timezone)
+        } else if (restaurant.isOpen == true) {
+            OpenStatus.Open()
+        } else if (restaurant.isOpen == false) {
+            OpenStatus.Closed()
+        } else {
+            OpenStatus.Unknown
+        }
+    }
+
+    if (showClosedDialog) {
+        AlertDialog(
+            onDismissRequest = { showClosedDialog = false },
+            title = { Text("Restaurant Currently Closed", fontWeight = FontWeight.Bold, color = TextPrimary) },
+            text = {
+                Text(
+                    "${restaurant.name} is not accepting new orders right now. Please check opening hours or reserve a table for later.",
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showClosedDialog = false }) {
+                    Text("Got it", color = SpiralDineOrange, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
 
     fun handleAddItem(
         item: MenuItem,
@@ -148,6 +179,10 @@ fun RestaurantMenuScreen(
         notes: String,
         quantity: Int
     ) {
+        if (openStatus is OpenStatus.Closed) {
+            showClosedDialog = true
+            return
+        }
         val existingTenant = cartItems.firstOrNull()?.item?.restaurantId?.ifBlank { null }
         if (existingTenant != null && existingTenant != restaurant.id) {
             pendingConflictItem = PendingCustomizedAdd(item, variant, addons, notes, quantity)
@@ -170,18 +205,6 @@ fun RestaurantMenuScreen(
 
     val ratingSummary = remember(reviews) {
         RatingCalculator.calculate(reviews)
-    }
-
-    val openStatus = remember(restaurant.businessHours, restaurant.timezone, restaurant.isOpen) {
-        if (restaurant.businessHours != null) {
-            OperatingHoursEngine.getStatus(restaurant.businessHours, restaurant.timezone)
-        } else if (restaurant.isOpen == true) {
-            OpenStatus.Open()
-        } else if (restaurant.isOpen == false) {
-            OpenStatus.Closed()
-        } else {
-            OpenStatus.Unknown
-        }
     }
 
     val filteredItems = menuItems.filter { item ->
@@ -704,7 +727,9 @@ fun RestaurantMenuScreen(
                                     item = item,
                                     cartCount = inCart,
                                     onAdd = {
-                                        if (item.isCustomizable) {
+                                        if (openStatus is OpenStatus.Closed) {
+                                            showClosedDialog = true
+                                        } else if (item.isCustomizable) {
                                             customizingItem = item
                                         } else {
                                             handleAddItem(item, null, emptyList<Addon>(), "", 1)
@@ -712,7 +737,9 @@ fun RestaurantMenuScreen(
                                     },
                                     onRemove = { onRemoveItem(item) },
                                     onClick = {
-                                        if (item.isCustomizable) {
+                                        if (openStatus is OpenStatus.Closed) {
+                                            showClosedDialog = true
+                                        } else if (item.isCustomizable) {
                                             customizingItem = item
                                         } else {
                                             handleAddItem(item, null, emptyList<Addon>(), "", 1)

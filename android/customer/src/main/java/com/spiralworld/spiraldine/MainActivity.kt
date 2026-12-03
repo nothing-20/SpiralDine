@@ -369,6 +369,42 @@ fun MainAppContent(
     }
 
     val userProfile by authRepository.getCustomerProfile(user?.uid ?: "").collectAsState(initial = null)
+    val specialBenefitsRepository = remember { com.spiralworld.spiraldine.data.repository.SpecialBenefitsRepository() }
+    var benefitRefreshTick by remember { mutableStateOf(0) }
+
+    // Sync restaurant tax & service charge rates to CartRepository whenever venue updates
+    LaunchedEffect(activeRestaurant, targetTenantId, restaurants) {
+        val resolvedVenue = activeRestaurant ?: restaurants.find { it.id == targetTenantId }
+        if (resolvedVenue != null) {
+            cartRepository.setRestaurantRates(
+                taxPercent = resolvedVenue.taxPercent,
+                serviceChargePercent = resolvedVenue.serviceChargePercent
+            )
+            benefitRefreshTick++
+        }
+    }
+
+    // Evaluate Special Member Benefits for authenticated diners at the active venue
+    LaunchedEffect(user?.uid, user?.isAnonymous, user?.email, userProfile?.phoneNumber, targetTenantId) {
+        val currentUser = user
+        if (currentUser == null || currentUser.isAnonymous || targetTenantId.isBlank()) {
+            cartRepository.setSpecialBenefit(0.0, null)
+            benefitRefreshTick++
+        } else {
+            val res = specialBenefitsRepository.checkEligibility(
+                uid = currentUser.uid,
+                email = userProfile?.email ?: currentUser.email,
+                phone = userProfile?.phoneNumber ?: currentUser.phoneNumber,
+                tenantId = targetTenantId
+            )
+            if (res.eligible && res.discountPercentage > 0.0) {
+                cartRepository.setSpecialBenefit(res.discountPercentage, res.title)
+            } else {
+                cartRepository.setSpecialBenefit(0.0, null)
+            }
+            benefitRefreshTick++
+        }
+    }
 
     val tenantIds = remember(restaurants, targetTenantId) {
         val list = restaurants.map { it.id }.filter { it.isNotBlank() }.toMutableList()
@@ -391,7 +427,7 @@ fun MainAppContent(
     }
 
     val appliedPromotion by cartRepository.appliedPromotion.collectAsState()
-    val cartPricing = remember(cartItems, appliedPromotion) { cartRepository.getPricing() }
+    val cartPricing = remember(cartItems, appliedPromotion, benefitRefreshTick) { cartRepository.getPricing() }
 
     Box(modifier = Modifier.fillMaxSize().background(WarmBackground)) {
         if (showSplashScreen) {
@@ -762,7 +798,7 @@ fun MainAppContent(
                             if (promo != null) {
                                 val res = cartRepository.applyCoupon(promo)
                                 if (res.isSuccess) {
-                                    showToast("Coupon ${promo.effectiveCode} applied! Savings: ₹${res.getOrNull()?.toInt()}")
+                                    showToast("Coupon ${promo.effectiveCode} applied! Savings: ${com.spiralworld.spiraldine.data.repository.CurrencyFormatter.formatPrice(res.getOrNull() ?: 0.0)}")
                                 } else {
                                     showToast(res.exceptionOrNull()?.message ?: "Coupon not applicable")
                                 }
@@ -801,7 +837,8 @@ fun MainAppContent(
                                     cartItems = cartItems,
                                     pricing = cartPricing,
                                     couponCode = appliedPromotion?.effectiveCode,
-                                    specialInstructions = notes
+                                    specialInstructions = notes,
+                                    restaurantName = rName
                                 )
 
                                 isPlacingOrder = false

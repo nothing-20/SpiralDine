@@ -100,13 +100,50 @@ fun CanonicalBillModal(
     }
     val effectivePayable = (selectedCover?.allocatedAmountCents?.toDouble()) ?: billTotal
 
-    val effectiveRestaurant = restaurantName.ifBlank {
-        effectiveBill?.restaurantName?.ifBlank { null } ?: order.restaurantId.ifBlank { "SpiralDine Restaurant" }
+    var dynamicRestaurantName by remember(order.tenantId) { mutableStateOf("") }
+    var dynamicMerchantVpa by remember(order.tenantId) { mutableStateOf("") }
+
+    LaunchedEffect(order.tenantId) {
+        if (order.tenantId.isNotBlank()) {
+            try {
+                val db = com.spiralworld.spiraldine.data.repository.FirebaseConfig.firestore
+                val restSnap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val primary = com.google.android.gms.tasks.Tasks.await(
+                        db.collection("restaurants").document(order.tenantId).get()
+                    )
+                    if (primary.exists()) primary else com.google.android.gms.tasks.Tasks.await(
+                        db.collection("tenants").document(order.tenantId).get()
+                    )
+                }
+                if (restSnap.exists()) {
+                    val settings = restSnap.get("settings") as? Map<*, *>
+                    dynamicRestaurantName = restSnap.getString("restaurantName")
+                        ?: restSnap.getString("name")
+                        ?: ""
+                    dynamicMerchantVpa = (restSnap.getString("upiId")
+                        ?: restSnap.getString("upiVpa")
+                        ?: restSnap.getString("merchantVpa")
+                        ?: (settings?.get("upiId") as? String)
+                        ?: (settings?.get("upiVpa") as? String)
+                        ?: "").trim()
+                }
+            } catch (_: Exception) {}
+        }
     }
 
-    val merchantVpa = "spiraldine@upi"
+    val effectiveRestaurant = restaurantName.ifBlank {
+        dynamicRestaurantName.ifBlank {
+            effectiveBill?.restaurantName?.ifBlank { null }
+                ?: order.restaurantName.ifBlank { null }
+                ?: "SpiralDine Restaurant"
+        }
+    }
+
+    val merchantVpa = dynamicMerchantVpa
     val upiAmountStr = String.format(Locale.US, "%.2f", effectivePayable / 100.0)
-    val upiUri = "upi://pay?pa=$merchantVpa&pn=${Uri.encode(effectiveRestaurant)}&am=$upiAmountStr&cu=INR&tn=Table%20${order.tableNumber}%20Bill"
+    val upiUri = if (merchantVpa.isNotBlank()) {
+        "upi://pay?pa=$merchantVpa&pn=${Uri.encode(effectiveRestaurant)}&am=$upiAmountStr&cu=INR&tn=Table%20${order.tableNumber}%20Bill"
+    } else ""
 
     ModalBottomSheet(
         onDismissRequest = onClose,
@@ -394,58 +431,68 @@ fun CanonicalBillModal(
                                 color = SpiralDineOrange
                             )
 
-                            // UPI ID Card
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = WarmBackground),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                            // UPI ID Card (configured by restaurant) or counter fallback notice
+                            if (merchantVpa.isNotBlank()) {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = WarmBackground),
+                                    shape = RoundedCornerShape(10.dp)
                                 ) {
-                                    Column {
-                                        Text("Merchant UPI ID", fontSize = 10.sp, color = TextSecondary)
-                                        Text(merchantVpa, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            clipboardManager.setText(AnnotatedString(merchantVpa))
-                                            copiedVpa = true
-                                        },
-                                        modifier = Modifier.size(28.dp)
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            imageVector = if (copiedVpa) Icons.Default.Check else Icons.Default.ContentCopy,
-                                            contentDescription = "Copy UPI ID",
-                                            tint = if (copiedVpa) SuccessGreen else TextPrimary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
+                                        Column {
+                                            Text("Merchant UPI ID", fontSize = 10.sp, color = TextSecondary)
+                                            Text(merchantVpa, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                clipboardManager.setText(AnnotatedString(merchantVpa))
+                                                copiedVpa = true
+                                            },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (copiedVpa) Icons.Default.Check else Icons.Default.ContentCopy,
+                                                contentDescription = "Copy UPI ID",
+                                                tint = if (copiedVpa) SuccessGreen else TextPrimary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
                                 }
-                            }
 
-                            // Launch UPI Apps Intent Button
-                            Button(
-                                onClick = {
-                                    try {
-                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(upiUri))
-                                        context.startActivity(Intent.createChooser(intent, "Pay via UPI"))
-                                    } catch (_: Exception) {
-                                        clipboardManager.setText(AnnotatedString(merchantVpa))
-                                        actionMessage = "UPI link copied to clipboard. Open GPay/PhonePe to pay."
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = SpiralDineOrange),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp)
-                            ) {
-                                Icon(Icons.Default.PhoneAndroid, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Open UPI App (GPay / PhonePe)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                // Launch UPI Apps Intent Button
+                                Button(
+                                    onClick = {
+                                        try {
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(upiUri))
+                                            context.startActivity(Intent.createChooser(intent, "Pay via UPI"))
+                                        } catch (_: Exception) {
+                                            clipboardManager.setText(AnnotatedString(merchantVpa))
+                                            actionMessage = "UPI link copied to clipboard. Open GPay/PhonePe to pay."
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = SpiralDineOrange),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(44.dp)
+                                ) {
+                                    Icon(Icons.Default.PhoneAndroid, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Open UPI App (GPay / PhonePe)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            } else {
+                                Text(
+                                    text = "Restaurant UPI ID is not configured for direct app transfer. Please pay online via Checkout or scan your server's table UPI QR.",
+                                    fontSize = 11.sp,
+                                    color = TextSecondary,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
                             }
 
                             Text(

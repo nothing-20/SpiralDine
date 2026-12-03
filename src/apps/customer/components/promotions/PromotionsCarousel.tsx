@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, query, where, getDocs, limit } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, limit } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
 import { IPromotion } from '../../../../shared/domain/promotions/types';
 import { isPromotionActive } from '../../../../shared/services/promotionEngine';
@@ -21,70 +21,83 @@ export const PromotionsCarousel: React.FC<PromotionsCarouselProps> = ({
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
-    let isMounted = true;
-
-    const loadActivePromotions = async () => {
-      setIsLoading(true);
-      try {
-        const promos: (IPromotion & { restaurantName?: string; restaurantCity?: string })[] = [];
-        
-        // Take restaurants in current city (up to 12) and fetch their active promotions
-        const targetRestaurants = restaurants.slice(0, 12);
-
-        await Promise.all(
-          targetRestaurants.map(async (r) => {
-            try {
-              const promoCol = collection(db, 'restaurants', r.id, 'promotions');
-              const q = query(promoCol, where('status', '==', 'active'), limit(6));
-              const snap = await getDocs(q);
-              snap.forEach(d => {
-                const data = d.data() as IPromotion;
-                const placements = Array.isArray(data.placements) 
-                  ? data.placements 
-                  : (data.placement ? [data.placement as any] : ['home_carousel']);
-                const isHomePlacement = placements.includes('home_carousel') || placements.includes('HOME_CAROUSEL' as any) || placements.includes('ALL' as any);
-                if (isPromotionActive(data) && isHomePlacement) {
-                  const codeVal = (data.code || data.couponCode) ? String(data.code || data.couponCode).toUpperCase() : undefined;
-                  const promoVal = Number(data.value ?? data.discountValue ?? 0);
-                  promos.push({
-                    ...data,
-                    id: d.id,
-                    tenantId: data.tenantId || r.id,
-                    restaurantId: data.restaurantId || r.id,
-                    restaurantName: r.name || data.restaurantName || 'Restaurant',
-                    restaurantCity: r.city || currentCity,
-                    code: codeVal,
-                    couponCode: codeVal,
-                    value: promoVal,
-                    discountValue: promoVal,
-                    placements
-                  });
-                }
-              });
-            } catch (_) {
-              // Ignore subcollection access warnings for restaurants without promotions
-            }
-          })
-        );
-
-        if (isMounted) {
-          setPromotions(promos);
-        }
-      } catch (err) {
-        console.warn('[PromotionsCarousel] Load active promos warning:', err);
-      } finally {
-        if (isMounted) setIsLoading(false);
-      }
-    };
-
-    if (restaurants.length > 0) {
-      loadActivePromotions();
-    } else {
+    if (!restaurants || restaurants.length === 0) {
+      setPromotions([]);
       setIsLoading(false);
+      return;
     }
 
+    setIsLoading(true);
+    const promoMap = new Map<string, (IPromotion & { restaurantName?: string; restaurantCity?: string })[]>();
+    const targetRestaurants = restaurants.slice(0, 24);
+    let pendingInitial = targetRestaurants.length;
+
+    const emitPromotions = () => {
+      const combined: (IPromotion & { restaurantName?: string; restaurantCity?: string })[] = [];
+      promoMap.forEach((list) => combined.push(...list));
+      setPromotions(combined);
+    };
+
+    const unsubs = targetRestaurants.map((r) => {
+      const promoCol = collection(db, 'restaurants', r.id, 'promotions');
+      const q = query(promoCol, where('status', '==', 'active'), limit(8));
+      let resolvedOnce = false;
+      return onSnapshot(
+        q,
+        (snap) => {
+          const list: (IPromotion & { restaurantName?: string; restaurantCity?: string })[] = [];
+          snap.forEach((d) => {
+            const data = d.data() as IPromotion;
+            const placements = Array.isArray(data.placements)
+              ? data.placements
+              : (data.placement ? [data.placement as any] : ['home_carousel']);
+            const isHomePlacement =
+              placements.includes('home_carousel') ||
+              placements.includes('HOME_CAROUSEL' as any) ||
+              placements.includes('ALL' as any);
+            if (isPromotionActive(data) && isHomePlacement) {
+              const codeVal = (data.code || data.couponCode)
+                ? String(data.code || data.couponCode).toUpperCase()
+                : undefined;
+              const promoVal = Number(data.value ?? data.discountValue ?? 0);
+              list.push({
+                ...data,
+                id: d.id,
+                tenantId: data.tenantId || r.id,
+                restaurantId: data.restaurantId || r.id,
+                restaurantName: r.name || data.restaurantName || 'Restaurant',
+                restaurantCity: r.city || currentCity,
+                code: codeVal,
+                couponCode: codeVal,
+                value: promoVal,
+                discountValue: promoVal,
+                placements
+              });
+            }
+          });
+          promoMap.set(r.id, list);
+          emitPromotions();
+          if (!resolvedOnce) {
+            resolvedOnce = true;
+            pendingInitial--;
+            if (pendingInitial <= 0) setIsLoading(false);
+          }
+        },
+        () => {
+          if (!resolvedOnce) {
+            resolvedOnce = true;
+            pendingInitial--;
+            if (pendingInitial <= 0) setIsLoading(false);
+          }
+        }
+      );
+    });
+
+    const fallbackTimer = setTimeout(() => setIsLoading(false), 3000);
+
     return () => {
-      isMounted = false;
+      clearTimeout(fallbackTimer);
+      unsubs.forEach((u) => u());
     };
   }, [restaurants, currentCity]);
 

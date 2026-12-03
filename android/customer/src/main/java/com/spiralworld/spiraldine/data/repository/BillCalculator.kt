@@ -22,7 +22,9 @@ object BillCalculator {
         taxPercent: Double = 5.0,
         serviceChargePercent: Double = 5.0,
         isDineIn: Boolean = true,
-        currentTimeMillis: Long = System.currentTimeMillis()
+        currentTimeMillis: Long = System.currentTimeMillis(),
+        specialBenefitPercent: Double = 0.0,
+        specialBenefitTitle: String? = null
     ): CartPricing {
         if (cartItems.isEmpty()) {
             return CartPricing(
@@ -33,19 +35,29 @@ object BillCalculator {
                 taxPercent = taxPercent,
                 serviceCharge = 0.0,
                 serviceChargePercent = serviceChargePercent,
-                total = 0.0
+                total = 0.0,
+                specialBenefitDiscount = 0.0,
+                specialBenefitTitle = null
             )
         }
 
         // 1. Calculate Authoritative Subtotal
         val subtotal = cartItems.sumOf { it.lineTotal }
 
-        // 2. Validate Promotion and Compute Discount
-        val discount = if (promotion != null) {
+        // 2. Validate Member Special Benefit vs. Promotion (matches Web CartPage precedence)
+        val benefitDiscount = if (specialBenefitPercent > 0.0) {
+            min(subtotal, ((subtotal * (specialBenefitPercent / 100.0)) * 100.0).roundToInt() / 100.0)
+        } else {
+            0.0
+        }
+
+        val promoDiscount = if (promotion != null) {
             calculateDiscount(promotion, cartItems, subtotal, currentTimeMillis)
         } else {
             0.0
         }
+
+        val discount = if (benefitDiscount > 0.0) benefitDiscount else promoDiscount
 
         // 3. Taxable Base
         val taxableAmount = max(0.0, subtotal - discount)
@@ -69,7 +81,9 @@ object BillCalculator {
             taxPercent = safeTaxPercent,
             serviceCharge = serviceCharge,
             serviceChargePercent = safeServicePercent,
-            total = total
+            total = total,
+            specialBenefitDiscount = benefitDiscount,
+            specialBenefitTitle = if (benefitDiscount > 0.0) specialBenefitTitle else null
         )
     }
 

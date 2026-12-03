@@ -35,6 +35,7 @@ data class Restaurant(
     val taxPercent: Double = 5.0,
     val serviceChargePercent: Double = 5.0,
     val phone: String = "",
+    val upiId: String = "",
     val isDemoFallback: Boolean = false,
     val supportsTableBooking: Boolean = true,
     val bookingConfig: BookingConfig = BookingConfig()
@@ -176,7 +177,9 @@ data class CartPricing(
     val taxPercent: Double = 5.0,
     val serviceCharge: Double = 0.0,
     val serviceChargePercent: Double = 5.0,
-    val total: Double = 0.0
+    val total: Double = 0.0,
+    val specialBenefitDiscount: Double = 0.0,
+    val specialBenefitTitle: String? = null
 )
 
 data class OrderItemRecord(
@@ -211,7 +214,8 @@ data class OrderRecord(
     val total: Double = 0.0,
     val status: String = "NEW",
     val paymentStatus: String = "pending",
-    val createdAt: String = ""
+    val createdAt: String = "",
+    val restaurantName: String = ""
 )
 
 data class DiningSession(

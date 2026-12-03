@@ -232,4 +232,39 @@ class BillCalculatorTest {
         )
         assertEquals(0.0, discount, 0.001)
     }
+
+    @Test
+    fun specialBenefitDiscount_overridesCouponAndAppliesBeforeTax() {
+        val cartItem = CartItem(item = pizzaBase, count = 2) // 600.0
+        val promo = Promotion(
+            id = "p-10",
+            name = "10% OFF",
+            type = "percentage",
+            value = 10.0,
+            status = "active"
+        )
+        val pricing = BillCalculator.calculate(
+            cartItems = listOf(cartItem),
+            promotion = promo,
+            taxPercent = 5.0,
+            serviceChargePercent = 5.0,
+            specialBenefitPercent = 25.0,
+            specialBenefitTitle = "VIP Gold 25%"
+        )
+        assertEquals(600.0, pricing.subtotal, 0.001)
+        assertEquals(150.0, pricing.specialBenefitDiscount, 0.001)
+        assertEquals(150.0, pricing.discount, 0.001)
+        assertEquals("VIP Gold 25%", pricing.specialBenefitTitle)
+        assertEquals(450.0, pricing.taxableAmount, 0.001)
+        assertEquals(22.5, pricing.tax, 0.01)
+        assertEquals(22.5, pricing.serviceCharge, 0.01)
+        assertEquals(495.0, pricing.total, 0.01)
+    }
+
+    @Test
+    fun specialBenefitPhoneNormalization_formatsIndianNumbersConsistently() {
+        assertEquals("+919876543210", com.spiralworld.spiraldine.data.repository.SpecialBenefitsRepository.normalizePhone("98765 43210"))
+        assertEquals("+919876543210", com.spiralworld.spiraldine.data.repository.SpecialBenefitsRepository.normalizePhone("09876543210"))
+        assertEquals("+919876543210", com.spiralworld.spiraldine.data.repository.SpecialBenefitsRepository.normalizePhone("+91-98765-43210"))
+    }
 }

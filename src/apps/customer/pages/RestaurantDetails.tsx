@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { doc, getDoc, collection, getDocs } from 'firebase/firestore';
+import { doc, collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
 import Card from '../../../components/ui/Card/Card';
 import Button from '../../../components/ui/Button/Button';
@@ -181,73 +181,110 @@ export const RestaurantDetails: React.FC = () => {
       return;
     }
 
-    const fetchAllData = async () => {
-      setIsLoading(true);
-      setLoadError(null);
-      // Reset data immediately to guarantee zero stale data when switching restaurants
-      setRestaurant(null);
-      setCategories([]);
-      setMenuItems([]);
-      setSelectedCategory('All');
-      setSearchQuery('');
-      setVegOnly(false);
-      setNonVegOnly(false);
-      setSelectedItem(null);
+    setIsLoading(true);
+    setLoadError(null);
+    setRestaurant(null);
+    setCategories([]);
+    setMenuItems([]);
+    setSelectedCategory('All');
+    setSearchQuery('');
+    setVegOnly(false);
+    setNonVegOnly(false);
+    setSelectedItem(null);
 
-      try {
-        // 1. Fetch Restaurant Info from canonical tenants/{tenantId}
-        const tenantRef = doc(db, 'tenants', tenantId);
-        const tenantSnap = await getDoc(tenantRef);
+    const applyTenantSnapshot = (data: Record<string, any>, fallbackSummary?: IRestaurantRatingSummary) => {
+      const cover = data.coverImageUrl || data.coverImage || null;
+      const logo = data.logoUrl || data.logo || null;
+      const name = data.restaurantName || data.name || 'Restaurant';
+      const street = (data.address && data.address.street) || data.street || '';
+      const city = (data.address && data.address.city) || data.city || '';
+      const state = (data.address && data.address.state) || data.state || '';
+      const country = (data.address && data.address.country) || data.country || 'India';
+      const formattedAddress = [street, city, state, country].filter(Boolean).join(', ') || 'Address not listed';
 
-        if (!tenantSnap.exists()) {
-          if (isMounted) {
-            setLoadError('Restaurant profile not found.');
-            setIsLoading(false);
-          }
-          return;
+      const hours = data.businessHours
+        ? (typeof data.businessHours === 'string'
+          ? data.businessHours
+          : `${data.businessHours.openingTime || '09:00'} - ${data.businessHours.closingTime || '22:00'}`)
+        : (data.hours || null);
+
+      const restInfo: IRestaurantInfo = {
+        id: tenantId,
+        name,
+        cuisine: data.cuisine || 'Dining',
+        rating: typeof data.rating === 'number' && data.rating > 0 ? data.rating : null,
+        reviewsCount: typeof data.reviewsCount === 'number' && data.reviewsCount > 0 ? data.reviewsCount : null,
+        priceRange: data.priceRange || null,
+        address: formattedAddress,
+        city,
+        state,
+        country,
+        hours,
+        coverImage: cover,
+        logoUrl: logo,
+        description: data.description || null,
+        phone: data.phone || null,
+        googleMapsUrl: data.googleMapsUrl || null,
+        currency: data.currency || 'INR',
+        currencySymbol: data.currencySymbol || '₹',
+        facilities: Array.isArray(data.facilities) ? data.facilities : []
+      };
+
+      if (fallbackSummary?.hasReviews) {
+        restInfo.rating = fallbackSummary.averageRating;
+        restInfo.reviewsCount = fallbackSummary.totalReviews;
+      }
+
+      if (isMounted) {
+        setRestaurant(restInfo);
+        setIsLoading(false);
+      }
+    };
+
+    let currentSummary: IRestaurantRatingSummary | undefined;
+
+    // 1. Live restaurant metadata stream (tenants/{tenantId} -> restaurants/{tenantId} fallback)
+    let unsubRestFallback: (() => void) | null = null;
+    const unsubTenant = onSnapshot(
+      doc(db, 'tenants', tenantId),
+      (tenantSnap) => {
+        if (tenantSnap.exists()) {
+          applyTenantSnapshot(tenantSnap.data(), currentSummary);
+        } else if (!unsubRestFallback) {
+          unsubRestFallback = onSnapshot(
+            doc(db, 'restaurants', tenantId),
+            (restSnap) => {
+              if (restSnap.exists()) {
+                applyTenantSnapshot(restSnap.data(), currentSummary);
+              } else if (isMounted) {
+                setLoadError('Restaurant profile not found.');
+                setIsLoading(false);
+              }
+            },
+            (err) => {
+              if (isMounted) {
+                setLoadError(err.message || 'Unable to load restaurant details.');
+                setIsLoading(false);
+              }
+            }
+          );
         }
+      },
+      (err) => {
+        if (isMounted) {
+          setLoadError(err.message || 'Unable to load restaurant details.');
+          setIsLoading(false);
+        }
+      }
+    );
 
-        const data = tenantSnap.data();
-        const cover = data.coverImageUrl || data.coverImage || null;
-        const logo = data.logoUrl || data.logo || null;
-        const name = data.restaurantName || data.name || 'Restaurant';
-        const street = (data.address && data.address.street) || data.street || '';
-        const city = (data.address && data.address.city) || data.city || '';
-        const state = (data.address && data.address.state) || data.state || '';
-        const country = (data.address && data.address.country) || data.country || 'India';
-        const formattedAddress = [street, city, state, country].filter(Boolean).join(', ') || 'Address not listed';
-
-        const hours = data.businessHours 
-          ? (typeof data.businessHours === 'string' ? data.businessHours : `${data.businessHours.openingTime || '09:00'} - ${data.businessHours.closingTime || '22:00'}`)
-          : (data.hours || null);
-
-        const restInfo: IRestaurantInfo = {
-          id: tenantId,
-          name,
-          cuisine: data.cuisine || 'Dining',
-          rating: typeof data.rating === 'number' && data.rating > 0 ? data.rating : null,
-          reviewsCount: typeof data.reviewsCount === 'number' && data.reviewsCount > 0 ? data.reviewsCount : null,
-          priceRange: data.priceRange || null,
-          address: formattedAddress,
-          city,
-          state,
-          country,
-          hours,
-          coverImage: cover,
-          logoUrl: logo,
-          description: data.description || null,
-          phone: data.phone || null,
-          googleMapsUrl: data.googleMapsUrl || null,
-          currency: data.currency || 'INR',
-          currencySymbol: data.currencySymbol || '₹',
-          facilities: Array.isArray(data.facilities) ? data.facilities : []
-        };
-
-        // 2. Fetch canonical Menu Categories: restaurants/{tenantId}/menu/default/categories
-        const catCol = collection(db, 'restaurants', tenantId, 'menu', 'default', 'categories');
-        const catSnap = await getDocs(catCol);
+    // 2. Live Menu Categories: restaurants/{tenantId}/menu/default/categories
+    const catCol = collection(db, 'restaurants', tenantId, 'menu', 'default', 'categories');
+    const unsubCats = onSnapshot(
+      catCol,
+      (catSnap) => {
         const catList: IMenuCategoryItem[] = [];
-        catSnap.forEach(d => {
+        catSnap.forEach((d) => {
           const cdata = d.data();
           catList.push({
             id: d.id,
@@ -257,12 +294,20 @@ export const RestaurantDetails: React.FC = () => {
           });
         });
         catList.sort((a, b) => a.displayOrder - b.displayOrder);
+        if (isMounted) {
+          setCategories(catList.filter((c) => c.isActive));
+        }
+      },
+      (err) => console.warn('[RestaurantDetails] Live categories warning:', err)
+    );
 
-        // 3. Fetch canonical Menu Items: restaurants/{tenantId}/menu/default/items
-        const itemCol = collection(db, 'restaurants', tenantId, 'menu', 'default', 'items');
-        const itemSnap = await getDocs(itemCol);
+    // 3. Live Menu Items: restaurants/{tenantId}/menu/default/items
+    const itemCol = collection(db, 'restaurants', tenantId, 'menu', 'default', 'items');
+    const unsubItems = onSnapshot(
+      itemCol,
+      (itemSnap) => {
         const itemList: IMenuItemData[] = [];
-        itemSnap.forEach(d => {
+        itemSnap.forEach((d) => {
           const idata = d.data();
           const isAvailable = idata.isAvailable !== false && idata.available !== false;
           const isVeg = idata.isVeg === true || idata.veg === true || idata.foodType === 'veg' || idata.vegetarian === true;
@@ -285,42 +330,36 @@ export const RestaurantDetails: React.FC = () => {
             rating: typeof idata.rating === 'number' ? idata.rating : undefined
           });
         });
-
-        // 4. Fetch published reviews from restaurants/{tenantId}/satisfactionRatings
-        let reviewsList: ISatisfactionRatingRecord[] = [];
-        try {
-          reviewsList = await reviewService.getRestaurantReviews(tenantId, { limitCount: 40 });
-        } catch (revErr) {
-          console.warn('[RestaurantDetails] Reviews fetch warning:', revErr);
-        }
-        const summaryCalc = reviewService.calculateRatingSummary(reviewsList);
-
-        if (summaryCalc.hasReviews) {
-          restInfo.rating = summaryCalc.averageRating;
-          restInfo.reviewsCount = summaryCalc.totalReviews;
-        }
-
         if (isMounted) {
-          setRestaurant(restInfo);
-          setCategories(catList.filter(c => c.isActive));
           setMenuItems(itemList);
+        }
+      },
+      (err) => console.warn('[RestaurantDetails] Live items warning:', err)
+    );
+
+    // 4. Fetch published reviews
+    reviewService.getRestaurantReviews(tenantId, { limitCount: 40 })
+      .then((reviewsList) => {
+        const summaryCalc = reviewService.calculateRatingSummary(reviewsList);
+        currentSummary = summaryCalc;
+        if (isMounted) {
           setReviews(reviewsList);
           setRatingSummary(summaryCalc);
-          setIsLoading(false);
+          if (summaryCalc.hasReviews) {
+            setRestaurant((prev) =>
+              prev ? { ...prev, rating: summaryCalc.averageRating, reviewsCount: summaryCalc.totalReviews } : prev
+            );
+          }
         }
-      } catch (err: any) {
-        console.error('[RestaurantDetails] Firestore load error:', err);
-        if (isMounted) {
-          setLoadError(err.message || 'Unable to load restaurant details.');
-          setIsLoading(false);
-        }
-      }
-    };
-
-    fetchAllData();
+      })
+      .catch((revErr) => console.warn('[RestaurantDetails] Reviews fetch warning:', revErr));
 
     return () => {
       isMounted = false;
+      unsubTenant();
+      if (unsubRestFallback) unsubRestFallback();
+      unsubCats();
+      unsubItems();
     };
   }, [tenantId, retryTrigger]);
 

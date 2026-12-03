@@ -38,14 +38,25 @@ class CartRepository(context: Context? = null) {
 
     private val _taxPercent = MutableStateFlow(5.0)
     private val _serviceChargePercent = MutableStateFlow(5.0)
+    private val _specialBenefitPercent = MutableStateFlow(0.0)
+    private val _specialBenefitTitle = MutableStateFlow<String?>(null)
 
     init {
         loadPersistedCart()
     }
 
     fun setRestaurantRates(taxPercent: Double, serviceChargePercent: Double) {
-        _taxPercent.value = taxPercent
-        _serviceChargePercent.value = serviceChargePercent
+        _taxPercent.value = taxPercent.coerceAtLeast(0.0)
+        _serviceChargePercent.value = serviceChargePercent.coerceAtLeast(0.0)
+    }
+
+    fun setSpecialBenefit(discountPercent: Double, title: String?) {
+        _specialBenefitPercent.value = discountPercent.coerceIn(0.0, 100.0)
+        _specialBenefitTitle.value = if (discountPercent > 0.0) title else null
+        if (discountPercent > 0.0 && _appliedPromotion.value != null) {
+            _appliedPromotion.value = null
+            persistCart()
+        }
     }
 
     /**
@@ -216,7 +227,7 @@ class CartRepository(context: Context? = null) {
         val currentSubtotal = calculateSubtotal()
         val minOrder = promo.effectiveMinOrder
         if (minOrder > 0 && currentSubtotal < minOrder) {
-            return Result.failure(Exception("Minimum order subtotal of ₹${minOrder.toInt()} required for coupon ${promo.effectiveCode}"))
+            return Result.failure(Exception("Minimum order subtotal of ${CurrencyFormatter.formatPrice(minOrder)} required for coupon ${promo.effectiveCode}"))
         }
 
         val discount = BillCalculator.calculateDiscount(promo, _items.value, currentSubtotal)
@@ -259,7 +270,9 @@ class CartRepository(context: Context? = null) {
             promotion = _appliedPromotion.value,
             taxPercent = _taxPercent.value,
             serviceChargePercent = _serviceChargePercent.value,
-            isDineIn = true
+            isDineIn = true,
+            specialBenefitPercent = _specialBenefitPercent.value,
+            specialBenefitTitle = _specialBenefitTitle.value
         )
     }
 
@@ -320,10 +333,40 @@ class CartRepository(context: Context? = null) {
                 jsonArray.put(obj)
             }
 
-            p.edit()
+            val promoJsonStr = _appliedPromotion.value?.let { promo ->
+                JSONObject().apply {
+                    put("id", promo.id)
+                    put("name", promo.name)
+                    put("description", promo.description)
+                    put("type", promo.type)
+                    put("value", promo.value)
+                    put("discountValue", promo.discountValue)
+                    put("code", promo.code)
+                    put("couponCode", promo.couponCode)
+                    put("badgeText", promo.badgeText)
+                    put("minOrderSubtotal", promo.minOrderSubtotal)
+                    put("minOrderValue", promo.minOrderValue)
+                    put("maxDiscountAmount", promo.maxDiscountAmount)
+                    put("status", promo.status)
+                    put("startDate", promo.startDate ?: JSONObject.NULL)
+                    put("endDate", promo.endDate ?: JSONObject.NULL)
+                    put("globalUsageLimit", promo.globalUsageLimit ?: JSONObject.NULL)
+                    put("redemptionCount", promo.redemptionCount)
+                    put("applicableItemIds", JSONArray(promo.applicableItemIds))
+                    put("applicableCategoryIds", JSONArray(promo.applicableCategoryIds))
+                    put("placements", JSONArray(promo.placements))
+                }.toString()
+            }
+
+            val editor = p.edit()
                 .putString("activeTenantId", tenant)
                 .putString("cartItemsJson", jsonArray.toString())
-                .apply()
+            if (promoJsonStr != null) {
+                editor.putString("appliedPromotionJson", promoJsonStr)
+            } else {
+                editor.remove("appliedPromotionJson")
+            }
+            editor.apply()
         } catch (_: Exception) {
             // Safe fallback: do not crash on storage errors
         }
@@ -401,6 +444,45 @@ class CartRepository(context: Context? = null) {
 
             _activeTenantId.value = tenant
             _items.value = loadedItems
+
+            val promoStr = p.getString("appliedPromotionJson", null)
+            if (!promoStr.isNullOrBlank()) {
+                try {
+                    val po = JSONObject(promoStr)
+                    fun jsonArrayToList(arr: JSONArray?): List<String> {
+                        if (arr == null) return emptyList()
+                        return (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+                    }
+                    val restoredPromo = Promotion(
+                        id = po.optString("id", ""),
+                        name = po.optString("name", ""),
+                        description = po.optString("description", ""),
+                        type = po.optString("type", "percentage"),
+                        value = po.optDouble("value", 0.0),
+                        discountValue = po.optDouble("discountValue", 0.0),
+                        code = po.optString("code", ""),
+                        couponCode = po.optString("couponCode", ""),
+                        badgeText = po.optString("badgeText", ""),
+                        minOrderSubtotal = po.optDouble("minOrderSubtotal", 0.0),
+                        minOrderValue = po.optDouble("minOrderValue", 0.0),
+                        maxDiscountAmount = po.optDouble("maxDiscountAmount", 0.0),
+                        placements = jsonArrayToList(po.optJSONArray("placements")),
+                        applicableItemIds = jsonArrayToList(po.optJSONArray("applicableItemIds")),
+                        applicableCategoryIds = jsonArrayToList(po.optJSONArray("applicableCategoryIds")),
+                        status = po.optString("status", "active"),
+                        startDate = po.optString("startDate", "").takeIf { it.isNotBlank() && it != "null" },
+                        endDate = po.optString("endDate", "").takeIf { it.isNotBlank() && it != "null" },
+                        globalUsageLimit = if (po.has("globalUsageLimit") && !po.isNull("globalUsageLimit")) po.optInt("globalUsageLimit") else null,
+                        redemptionCount = po.optInt("redemptionCount", 0)
+                    )
+                    val subtotal = loadedItems.sumOf { it.lineTotal }
+                    if (BillCalculator.calculateDiscount(restoredPromo, loadedItems, subtotal) > 0.0) {
+                        _appliedPromotion.value = restoredPromo
+                    }
+                } catch (_: Exception) {
+                    _appliedPromotion.value = null
+                }
+            }
         } catch (_: Exception) {
             // Corrupted or outdated data: recover safely with clean cart
             _items.value = emptyList()
