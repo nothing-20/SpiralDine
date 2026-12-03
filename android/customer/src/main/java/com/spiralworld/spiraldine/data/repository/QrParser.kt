@@ -18,9 +18,9 @@ object QrParser {
     /**
      * Parses and authoritatively validates scanned QR payloads for SpiralDine tables.
      * Supports:
-     * 1. Primary Website URL: https://spiral-dine.vercel.app/r/{tenantId}/table/{tableId}
-     * 2. Web Customer Menu Route: https://spiral-dine.vercel.app/customer/restaurant/{tenantId}/menu?table={tableNumber}
-     * 3. Legacy Web QR Route: https://spiral-dine.vercel.app/qr/{tenantId}/{tableNumber}
+     * 1. Primary Website URL: https://dine.spiralworld.in/r/{tenantId}/table/{tableId}
+     * 2. Web Customer Menu Route: https://dine.spiralworld.in/customer/restaurant/{tenantId}/menu?table={tableNumber}
+     * 3. Legacy Web QR Route: https://dine.spiralworld.in/qr/{tenantId}/{tableNumber}
      * 4. Relative paths: /r/{tenantId}/table/{tableId}, /qr/{tenantId}/{tableNumber}
      * 5. JSON payloads: {"tenantId":"...","tableId":"..."} or {"r":"...","t":"..."}
      * 6. App scheme: spiraldine://table?tenant={tenantId}&table={tableNumber}
@@ -49,7 +49,7 @@ object QrParser {
         ) {
             val uri = try {
                 if (trimmed.startsWith("/")) {
-                    URI("https://spiral-dine.vercel.app$trimmed")
+                    URI("https://dine.spiralworld.in$trimmed")
                 } else {
                     URI(trimmed)
                 }

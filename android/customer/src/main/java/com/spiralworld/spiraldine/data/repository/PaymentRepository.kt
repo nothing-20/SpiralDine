@@ -62,7 +62,7 @@ interface PaymentApiClient {
 }
 
 class DefaultPaymentApiClient(
-    private val baseUrl: String = "https://spiral-dine.vercel.app"
+    private val baseUrl: String = "https://dine.spiralworld.in"
 ) : PaymentApiClient {
 
     override suspend fun createPaymentOrder(

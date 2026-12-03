@@ -203,9 +203,10 @@ export const CartPage: React.FC = () => {
       if (urlTenant) currentTenant = urlTenant;
     }
 
-    // Fallback demonstration tenant if none recorded
     if (!currentTenant) {
-      currentTenant = 'bawarchi-restaurant';
+      setActiveTenantId('');
+      setIsLoading(false);
+      return;
     }
     setActiveTenantId(currentTenant);
 
@@ -543,7 +544,11 @@ export const CartPage: React.FC = () => {
       return;
     }
 
-    const tenantId = activeTenantId || 'bawarchi-restaurant';
+    const tenantId = activeTenantId;
+    if (!tenantId) {
+      toast.error('Please select a restaurant menu before placing an order.');
+      return;
+    }
     const resolvedBranchId = session?.branchId || 'main';
     const resolvedTableId = session?.tableId || (tableNumber ? (tableNumber.startsWith('TBL-') ? tableNumber : `TBL-${tableNumber}`) : '');
 

@@ -724,9 +724,9 @@ export const CustomerOrdersPage: React.FC = () => {
 
           <div className="space-y-4">
             {activeOrders.map(order => {
-              const targetTenant = order.tenantId || order.restaurantId || 'bawarchi-restaurant';
+              const targetTenant = order.tenantId || order.restaurantId || '';
               const targetOrderId = order.orderId || order.id;
-              const rName = order.restaurantName || restaurantMeta[targetTenant]?.name || targetTenant.replace(/-/g, ' ');
+              const rName = order.restaurantName || (targetTenant ? restaurantMeta[targetTenant]?.name : undefined) || (targetTenant ? targetTenant.replace(/-/g, ' ') : 'Restaurant');
               const statusInfo = getStatusDisplay(order.status, order.paymentStatus);
               const rawTable = order.tableNumber || (order.tableId ? order.tableId.replace(/^TBL-/i, '') : '');
               const tableNum = rawTable && !String(rawTable).toLowerCase().includes('walk') ? `Table #${rawTable}` : 'Walk-in';
@@ -734,7 +734,7 @@ export const CustomerOrdersPage: React.FC = () => {
               return (
                 <div
                   key={targetOrderId}
-                  onClick={() => navigate(`/customer/restaurant/${targetTenant}/order/${targetOrderId}`)}
+                  onClick={() => targetTenant && navigate(`/customer/restaurant/${targetTenant}/order/${targetOrderId}`)}
                   className="p-5 md:p-6 bg-gradient-to-r from-[#FFF8F2] via-white to-[#FFF8F2] border-2 border-[#C85A3F]/30 hover:border-[#C85A3F] rounded-3xl space-y-4 shadow-sm hover:shadow-md transition-all cursor-pointer group"
                 >
                   {/* Top Bar */}
@@ -895,9 +895,9 @@ export const CustomerOrdersPage: React.FC = () => {
           <div className="space-y-3">
             {/* If tab is 'all', only show past orders in this sub-list since active are spotlighted above */}
             {(activeTab === 'all' ? pastOrders : displayedOrders).map(order => {
-              const targetTenant = order.tenantId || order.restaurantId || 'bawarchi-restaurant';
+              const targetTenant = order.tenantId || order.restaurantId || '';
               const targetOrderId = order.orderId || order.id;
-              const rName = order.restaurantName || restaurantMeta[targetTenant]?.name || targetTenant.replace(/-/g, ' ');
+              const rName = order.restaurantName || (targetTenant ? restaurantMeta[targetTenant]?.name : undefined) || (targetTenant ? targetTenant.replace(/-/g, ' ') : 'Restaurant');
               const statusInfo = getStatusDisplay(order.status, order.paymentStatus);
               const rawTable = order.tableNumber || (order.tableId ? order.tableId.replace(/^TBL-/i, '') : '');
               const tableNum = rawTable && !String(rawTable).toLowerCase().includes('walk') ? `Table #${rawTable}` : 'Walk-in';
@@ -911,6 +911,7 @@ export const CustomerOrdersPage: React.FC = () => {
                 <div
                   key={targetOrderId}
                   onClick={() => {
+                    if (!targetTenant) return;
                     if (isUnresolvable) {
                       navigate(`/customer/restaurant/${targetTenant}/order/${targetOrderId}?view=receipt`);
                     } else if (orderIsTerminal && !isCancelled) {
