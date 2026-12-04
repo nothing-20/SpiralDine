@@ -1,5 +1,6 @@
 import React from 'react';
 import { Outlet } from 'react-router-dom';
+import { SpiralDineLogo } from '../brand/SpiralDineLogo';
 
 export const PublicLayout: React.FC = () => {
   return (
@@ -8,9 +9,7 @@ export const PublicLayout: React.FC = () => {
       
       <header className="h-16 border-b border-slate-800/40 bg-slate-950/20 backdrop-blur-md flex items-center justify-between px-6 md:px-12 z-20">
         <div className="flex items-center space-x-2.5">
-          <div className="w-8 h-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
-            <span className="text-primary font-display font-extrabold text-lg">S</span>
-          </div>
+          <SpiralDineLogo className="w-8 h-8 rounded-lg" />
           <span className="font-display font-bold text-base text-textPearl">Spiral Dine</span>
         </div>
       </header>

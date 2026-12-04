@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Mail, Settings } from 'lucide-react';
 import { OFFICIAL_SUPPORT_EMAIL } from '../../../shared/constants/contact';
 import { openCookieConsentModal } from '../../../shared/utils/cookieConsent';
+import { SpiralDineLogo } from '../../../shared/ui/brand/SpiralDineLogo';
 
 export const PublicFooter: React.FC = () => {
   const handleScrollTop = () => {
@@ -22,9 +23,7 @@ export const PublicFooter: React.FC = () => {
               onClick={handleScrollTop}
               className="flex items-center space-x-2.5"
             >
-              <div className="w-8 h-8 bg-[#D65336] rounded-lg flex items-center justify-center shadow-xs">
-                <span className="text-white font-extrabold text-base font-display">S</span>
-              </div>
+              <SpiralDineLogo className="w-9 h-9 rounded-lg" />
               <span className="font-display font-extrabold text-lg tracking-tight text-[#17202A]">
                 Spiral <span className="text-[#D65336]">Dine</span>
               </span>

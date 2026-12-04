@@ -1,5 +1,6 @@
 import React from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import { SpiralDineLogo } from '../brand/SpiralDineLogo';
 
 export const AuthLayout: React.FC = () => {
   const location = useLocation();
@@ -24,9 +25,7 @@ export const AuthLayout: React.FC = () => {
 
       <div className="w-full max-w-md glass-panel rounded-2xl p-8 relative z-10 border border-slate-800/40">
         <div className="flex flex-col items-center mb-6">
-          <div className="w-12 h-12 bg-primary/10 rounded-xl flex items-center justify-center border border-primary/20 mb-3">
-            <span className="text-primary font-display font-extrabold text-2xl">S</span>
-          </div>
+          <SpiralDineLogo className="w-12 h-12 rounded-xl mb-3" />
           <h1 className="text-xl font-display font-bold text-textPearl">Spiral Dine</h1>
           <p className="text-xs text-mutedAsh mt-1">Unified Restaurant SaaS Platform</p>
         </div>

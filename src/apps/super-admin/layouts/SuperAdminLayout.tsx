@@ -24,6 +24,7 @@ import {
 import toast from 'react-hot-toast';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../../../shared/firebase/config';
+import { SpiralDineLogo } from '../../../shared/ui/brand/SpiralDineLogo';
 
 interface INavItem {
   to: string;
@@ -103,9 +104,7 @@ export const SuperAdminLayout: React.FC = () => {
         {/* Brand Header */}
         <div className="h-16 px-5 border-b border-slate-800/70 flex items-center justify-between shrink-0">
           <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-primary/20 to-primary/5 border border-primary/30 flex items-center justify-center text-primary shadow-sm">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
+            <SpiralDineLogo className="w-8 h-8 rounded-lg shadow-sm" />
             <div>
               <div className="font-display font-bold text-sm tracking-tight text-white leading-tight">
                 SpiralDine

@@ -23,6 +23,7 @@ import Card from '../../../shared/ui/cards/Card';
 import Modal from '../../../shared/ui/dialogs/Modal';
 import LoadingSpinner from '../../../shared/ui/loading/LoadingSpinner';
 import Badge from '../../../shared/ui/badges/Badge';
+import { SpiralDineLogo } from '../../../shared/ui/brand/SpiralDineLogo';
 import Select from '../../../shared/ui/inputs/Select';
 
 export const CustomerWelcome: React.FC = () => {
@@ -273,9 +274,9 @@ export const CustomerWelcome: React.FC = () => {
           <div className="absolute bottom-[10%] right-[-10%] w-[300px] h-[300px] rounded-full bg-accent/10 blur-[100px]" />
         </div>
         <div className="relative z-10 space-y-6">
-          <div className="w-16 h-16 bg-slate-900 border border-slate-800 rounded-2xl flex items-center justify-center mx-auto shadow-2xl relative">
-            <span className="text-primary font-display font-extrabold text-3xl animate-pulse">S</span>
-            <div className="absolute inset-0 border-2 border-primary/20 border-t-primary rounded-2xl animate-spin" />
+          <div className="w-20 h-20 rounded-2xl flex items-center justify-center mx-auto shadow-2xl relative p-1.5 bg-[#F8F3ED] no-dark-surface">
+            <SpiralDineLogo className="w-full h-full rounded-xl border-0 shadow-none" />
+            <div className="absolute -inset-1 border-2 border-primary/20 border-t-primary rounded-2xl animate-spin pointer-events-none" />
           </div>
           <div className="space-y-2">
             <h2 className="text-sm font-display font-extrabold uppercase tracking-widest text-slate-500">Spiral Dine</h2>

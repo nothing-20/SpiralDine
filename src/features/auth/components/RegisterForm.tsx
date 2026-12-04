@@ -4,6 +4,7 @@ import { authService } from '../../../services/authService';
 import { useToastStore } from '../../../components/ui/Toast/Toast';
 import { getDashboardRoute } from '../../../utils/navigation';
 import { cn } from '../../../utils/cn';
+import { SpiralDineLogo } from '../../../shared/ui/brand/SpiralDineLogo';
 import { 
   SUPPORTED_COUNTRIES, 
   SUPPORTED_CURRENCIES, 
@@ -177,9 +178,7 @@ export const RegisterForm: React.FC = () => {
       {/* ========================================================================= */}
       <header className="w-full max-w-6xl mx-auto px-6 py-5 flex items-center justify-between relative z-20">
         <Link to="/" className="flex items-center space-x-3.5 group">
-          <div className="w-10 h-10 bg-[#C94F3D] rounded-xl flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
-            <span className="text-white font-extrabold text-xl font-display leading-none">S</span>
-          </div>
+          <SpiralDineLogo className="w-10 h-10 rounded-xl group-hover:scale-105 transition-transform" />
           <div>
             <span className="font-display font-extrabold text-xl tracking-tight text-[#17233D]">
               Spiral <span className="text-[#C94F3D]">Dine</span>

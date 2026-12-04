@@ -12,6 +12,7 @@ import { useToastStore } from '../../../components/ui/Toast/Toast';
 import { cn } from '../../../utils/cn';
 import { resolveAuthenticatedUser } from '../../../shared/services/roleResolver';
 import { getUserFriendlyError } from '../../../shared/utils/userFriendlyError';
+import { SpiralDineLogo } from '../../../shared/ui/brand/SpiralDineLogo';
 
 // Decorative food imagery
 import leftPlateImg from '../../../assets/left_food_plate.png';
@@ -555,9 +556,7 @@ export const CustomerLogin: React.FC = () => {
       {/* 2. TOP BRANDING HEADER */}
       <header className="w-full max-w-6xl mx-auto px-6 py-5 flex items-center justify-between relative z-20">
         <Link to="/" className="flex items-center space-x-3.5 group cursor-pointer">
-          <div className="w-10 h-10 bg-[#D65336] group-hover:bg-[#B9432D] transition-colors rounded-xl flex items-center justify-center shadow-xs">
-            <span className="text-white font-extrabold text-xl font-display leading-none">S</span>
-          </div>
+          <SpiralDineLogo className="w-10 h-10 rounded-xl group-hover:scale-105 transition-transform" />
           <div>
             <span className="font-display font-extrabold text-xl tracking-tight text-[#17202A]">
               Spiral <span className="text-[#D65336]">Dine</span>
@@ -584,9 +583,7 @@ export const CustomerLogin: React.FC = () => {
           
           {/* Card Icon & Header */}
           <div className="space-y-3 text-center mb-6">
-            <div className="w-14 h-14 bg-[#FCEDE7] rounded-2xl flex items-center justify-center mx-auto shadow-2xs">
-              <Utensils className="w-7 h-7 text-[#D65336]" />
-            </div>
+            <SpiralDineLogo className="w-16 h-16 rounded-2xl mx-auto shadow-sm" />
             <h1 className="text-2xl font-display font-extrabold text-[#17202A] tracking-tight">
               Diner Sign In
             </h1>

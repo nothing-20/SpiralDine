@@ -3,7 +3,9 @@ package com.spiralworld.spiraldine.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,13 +34,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.spiralworld.spiraldine.R
+import com.spiralworld.spiraldine.theme.BorderColor
 import com.spiralworld.spiraldine.theme.PrimaryGreen
 import com.spiralworld.spiraldine.theme.TerracottaAccent
 import com.spiralworld.spiraldine.theme.WarmBackground
@@ -73,29 +78,16 @@ fun SplashScreen(
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier.padding(24.dp)
             ) {
-                // Branded Emblem Icon
-                Box(
+                // Official SpiralDine Brand Logo
+                Image(
+                    painter = painterResource(id = R.drawable.spiraldine_logo),
+                    contentDescription = "SpiralDine Logo",
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(96.dp)
+                        .size(104.dp)
                         .clip(RoundedCornerShape(28.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    Color(0xFFE85D3F),
-                                    TerracottaAccent,
-                                    Color(0xFFB83A20)
-                                )
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Restaurant,
-                        contentDescription = "SpiralDine Logo",
-                        tint = Color.White,
-                        modifier = Modifier.size(52.dp)
-                    )
-                }
+                        .border(1.5.dp, BorderColor, RoundedCornerShape(28.dp))
+                )
 
                 Spacer(modifier = Modifier.height(24.dp))
 

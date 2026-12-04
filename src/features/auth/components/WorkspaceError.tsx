@@ -7,6 +7,7 @@ import { auth } from '../../../config/firebase';
 import Button from '../../../components/ui/Button/Button';
 import Card from '../../../components/ui/Card/Card';
 import toast from 'react-hot-toast';
+import { SpiralDineLogo } from '../../../shared/ui/brand/SpiralDineLogo';
 import { 
   ShieldAlert, 
   Clock, 
@@ -129,9 +130,7 @@ export const WorkspaceError: React.FC = () => {
         
         {/* Branding header */}
         <div className="flex flex-col items-center text-center space-y-3">
-          <div className="w-12 h-12 bg-primary/10 border border-primary/20 rounded-2xl flex items-center justify-center shadow-lg shadow-primary/5">
-            <span className="text-primary font-display font-extrabold text-2xl">S</span>
-          </div>
+          <SpiralDineLogo className="w-12 h-12 rounded-2xl shadow-lg shadow-primary/5" />
           <div className="space-y-0.5">
             <h1 className="text-sm font-display font-extrabold text-slate-500 tracking-wider uppercase">Spiral Dine</h1>
             <span className="text-xs font-semibold text-slate-400">Workspace Verification Error</span>

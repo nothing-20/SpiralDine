@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { Utensils, Lock, Mail, Eye, EyeOff, AlertCircle, ArrowRight, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../../../context/AuthContext';
 import { authService } from '../../../../services/authService';
+import { SpiralDineLogo } from '../../../../shared/ui/brand/SpiralDineLogo';
 import { resolveAuthenticatedUser } from '../../../../shared/services/roleResolver';
 import { getDashboardRoute } from '../../../../utils/navigation';
 
@@ -88,9 +89,7 @@ export const MobileSplashLogin: React.FC = () => {
     <div className="min-h-screen bg-gradient-to-b from-[#FAF4F0] via-[#FFFFFF] to-[#F7F7F7] flex flex-col justify-between px-6 py-8 select-none">
       {/* Brand & Splash Header */}
       <div className="flex flex-col items-center text-center pt-8">
-        <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-[#63351F] to-[#FF7518] shadow-lg shadow-[#FF7518]/25 flex items-center justify-center text-white mb-4">
-          <Utensils className="w-8 h-8" />
-        </div>
+        <SpiralDineLogo className="w-16 h-16 rounded-2xl shadow-lg mb-4" />
         <div className="flex items-center gap-1.5 justify-center">
           <span className="font-extrabold text-2xl tracking-tight text-[#202124]">Spiral</span>
           <span className="font-extrabold text-2xl tracking-tight text-[#FF7518]">Dine</span>

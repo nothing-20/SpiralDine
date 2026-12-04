@@ -4,6 +4,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { useTheme } from '../../../context/ThemeContext';
 import { getDashboardRoute } from '../../../utils/navigation';
 import { Sun, Moon, Menu, X, ArrowRight, User } from 'lucide-react';
+import { SpiralDineLogo } from '../../../shared/ui/brand/SpiralDineLogo';
 
 export const PublicNavbar: React.FC = () => {
   const { user, logout } = useAuth();
@@ -35,9 +36,7 @@ export const PublicNavbar: React.FC = () => {
           onClick={handleNavClick}
           className="flex items-center space-x-3.5 group cursor-pointer select-none"
         >
-          <div className="w-10 h-10 bg-[#D65336] group-hover:bg-[#B9432D] transition-colors rounded-xl flex items-center justify-center shadow-xs">
-            <span className="text-white font-extrabold text-xl font-display leading-none">S</span>
-          </div>
+          <SpiralDineLogo className="w-10 h-10 rounded-xl group-hover:scale-105 transition-transform" />
           <div>
             <span className="font-display font-extrabold text-xl tracking-tight text-[#17202A]">
               Spiral <span className="text-[#D65336]">Dine</span>

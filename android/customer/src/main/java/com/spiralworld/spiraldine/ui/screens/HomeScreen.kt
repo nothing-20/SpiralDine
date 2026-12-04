@@ -1,5 +1,6 @@
 package com.spiralworld.spiraldine.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,11 +53,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.spiralworld.spiraldine.R
 import com.spiralworld.spiraldine.data.model.CustomerProfile
 import com.spiralworld.spiraldine.data.model.CustomerUser
 import com.spiralworld.spiraldine.data.model.DiningSession
@@ -179,22 +182,16 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Stylized SpiralDine Bowl Icon
-                        Box(
+                        // Official SpiralDine Brand Emblem
+                        Image(
+                            painter = painterResource(id = R.drawable.spiraldine_logo),
+                            contentDescription = "SpiralDine Logo",
+                            contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(38.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(LightGreen)
-                                .border(1.dp, BorderColor, RoundedCornerShape(10.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Restaurant,
-                                contentDescription = "SpiralDine Logo",
-                                tint = PrimaryGreen,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                                .border(1.dp, BorderColor, RoundedCornerShape(10.dp))
+                        )
 
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -14,6 +14,7 @@ import Button from '../../../components/ui/Button/Button';
 // Hot Toast notifications
 import toast from 'react-hot-toast';
 import { UserPlus, ShieldAlert } from 'lucide-react';
+import { SpiralDineLogo } from '../../../shared/ui/brand/SpiralDineLogo';
 
 const registerSchema = z.object({
   fullName: z.string().min(2, 'Full Name must be at least 2 characters'),
@@ -69,9 +70,7 @@ export const CustomerRegister: React.FC = () => {
     <div className="min-h-screen bg-[#FFFFFF] flex items-center justify-center p-4 sm:p-6 text-left relative overflow-hidden">
       <Card className="max-w-md w-full p-6 sm:p-8 md:p-10 bg-white border border-[#E9DED6] rounded-[24px] shadow-md relative z-10">
         <div className="space-y-2 text-center mb-6">
-          <div className="w-14 h-14 bg-[#FCEDE7] rounded-2xl flex items-center justify-center mx-auto shadow-2xs">
-            <UserPlus className="w-7 h-7 text-[#D65336]" />
-          </div>
+          <SpiralDineLogo className="w-16 h-16 rounded-2xl mx-auto shadow-sm" />
           <h1 className="text-2xl font-display font-extrabold text-[#17202A] tracking-tight">Diner Registration</h1>
           <p className="text-xs text-[#667085] font-normal leading-relaxed">Join Spiral Dine to start ordering table-side dishes and save your dining history.</p>
         </div>

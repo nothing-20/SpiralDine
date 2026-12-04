@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
 import { featureFlags } from '../../../config/featureFlags';
 import { db } from '../../firebase/config';
+import { SpiralDineLogo } from '../brand/SpiralDineLogo';
 import { collection, query, where, onSnapshot, doc, getDoc } from 'firebase/firestore';
 import { 
   LayoutDashboard, 
@@ -265,9 +266,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
           {/* Top Branding Header */}
           <div className="h-16 flex items-center px-5 border-b border-[#1E3B33] justify-between">
             <div className="flex items-center space-x-2.5">
-              <div className="w-7 h-7 rounded-md bg-[#C84A38] flex items-center justify-center text-white shadow-sm">
-                <RoleIcon className="w-4 h-4 text-white" strokeWidth={2.2} />
-              </div>
+              <SpiralDineLogo className="w-8 h-8 rounded-md" />
               <div className="text-left">
                 <div className="flex items-center space-x-1.5 leading-none">
                   <span className="font-serif text-[15px] font-bold tracking-tight text-white">Spiral Dine</span>
@@ -395,9 +394,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
           {/* Top Branding Header */}
           <div className="h-16 flex items-center px-5 border-b border-[#1A473C] justify-between shrink-0">
             <div className="flex items-center space-x-2.5">
-              <div className="w-8 h-8 rounded-lg bg-[#C9533B] flex items-center justify-center text-white shadow-sm">
-                <LayoutDashboard className="w-4 h-4 text-white" strokeWidth={2.2} />
-              </div>
+              <SpiralDineLogo className="w-8 h-8 rounded-lg" />
               <div className="text-left">
                 <div className="flex items-center space-x-1.5 leading-none">
                   <span className="font-serif text-[16px] font-bold tracking-tight text-white">Spiral Dine</span>
@@ -520,9 +517,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
     <aside className="w-full h-full bg-slate-950 flex flex-col z-20">
       <div className="h-16 flex items-center px-6 border-b border-slate-800/40 justify-between">
         <div className="flex items-center space-x-2.5">
-          <div className="w-8 h-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
-            <span className="text-primary font-display font-extrabold text-lg">S</span>
-          </div>
+          <SpiralDineLogo className="w-8 h-8 rounded-lg" />
           <span className="font-display font-bold text-base text-textPearl">Spiral Dine</span>
         </div>
         {onClose && (
