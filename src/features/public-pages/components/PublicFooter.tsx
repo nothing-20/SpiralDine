@@ -24,8 +24,8 @@ export const PublicFooter: React.FC = () => {
               className="flex items-center space-x-2.5"
             >
               <SpiralDineLogo className="w-9 h-9 rounded-lg" />
-              <span className="font-display font-extrabold text-lg tracking-tight text-[#17202A]">
-                Spiral <span className="text-[#D65336]">Dine</span>
+              <span className="font-display font-extrabold text-lg tracking-tight text-[#0B4849] dark:text-[#5EEAD4]">
+                Spiral <span className="text-[#C49045] dark:text-[#E5B567]">Dine</span>
               </span>
             </Link>
             <p className="text-xs text-[#667085] leading-relaxed">

@@ -91,8 +91,8 @@ export const MobileSplashLogin: React.FC = () => {
       <div className="flex flex-col items-center text-center pt-8">
         <SpiralDineLogo className="w-16 h-16 rounded-2xl shadow-lg mb-4" />
         <div className="flex items-center gap-1.5 justify-center">
-          <span className="font-extrabold text-2xl tracking-tight text-[#202124]">Spiral</span>
-          <span className="font-extrabold text-2xl tracking-tight text-[#FF7518]">Dine</span>
+          <span className="font-extrabold text-2xl tracking-tight text-[#0B4849] dark:text-[#5EEAD4]">Spiral</span>
+          <span className="font-extrabold text-2xl tracking-tight text-[#C49045] dark:text-[#E5B567]">Dine</span>
         </div>
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF4EE] border border-[#FFE0CE] text-[#FF7518] text-xs font-bold mt-2">
           <ShieldCheck className="w-3.5 h-3.5" />

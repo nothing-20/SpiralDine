@@ -737,10 +737,10 @@ export const StaffActivate: React.FC = () => {
         <Link to="/" className="flex items-center space-x-3 group">
           <SpiralDineLogo className="w-10 h-10 rounded-xl group-hover:scale-105 transition-transform" />
           <div>
-            <span className="font-display font-extrabold text-xl tracking-tight text-[#17233D]">
-              Spiral <span className="text-[#C94F3D]">Dine</span>
+            <span className="font-display font-extrabold text-xl tracking-tight text-[#0B4849] dark:text-[#5EEAD4]">
+              Spiral <span className="text-[#C49045] dark:text-[#E5B567]">Dine</span>
             </span>
-            <p className="text-[10px] font-semibold text-[#667085] hidden sm:block leading-none mt-0.5">
+            <p className="text-[10px] font-semibold text-[#6B7280] dark:text-[#94A3B8] hidden sm:block leading-none mt-0.5">
               Smart Dining. Smarter Business.
             </p>
           </div>

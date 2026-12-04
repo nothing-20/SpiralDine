@@ -69,6 +69,8 @@ import com.spiralworld.spiraldine.data.model.Restaurant
 import com.spiralworld.spiraldine.data.model.UserLocation
 import com.spiralworld.spiraldine.data.repository.DistanceCalculator
 import com.spiralworld.spiraldine.theme.BorderColor
+import com.spiralworld.spiraldine.theme.BrandWordmarkAccent
+import com.spiralworld.spiraldine.theme.BrandWordmarkPrimary
 import com.spiralworld.spiraldine.theme.CardBackground
 import com.spiralworld.spiraldine.theme.DeepGreen
 import com.spiralworld.spiraldine.theme.LightGreen
@@ -199,13 +201,13 @@ fun HomeScreen(
                                     text = "Spiral ",
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = PrimaryText
+                                    color = BrandWordmarkPrimary
                                 )
                                 Text(
                                     text = "Dine",
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = PrimaryGreen
+                                    color = BrandWordmarkAccent
                                 )
                             }
                             Text(

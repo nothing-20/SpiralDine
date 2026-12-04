@@ -19,6 +19,7 @@ import { collection, query, onSnapshot, getDoc, doc } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
 import toast from 'react-hot-toast';
 import QrScannerModal from '../components/QrScannerModal';
+import { SpiralDineLogo } from '../brand/SpiralDineLogo';
 
 interface INotification {
   id: string;
@@ -182,12 +183,10 @@ export const CustomerHeader: React.FC<CustomerHeaderProps> = ({
             className="flex items-center space-x-1.5 sm:space-x-2 cursor-pointer select-none shrink-0"
             onClick={() => navigate('/customer/home')}
           >
-            <div className="w-7 h-7 min-[340px]:w-8 min-[340px]:h-8 sm:w-9 sm:h-9 bg-[#F0FDF4] border border-[#E5E7EB] rounded-xl flex items-center justify-center shadow-xs shrink-0">
-              <Utensils className="w-3.5 h-3.5 min-[340px]:w-4 min-[340px]:h-4 sm:w-5 sm:h-5 text-[#16A34A]" />
-            </div>
+            <SpiralDineLogo className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl" />
             <div className="min-w-0 hidden min-[220px]:block">
-              <h1 className="text-[11px] min-[320px]:text-xs sm:text-sm font-poppins font-extrabold text-[#111827] tracking-tight leading-tight whitespace-nowrap">
-                Spiral <span className="text-[#16A34A]">Dine</span>
+              <h1 className="text-[11px] min-[320px]:text-xs sm:text-sm font-poppins font-extrabold text-[#0B4849] dark:text-[#5EEAD4] tracking-tight leading-tight whitespace-nowrap">
+                Spiral <span className="text-[#C49045] dark:text-[#E5B567]">Dine</span>
               </h1>
             </div>
           </div>

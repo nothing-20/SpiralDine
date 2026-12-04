@@ -488,6 +488,14 @@ html.dark [class~="text-[#16A34A]"] {
   color: #22C55E !important;
 }
 
+html.dark [class~="text-[#0B4849]"] {
+  color: #5EEAD4 !important;
+}
+
+html.dark [class~="text-[#C49045]"] {
+  color: #E5B567 !important;
+}
+
 html.dark [class~="text-[#A94332]"],
 html.dark [class~="text-[#B33E26]"],
 html.dark [class~="text-[#D65336]"],

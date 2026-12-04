@@ -44,8 +44,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spiralworld.spiraldine.R
 import com.spiralworld.spiraldine.theme.BorderColor
+import com.spiralworld.spiraldine.theme.BrandWordmarkAccent
+import com.spiralworld.spiraldine.theme.BrandWordmarkPrimary
 import com.spiralworld.spiraldine.theme.PrimaryGreen
 import com.spiralworld.spiraldine.theme.TerracottaAccent
+import com.spiralworld.spiraldine.theme.TextSecondary
 import com.spiralworld.spiraldine.theme.WarmBackground
 import kotlinx.coroutines.delay
 
@@ -97,7 +100,7 @@ fun SplashScreen(
                         text = "Spiral",
                         fontSize = 32.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF17251C),
+                        color = BrandWordmarkPrimary,
                         fontFamily = FontFamily.SansSerif,
                         letterSpacing = (-0.5).sp
                     )
@@ -106,7 +109,7 @@ fun SplashScreen(
                         text = "Dine",
                         fontSize = 32.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = TerracottaAccent,
+                        color = BrandWordmarkAccent,
                         fontFamily = FontFamily.SansSerif,
                         letterSpacing = (-0.5).sp
                     )
@@ -119,7 +122,7 @@ fun SplashScreen(
                     text = "Crafted Dining & Table Hospitality",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color(0xFF65736A),
+                    color = TextSecondary,
                     textAlign = TextAlign.Center
                 )
 

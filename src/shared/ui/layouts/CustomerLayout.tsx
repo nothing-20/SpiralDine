@@ -185,10 +185,10 @@ export const CustomerLayout: React.FC = () => {
           <div className="flex items-center space-x-1.5 sm:space-x-2 cursor-pointer shrink-0" onClick={() => navigate('/customer/home')}>
             <SpiralDineLogo className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl" />
             <div className="min-w-0 hidden min-[220px]:block">
-              <h1 className="text-[11px] min-[320px]:text-xs sm:text-sm font-poppins font-extrabold text-[#111827] tracking-tight leading-tight whitespace-nowrap">
-                Spiral <span className="text-[#16A34A]">Dine</span>
+              <h1 className="text-[11px] min-[320px]:text-xs sm:text-sm font-poppins font-extrabold text-[#0B4849] dark:text-[#5EEAD4] tracking-tight leading-tight whitespace-nowrap">
+                Spiral <span className="text-[#C49045] dark:text-[#E5B567]">Dine</span>
               </h1>
-              <p className="text-[9px] font-medium text-[#6B7280] hidden lg:block leading-none truncate">
+              <p className="text-[9px] font-medium text-[#6B7280] dark:text-[#94A3B8] hidden lg:block leading-none truncate">
                 Good Food Brings People Together
               </p>
             </div>

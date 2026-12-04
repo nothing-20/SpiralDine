@@ -3,8 +3,11 @@ package com.spiralworld.spiraldine.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 // SpiralDine Light Palette Static Base Tokens
+val LogoTeal = Color(0xFF0B4849)             // Official SD logo heritage teal
+val LogoGold = Color(0xFFC49045)             // Official SD logo burnished gold
 val PrimaryGreen = Color(0xFF16A34A)        // Primary brand green
 val DeepGreen = Color(0xFF166534)           // Strong green headings & selected states
 val LightSurfaceTint = Color(0xFFF0FDF4)    // Soft green promotional bg & subtle highlights
@@ -26,6 +29,11 @@ val DarkTextPrimary = Color(0xFFF8FAFC)
 val DarkTextSecondary = Color(0xFF94A3B8)
 
 // Theme-Reactive Surface & Semantic Tokens (adapt automatically in Light & Dark Mode)
+val BrandWordmarkPrimary: Color
+    @Composable get() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFF5EEAD4) else LogoTeal
+
+val BrandWordmarkAccent: Color
+    @Composable get() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFFE5B567) else LogoGold
 val MainBackground: Color
     @Composable get() = MaterialTheme.colorScheme.background
 
