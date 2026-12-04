@@ -81,11 +81,11 @@ export const PublicNavbar: React.FC = () => {
         <div className="hidden md:flex items-center space-x-3">
           <button
             onClick={toggleTheme}
-            className="p-2.5 bg-[#F7F0EA] border border-[#E8DED6] rounded-xl text-[#17202A] hover:bg-[#EFE5DC] transition-all shadow-2xs cursor-pointer"
-            title="Toggle theme"
-            aria-label="Toggle theme"
+            className="p-2.5 bg-[#F7F0EA] dark:bg-[#1E293B] border border-[#E8DED6] dark:border-[#334155] rounded-xl text-[#17202A] dark:text-[#F8FAFC] hover:bg-[#EFE5DC] dark:hover:bg-[#334155] transition-all shadow-2xs cursor-pointer"
+            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
           >
-            {theme === 'dark' ? <Sun className="w-4 h-4 text-[#D65336]" /> : <Moon className="w-4 h-4 text-[#17202A]" />}
+            {theme === 'dark' ? <Sun className="w-4 h-4 text-[#FBBF24]" /> : <Moon className="w-4 h-4 text-[#17202A]" />}
           </button>
 
           {user ? (
@@ -130,10 +130,10 @@ export const PublicNavbar: React.FC = () => {
         <div className="flex items-center space-x-2 md:hidden">
           <button
             onClick={toggleTheme}
-            className="p-2 bg-[#F7F0EA] border border-[#E8DED6] rounded-xl text-[#17202A]"
-            aria-label="Toggle theme"
+            className="p-2 bg-[#F7F0EA] dark:bg-[#1E293B] border border-[#E8DED6] dark:border-[#334155] rounded-xl text-[#17202A] dark:text-[#F8FAFC] transition-all cursor-pointer"
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
           >
-            {theme === 'dark' ? <Sun className="w-4 h-4 text-[#D65336]" /> : <Moon className="w-4 h-4 text-[#17202A]" />}
+            {theme === 'dark' ? <Sun className="w-4 h-4 text-[#FBBF24]" /> : <Moon className="w-4 h-4 text-[#17202A]" />}
           </button>
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}

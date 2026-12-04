@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
+import { useTheme } from '../../../context/ThemeContext';
 import { useCart } from '../../../context/CartContext';
-import { Coffee, Calendar, User, Bell, Check, QrCode, X, Camera, ShieldAlert, ShoppingBag, Utensils, Compass, MapPin, Search, ChevronDown } from 'lucide-react';
+import { Coffee, Calendar, User, Bell, Check, QrCode, X, Camera, ShieldAlert, ShoppingBag, Utensils, Compass, MapPin, Search, ChevronDown, Sun, Moon } from 'lucide-react';
 import { collection, query, onSnapshot, getDoc, doc } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
 import toast from 'react-hot-toast';
@@ -20,6 +21,7 @@ interface INotification {
 
 export const CustomerLayout: React.FC = () => {
   const { user } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const { cartItems } = useCart();
   const navigate = useNavigate();
   const location = useLocation();
@@ -169,10 +171,10 @@ export const CustomerLayout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#FFFFFF] flex flex-col font-sans antialiased relative select-none">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#FFFFFF] dark:bg-[#0B1120] flex flex-col font-sans antialiased relative">
       
       {/* Ambient soft green background glow constrained to viewport */}
-      <div className="absolute top-0 left-1/4 w-[500px] max-w-[70vw] h-[300px] rounded-full bg-[#F0FDF4]/80 blur-[100px] pointer-events-none z-0" />
+      <div className="absolute top-0 left-1/4 w-[500px] max-w-[70vw] h-[300px] rounded-full bg-[#F0FDF4]/80 dark:bg-emerald-950/25 blur-[100px] pointer-events-none z-0" />
 
       {/* TOP APP BAR */}
       <header className="bg-white/95 border-b border-[#E5E7EB] sticky top-0 z-40 backdrop-blur-md px-2 min-[360px]:px-4 md:px-6 lg:px-8 py-2 sm:py-2.5 sm:py-3 shrink-0 flex items-center justify-between relative z-10 shadow-xs w-full max-w-full min-w-0">
@@ -259,6 +261,21 @@ export const CustomerLayout: React.FC = () => {
           >
             <QrCode className="w-3.5 h-3.5" />
             <span className="hidden lg:inline">QR Scan</span>
+          </button>
+
+          {/* Theme Toggle (Light / Dark Mode) */}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="p-1.5 min-[340px]:p-2 sm:p-2.5 rounded-full bg-white dark:bg-[#1E293B] border border-[#E5E7EB] dark:border-[#334155] text-[#6B7280] dark:text-[#CBD5E1] hover:text-[#111827] dark:hover:text-white hover:border-[#16A34A]/40 transition-all cursor-pointer"
+          >
+            {theme === 'dark' ? (
+              <Sun className="w-3.5 h-3.5 min-[340px]:w-4 min-[340px]:h-4 text-[#FBBF24]" />
+            ) : (
+              <Moon className="w-3.5 h-3.5 min-[340px]:w-4 min-[340px]:h-4" />
+            )}
           </button>
 
           {/* Cart Access Button */}

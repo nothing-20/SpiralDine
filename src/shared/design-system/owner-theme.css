@@ -478,11 +478,107 @@
   border-color: #CBE0F7 !important;
 }
 
-/* Hide dark glow orbs */
-.owner-theme [class*="blur-[120px]"],
-.owner-theme [class*="blur-[100px]"],
-.owner-theme [class*="blur-[80px]"],
-.owner-theme [class*="blur-[60px]"] {
+/* Hide dark glow orbs in Light Mode */
+html:not(.dark) .owner-theme [class*="blur-[120px]"],
+html:not(.dark) .owner-theme [class*="blur-[100px]"],
+html:not(.dark) .owner-theme [class*="blur-[80px]"],
+html:not(.dark) .owner-theme [class*="blur-[60px]"] {
   display: none !important;
 }
+
+/* ==========================================================================
+   Dark Mode Overrides for .owner-theme when html.dark is active
+   ========================================================================== */
+html.dark .owner-theme {
+  --color-background: 222 47% 8%;
+  --color-surface: 222 47% 11%;
+  --color-border: 215 25% 27%;
+  --color-text: 210 40% 98%;
+  --color-muted: 215 20% 65%;
+  --glass-bg: #111827;
+  --glass-border: #334155;
+  background-color: #0B1120 !important;
+  color: #F8FAFC !important;
+}
+
+html.dark .owner-theme .card,
+html.dark .owner-theme .kds-card,
+html.dark .owner-theme .glass-panel,
+html.dark .owner-theme [class*="bg-slate-900/"],
+html.dark .owner-theme [class*="bg-slate-900\\/"],
+html.dark .owner-theme [class*="bg-slate-950/"],
+html.dark .owner-theme [class*="bg-slate-950\\/"] {
+  background-color: #111827 !important;
+  border-color: #334155 !important;
+  color: #F8FAFC !important;
+}
+
+html.dark .owner-theme [class*="bg-slate-955"],
+html.dark .owner-theme [class*="bg-slate-900/10"],
+html.dark .owner-theme [class*="bg-slate-900/15"],
+html.dark .owner-theme [class*="bg-slate-900/20"],
+html.dark .owner-theme [class*="bg-slate-900/30"],
+html.dark .owner-theme [class*="bg-slate-950/20"],
+html.dark .owner-theme [class*="bg-slate-950/30"],
+html.dark .owner-theme [class*="bg-slate-950/40"],
+html.dark .owner-theme [class*="bg-slate-950/60"] {
+  background-color: #1E293B !important;
+  border-color: #334155 !important;
+  color: #F8FAFC !important;
+}
+
+html.dark .owner-theme h1:not([class*="bg-[#"]),
+html.dark .owner-theme h2:not([class*="bg-[#"]),
+html.dark .owner-theme h3:not([class*="bg-[#"]),
+html.dark .owner-theme h4:not([class*="bg-[#"]),
+html.dark .owner-theme h5:not([class*="bg-[#"]),
+html.dark .owner-theme h6:not([class*="bg-[#"]),
+html.dark .owner-theme .text-textPearl,
+html.dark .owner-theme .text-slate-100,
+html.dark .owner-theme .text-slate-200,
+html.dark .owner-theme .text-slate-300,
+html.dark .owner-theme .text-slate-350,
+html.dark .owner-theme .text-white {
+  color: #F8FAFC !important;
+}
+
+html.dark .owner-theme .text-mutedAsh,
+html.dark .owner-theme .text-slate-400,
+html.dark .owner-theme .text-slate-450,
+html.dark .owner-theme .text-slate-455,
+html.dark .owner-theme .text-slate-500,
+html.dark .owner-theme .text-slate-505,
+html.dark .owner-theme .text-slate-550,
+html.dark .owner-theme .text-slate-600,
+html.dark .owner-theme .text-slate-700 {
+  color: #94A3B8 !important;
+}
+
+html.dark .owner-theme [role="menu"],
+html.dark .owner-theme div[class*="origin-top-right"][class*="rounded-2xl"],
+html.dark .owner-theme div[class*="origin-top-right"][class*="bg-slate-900"] {
+  background-color: #111827 !important;
+  border: 1px solid #334155 !important;
+  color: #F8FAFC !important;
+}
+
+html.dark .owner-theme [role="menu"] button,
+html.dark .owner-theme [role="menu"] a,
+html.dark .owner-theme div[class*="origin-top-right"] button,
+html.dark .owner-theme div[class*="origin-top-right"] a {
+  color: #F8FAFC !important;
+}
+
+html.dark .owner-theme [role="menu"] button:hover,
+html.dark .owner-theme [role="menu"] a:hover,
+html.dark .owner-theme div[class*="origin-top-right"] button:hover,
+html.dark .owner-theme div[class*="origin-top-right"] a:hover {
+  background-color: #1E293B !important;
+  color: #FB923C !important;
+}
+
+html.dark .owner-theme .flex.items-center.p-1.rounded-xl button.text-slate-400 {
+  color: #94A3B8 !important;
+}
+
 

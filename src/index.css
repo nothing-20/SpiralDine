@@ -19,9 +19,13 @@
     @apply bg-background text-textPearl font-sans antialiased;
   }
   body.customer-theme-bg {
-    background-color: #FFFFFF !important;
+    background-color: #FFFFFF;
     color: #111827;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+  html.dark body.customer-theme-bg {
+    background-color: #0B1120 !important;
+    color: #F8FAFC !important;
   }
   .font-poppins {
     font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -194,4 +198,396 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(245, 158, 11, 0.5);
+}
+
+/* ==========================================================================
+   GLOBAL DARK MODE ADAPTIVE PALETTE (html.dark)
+   Ensures all portals (Landing, Public, Auth, Customer, Owner, KDS, Waiter)
+   switch cleanly to high-contrast Dark Mode without hiding any elements.
+   ========================================================================== */
+
+html.dark {
+  color-scheme: dark;
+  background-color: #0B1120;
+  color: #F8FAFC;
+}
+
+html.dark body {
+  background-color: #0B1120;
+  color: #F8FAFC;
+}
+
+/* 1. KDS / Restaurant Operations dark overrides when user activates Dark Mode */
+html.dark .kds-theme {
+  --color-text: 210 40% 98%;
+  --color-muted: 215 20% 65%;
+  --color-surface: 222 47% 11%;
+  --color-border: 215 25% 27%;
+  --color-background: 222 47% 8%;
+  background-color: #0B1120 !important;
+  color: #F8FAFC !important;
+}
+
+html.dark .kds-theme .card,
+html.dark .kds-theme .kds-card,
+html.dark .kds-theme [class*="bg-slate-900/"],
+html.dark .kds-theme [role="dialog"],
+html.dark .kds-theme .modal-container {
+  background-color: #111827 !important;
+  border-color: #334155 !important;
+  color: #F8FAFC !important;
+}
+
+html.dark .kds-theme [class*="bg-slate-955"],
+html.dark .kds-theme [class*="bg-slate-950/"] {
+  background-color: #1E293B !important;
+  border-color: #334155 !important;
+  color: #F8FAFC !important;
+}
+
+html.dark .kds-theme .text-slate-200,
+html.dark .kds-theme .text-slate-300,
+html.dark .kds-theme .text-slate-350,
+html.dark .kds-theme [role="dialog"] h3,
+html.dark .kds-theme [role="dialog"] .font-display {
+  color: #F8FAFC !important;
+}
+
+html.dark .kds-theme .text-slate-400,
+html.dark .kds-theme .text-slate-450,
+html.dark .kds-theme .text-slate-455,
+html.dark .kds-theme .text-slate-500,
+html.dark .kds-theme .text-slate-550 {
+  color: #94A3B8 !important;
+}
+
+html.dark .kds-theme .border-slate-800,
+html.dark .kds-theme .border-slate-850,
+html.dark .kds-theme .border-slate-855,
+html.dark .kds-theme .border-slate-700,
+html.dark .kds-theme .border-slate-900 {
+  border-color: #334155 !important;
+}
+
+/* 2. Page Canvases */
+html.dark [class~="bg-[#FFFFFF]"],
+html.dark [class~="bg-[#FCFAF7]"],
+html.dark [class~="bg-[#F8F6F2]"],
+html.dark [class~="bg-[#F7F4EE]"],
+html.dark [class~="bg-[#F7F7F7]"],
+html.dark [class~="bg-[#FAF8F4]"],
+html.dark [class~="bg-[#FAF8F5]"],
+html.dark [class~="bg-[#FFFDFB]"],
+html.dark [class~="bg-[#FFF8F2]"],
+html.dark .bg-brandWarmWhite,
+html.dark .bg-brandCream,
+html.dark .bg-kds-bg {
+  background-color: #0B1120 !important;
+}
+
+html.dark [class*="bg-[#FCFAF7]/"] {
+  background-color: rgba(15, 23, 42, 0.94) !important;
+}
+
+html.dark [class*="bg-[#F7F0EA]/"] {
+  background-color: rgba(15, 23, 42, 0.92) !important;
+}
+
+/* 3. Cards, Modals, Headers & Elevated Surfaces */
+html.dark [class~="bg-white"]:not(.no-dark-surface),
+html.dark .bg-brandCard:not(.no-dark-surface),
+html.dark .bg-kds-surface:not(.no-dark-surface) {
+  background-color: #111827 !important;
+}
+
+html.dark [class*="bg-white/"]:not(.no-dark-surface) {
+  background-color: rgba(17, 24, 39, 0.94) !important;
+}
+
+/* 4. Secondary Surfaces, Chips, Nested Callouts & Input Containers */
+html.dark [class~="bg-[#FAFAFA]"],
+html.dark [class~="bg-[#F9F9F9]"],
+html.dark [class~="bg-[#F7F0EA]"],
+html.dark [class~="bg-[#F3E8DF]"],
+html.dark [class~="bg-[#F3ECE5]"],
+html.dark [class~="bg-[#F5ECE4]"],
+html.dark [class~="bg-[#EBEBEB]"],
+html.dark [class~="bg-[#E5E7EB]"],
+html.dark [class~="bg-slate-50"],
+html.dark [class~="bg-slate-100"],
+html.dark [class~="bg-slate-200"],
+html.dark [class~="bg-gray-50"],
+html.dark [class~="bg-gray-100"],
+html.dark [class~="bg-gray-200"],
+html.dark [class~="bg-stone-50"],
+html.dark [class~="bg-stone-100"],
+html.dark [class~="bg-neutral-50"],
+html.dark [class~="bg-neutral-100"],
+html.dark [class*="bg-[#F3E8DF]/"] {
+  background-color: #1E293B !important;
+}
+
+html.dark [class*="bg-[#F5ECE4]/"] {
+  background-color: rgba(30, 41, 59, 0.35) !important;
+}
+
+/* Hover States for Subtle Surfaces */
+html.dark [class~="hover:bg-[#EFE5DC]"]:hover,
+html.dark [class~="hover:bg-[#F7F0EA]"]:hover,
+html.dark [class~="hover:bg-[#F8F6F2]"]:hover,
+html.dark [class~="hover:bg-[#FBF9F5]"]:hover,
+html.dark [class~="hover:bg-white"]:hover,
+html.dark [class~="hover:bg-slate-50"]:hover,
+html.dark [class~="hover:bg-slate-100"]:hover,
+html.dark [class~="hover:bg-gray-50"]:hover,
+html.dark [class~="hover:bg-gray-100"]:hover,
+html.dark [class~="hover:bg-[#F0FDF4]"]:hover,
+html.dark [class*="hover:bg-[#F0FDF4]/"]:hover,
+html.dark [class~="hover:bg-[#E8F5EF]"]:hover {
+  background-color: #334155 !important;
+}
+
+/* 5. Soft Status & Brand Tints (Dark-Adjusted so colored & light text stays crisp) */
+html.dark [class~="bg-[#F0FDF4]"],
+html.dark [class~="bg-[#E8F5EF]"],
+html.dark [class~="bg-[#E8F3ED]"],
+html.dark [class~="bg-[#EAF6ED]"],
+html.dark [class~="bg-[#DCFCE7]"],
+html.dark [class*="bg-[#F0FDF4]/"],
+html.dark [class~="bg-emerald-50"],
+html.dark [class~="bg-emerald-100"],
+html.dark [class~="bg-green-50"],
+html.dark [class~="bg-green-100"] {
+  background-color: #102A20 !important;
+}
+
+html.dark [class~="bg-[#FCEDE7]"],
+html.dark [class~="bg-[#FFF4EE]"],
+html.dark [class~="bg-[#FFF7ED]"],
+html.dark [class~="bg-[#FBEAE5]"],
+html.dark [class~="bg-orange-50"],
+html.dark [class~="bg-orange-100"] {
+  background-color: #2B1813 !important;
+}
+
+html.dark [class~="bg-[#FEE2E2]"],
+html.dark [class~="bg-[#FEF2F2]"],
+html.dark [class~="bg-[#FDEEEC]"],
+html.dark [class~="bg-red-50"],
+html.dark [class~="bg-red-100"],
+html.dark [class~="bg-rose-50"],
+html.dark [class~="bg-rose-100"] {
+  background-color: #2F1419 !important;
+}
+
+html.dark [class~="bg-[#FEF7EC]"],
+html.dark [class~="bg-[#FEF3C7]"],
+html.dark [class~="bg-[#FFF4DC]"],
+html.dark [class~="bg-amber-50"],
+html.dark [class~="bg-amber-100"],
+html.dark [class~="bg-yellow-50"],
+html.dark [class~="bg-yellow-100"] {
+  background-color: #2B2010 !important;
+}
+
+html.dark [class~="bg-[#EAF2FB]"],
+html.dark [class~="bg-[#EFF6FF]"],
+html.dark [class~="bg-blue-50"],
+html.dark [class~="bg-blue-100"],
+html.dark [class~="bg-sky-50"],
+html.dark [class~="bg-sky-100"] {
+  background-color: #132338 !important;
+}
+
+/* 6. Primary Dark Ink -> High-Contrast Near-White */
+html.dark [class~="text-[#111827]"],
+html.dark [class~="text-[#17202A]"],
+html.dark [class~="text-[#18201D]"],
+html.dark [class~="text-[#15211E]"],
+html.dark [class~="text-[#202124]"],
+html.dark [class~="text-[#202820]"],
+html.dark [class~="text-[#242424]"],
+html.dark [class~="text-[#2B3B36]"],
+html.dark [class~="text-[#17233D]"],
+html.dark [class~="text-[#17212B]"],
+html.dark [class~="text-[#0F172A]"],
+html.dark [class~="text-slate-900"],
+html.dark [class~="text-slate-800"],
+html.dark [class~="text-gray-900"],
+html.dark [class~="text-gray-800"],
+html.dark [class~="text-black"]:not([class*="bg-amber"]):not([class*="bg-yellow"]):not([class*="bg-primary"]),
+html.dark .text-kds-text,
+html.dark .text-brandTextDark {
+  color: #F8FAFC !important;
+}
+
+html.dark [class~="hover:text-[#111827]"]:hover,
+html.dark [class~="hover:text-[#17202A]"]:hover,
+html.dark [class~="hover:text-[#18201D]"]:hover,
+html.dark [class~="hover:text-[#202820]"]:hover,
+html.dark [class~="hover:text-black"]:hover {
+  color: #FFFFFF !important;
+}
+
+/* 7. Secondary & Muted Text -> Readable Slate */
+html.dark [class~="text-[#374151]"],
+html.dark [class~="text-[#344054]"],
+html.dark [class~="text-[#4B5563]"],
+html.dark [class~="text-[#475569]"],
+html.dark [class~="text-slate-700"],
+html.dark [class~="text-stone-700"],
+html.dark [class~="text-gray-700"] {
+  color: #CBD5E1 !important;
+}
+
+html.dark [class~="text-[#6B7280]"],
+html.dark [class~="text-[#667085]"],
+html.dark [class~="text-[#52606D]"],
+html.dark [class~="text-[#5F6762]"],
+html.dark [class~="text-[#5F6875]"],
+html.dark [class~="text-[#5F675F]"],
+html.dark [class~="text-[#6F746F]"],
+html.dark [class~="text-[#707070]"],
+html.dark [class~="text-[#756B64]"],
+html.dark [class~="text-[#7B8794]"],
+html.dark [class~="text-[#7E746A]"],
+html.dark [class~="text-[#71717A]"],
+html.dark [class~="text-[#8A817A]"],
+html.dark [class~="text-[#9E9E9E]"],
+html.dark [class~="text-slate-600"],
+html.dark [class~="text-slate-500"],
+html.dark [class~="text-stone-600"],
+html.dark [class~="text-stone-500"],
+html.dark [class~="text-gray-600"],
+html.dark [class~="text-gray-500"],
+html.dark .text-kds-muted,
+html.dark .text-brandTextMuted {
+  color: #94A3B8 !important;
+}
+
+/* 8. Brighten Dark Brand/Status Inks for Dark Surfaces */
+html.dark [class~="text-[#166534]"],
+html.dark [class~="text-[#12352D]"],
+html.dark [class~="text-[#183B2B]"],
+html.dark [class~="text-[#087B5B]"],
+html.dark [class~="text-[#167647]"],
+html.dark [class~="text-[#16866D]"],
+html.dark [class~="text-[#287A55]"],
+html.dark [class~="text-[#16845B]"],
+html.dark [class~="text-[#2E8B57]"],
+html.dark [class~="text-[#059669]"],
+html.dark [class~="text-emerald-900"],
+html.dark [class~="text-emerald-800"],
+html.dark [class~="text-emerald-700"],
+html.dark [class~="text-green-800"],
+html.dark [class~="text-green-700"] {
+  color: #4ADE80 !important;
+}
+
+html.dark [class~="text-[#16A34A]"] {
+  color: #22C55E !important;
+}
+
+html.dark [class~="text-[#A94332]"],
+html.dark [class~="text-[#B33E26]"],
+html.dark [class~="text-[#D65336]"],
+html.dark [class~="text-[#C85A3F]"],
+html.dark [class~="text-[#C9533B]"] {
+  color: #FB7155 !important;
+}
+
+html.dark [class~="text-[#9A6200]"],
+html.dark [class~="text-amber-800"],
+html.dark [class~="text-amber-700"],
+html.dark [class~="text-yellow-800"],
+html.dark [class~="text-yellow-700"] {
+  color: #FCD34D !important;
+}
+
+html.dark [class~="text-[#B92E2E]"],
+html.dark [class~="text-red-700"],
+html.dark [class~="text-red-800"],
+html.dark [class~="text-rose-700"] {
+  color: #FCA5A5 !important;
+}
+
+html.dark [class~="text-[#1D5D9B]"],
+html.dark [class~="text-[#2563EB]"],
+html.dark [class~="text-blue-800"],
+html.dark [class~="text-blue-700"] {
+  color: #93C5FD !important;
+}
+
+/* 9. Borders & Dividers */
+html.dark [class~="border-[#E5E7EB]"],
+html.dark [class~="border-[#E3DED5]"],
+html.dark [class~="border-[#E5E0D9]"],
+html.dark [class~="border-[#E8DED6]"],
+html.dark [class~="border-[#E9DED6]"],
+html.dark [class~="border-[#EBEBEB]"],
+html.dark [class~="border-[#E5DCD5]"],
+html.dark [class~="border-[#E5E1DC]"],
+html.dark [class~="border-[#E5E0D8]"],
+html.dark [class~="border-[#D8DDD6]"],
+html.dark [class~="border-[#D1D5DB]"],
+html.dark [class~="border-[#D1C9BC]"],
+html.dark [class~="border-[#F3E8DF]"],
+html.dark [class~="border-[#EEE7E1]"],
+html.dark [class~="border-[#F0ECE1]"],
+html.dark [class~="border-[#F5F5F5]"],
+html.dark [class~="border-[#F0FDF4]"],
+html.dark [class~="border-slate-200"],
+html.dark [class~="border-slate-100"],
+html.dark [class~="border-gray-200"],
+html.dark [class~="border-gray-100"],
+html.dark [class*="border-[#E8DED6]/"],
+html.dark [class*="divide-[#F0FDF4]"],
+html.dark [class*="divide-[#E5E7EB]"],
+html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-gray-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #334155 !important;
+}
+
+html.dark [class~="border-[#17202A]"],
+html.dark [class~="border-[#18201D]"] {
+  border-color: #64748B !important;
+}
+
+/* 10. Inputs, Textareas, Selects & Options in Dark Mode */
+html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.dark textarea,
+html.dark select,
+html.dark .owner-theme input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.dark .owner-theme textarea,
+html.dark .owner-theme select,
+html.dark .kds-theme input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.dark .kds-theme textarea,
+html.dark .kds-theme select,
+html.dark body.customer-theme-bg select {
+  background-color: #1E293B !important;
+  color: #F8FAFC !important;
+  border-color: #334155 !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #94A3B8 !important;
+  opacity: 1;
+}
+
+html.dark option,
+html.dark .owner-theme option,
+html.dark .kds-theme option,
+html.dark body.customer-theme-bg option {
+  background-color: #1E293B !important;
+  color: #F8FAFC !important;
+}
+
+/* Preserve white paper & dark ink when printing receipts/invoices */
+@media print {
+  html.dark,
+  html.dark body {
+    background-color: #FFFFFF !important;
+    color: #000000 !important;
+  }
 }

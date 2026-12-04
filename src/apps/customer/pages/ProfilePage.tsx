@@ -21,6 +21,7 @@ import {
 import toast from 'react-hot-toast';
 import { getUserFriendlyError } from '../../../shared/utils/userFriendlyError';
 import { useCurrency } from '../../../context/CurrencyContext';
+import { useTheme, TThemePreference } from '../../../shared/services/ThemeContext';
 
 interface IAddress {
   id: string;
@@ -83,6 +84,7 @@ interface ISupportTicket {
 
 export const ProfilePage: React.FC = () => {
   const { user, logout } = useAuth();
+  const { setThemePreference } = useTheme();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { formatCurrency } = useCurrency();
@@ -200,7 +202,13 @@ export const ProfilePage: React.FC = () => {
           if (d.preferredCuisines) setPreferredCuisines(d.preferredCuisines);
           if (d.diningMethod) setDiningMethod(d.diningMethod);
           if (d.isVeg !== undefined) setIsVeg(d.isVeg);
-          if (d.theme) setAppTheme(d.theme);
+          if (d.theme) {
+            setAppTheme(d.theme);
+            const normalized = String(d.theme).toLowerCase();
+            if (normalized === 'light' || normalized === 'dark' || normalized === 'system') {
+              setThemePreference(normalized as TThemePreference);
+            }
+          }
           if (d.language) setAppLang(d.language);
           if (d.textSize) setAppTextSize(d.textSize);
           if (d.notificationPreferences) {
@@ -1290,7 +1298,10 @@ export const ProfilePage: React.FC = () => {
                   <button
                     key={t}
                     type="button"
-                    onClick={() => setAppTheme(t)}
+                    onClick={() => {
+                      setAppTheme(t);
+                      setThemePreference(t.toLowerCase() as TThemePreference);
+                    }}
                     className={`py-2 px-3 border rounded-xl text-xs font-bold transition-all ${
                       appTheme === t
                         ? 'bg-[#16A34A] border-[#16A34A] text-white shadow-xs'

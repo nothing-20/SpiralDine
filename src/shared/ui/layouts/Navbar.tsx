@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
+import { useTheme } from '../../../context/ThemeContext';
 import { db } from '../../../config/firebase';
 import { featureFlags } from '../../../config/featureFlags';
 import { 
@@ -24,7 +25,9 @@ import {
   ChevronRight,
   ChevronDown,
   Database,
-  Menu
+  Menu,
+  Sun,
+  Moon
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -232,6 +235,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
   };
 
   const location = useLocation();
+  const { theme, toggleTheme } = useTheme();
   const isKitchen = location.pathname.startsWith('/dashboard/kitchen') || role === 'kitchen';
   const isWaiter = location.pathname.startsWith('/dashboard/waiter') || role === 'waiter';
   const isOwner = location.pathname.startsWith('/owner') || location.pathname.startsWith('/dashboard/owner') || (role === 'owner' && !isKitchen && !isWaiter);
@@ -304,8 +308,23 @@ export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
         )}
       </div>
 
-      <div className="flex items-center space-x-4">
+      <div className="flex items-center space-x-3">
         
+        {/* Unified Theme Toggle */}
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          className={`p-2 rounded-lg transition-colors cursor-pointer ${
+            isLightHeader
+              ? 'text-[#52606D] hover:text-[#17202A] hover:bg-[#F8F6F2]'
+              : 'text-mutedAsh hover:text-primary hover:bg-slate-900/60'
+          }`}
+        >
+          {theme === 'dark' ? <Sun className="w-4 h-4 text-[#FBBF24]" /> : <Moon className="w-4 h-4" />}
+        </button>
+
         {/* Unified Notification Center dropdown */}
         <div className="relative" ref={notificationsRef}>
           <button 

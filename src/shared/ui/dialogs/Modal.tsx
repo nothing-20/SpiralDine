@@ -65,15 +65,16 @@ export const Modal: React.FC<IModalProps> = ({
     max: 'max-w-[95vw]'
   };
 
-  // Context-aware theme detection: if page is in owner portal, kds, or customer portal, default to light
-  const isPageLight = typeof document !== 'undefined' && Boolean(
+  // Context-aware theme detection: honor explicit dark mode first, otherwise match portal styling
+  const isRootDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+  const isPageLight = typeof document !== 'undefined' && !isRootDark && Boolean(
     document.querySelector('.owner-theme') || 
     document.querySelector('.kds-theme') ||
     document.body.classList.contains('customer-theme-bg') ||
     document.body.classList.contains('light')
   );
-  const effectiveVariant = variant || (isPageLight ? 'light' : 'dark');
-  const isLight = effectiveVariant === 'light' || !!className?.includes('bg-white') || !!className?.includes('bg-[#F');
+  const effectiveVariant = variant || (isRootDark ? 'dark' : isPageLight ? 'light' : 'dark');
+  const isLight = !isRootDark && (effectiveVariant === 'light' || !!className?.includes('bg-white') || !!className?.includes('bg-[#F'));
 
   const modalNode = (
     <div className={cn(

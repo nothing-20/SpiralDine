@@ -699,7 +699,7 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
             /* UPI Payment View */
             <div className="space-y-4 text-center">
               {/* Dynamic QR Code Box */}
-              <div className="p-4 bg-white border border-[#E5DCD5] rounded-3xl w-56 h-56 mx-auto flex items-center justify-center shadow-xs">
+              <div className="p-4 bg-white no-dark-surface border border-[#E5DCD5] rounded-3xl w-56 h-56 mx-auto flex items-center justify-center shadow-xs">
                 {qrSvg ? (
                   <div dangerouslySetInnerHTML={{ __html: qrSvg }} className="w-full h-full" />
                 ) : (
