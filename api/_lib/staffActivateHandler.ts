@@ -3,13 +3,13 @@ import {
   adminDb,
   constantTimeEqual,
   FirebaseAdminInitError,
-} from '../_lib/firebaseAdmin.js';
+} from './firebaseAdmin.js';
 import {
   AuthError,
   handleAuthError,
   requireAuthenticatedUser,
-} from '../_lib/authMiddleware.js';
-import { enforceRateLimit } from '../_lib/rateLimiter.js';
+} from './authMiddleware.js';
+import { enforceRateLimit } from './rateLimiter.js';
 
 const ALLOWED_STAFF_ROLES = new Set([
   'waiter',
@@ -87,7 +87,7 @@ function validateInviteTokenOrEmail(
   return { valid: true };
 }
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export async function handleStaffActivate(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 

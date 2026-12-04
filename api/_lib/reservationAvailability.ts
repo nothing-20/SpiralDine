@@ -1,13 +1,13 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { adminDb, FirebaseAdminInitError } from '../_lib/firebaseAdmin.js';
-import { handleAuthError } from '../_lib/authMiddleware.js';
-import { enforceRateLimit } from '../_lib/rateLimiter.js';
+import { adminDb, FirebaseAdminInitError } from './firebaseAdmin.js';
+import { handleAuthError } from './authMiddleware.js';
+import { enforceRateLimit } from './rateLimiter.js';
 
 /**
  * Returns non-PII reservation slot availability for a restaurant and date.
  * Never returns customer names, phone numbers, emails, UIDs, or private notes.
  */
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export async function handleReservationAvailability(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 

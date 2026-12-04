@@ -4,6 +4,7 @@ import { resolveSmtpContactConfig } from './_lib/email/smtpConfig.js';
 import { escapeHtml } from './_lib/htmlSanitize.js';
 import { enforceRateLimit } from './_lib/rateLimiter.js';
 import { sendMailWithLogging } from './_lib/resendHelper.js';
+import { handleStaffActivate } from './_lib/staffActivateHandler.js';
 
 interface StaffInviteBody {
   fullName?: unknown;
@@ -50,6 +51,10 @@ function resolveSafeActivationLink(activationLink: unknown, employeeId: unknown)
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.query.action === 'activate' || req.url?.includes('/staff/activate')) {
+    return handleStaffActivate(req, res);
+  }
+
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }

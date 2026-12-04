@@ -5,6 +5,7 @@ import { enforceRateLimit } from '../_lib/rateLimiter.js';
 import { PaymentFactory } from '../_lib/payments/paymentFactory.js';
 import { authorizePaymentActor } from '../_lib/payments/paymentAuthorization.js';
 import { serverBillingService } from '../_lib/payments/serverBillingService.js';
+import { handleReservationAvailability } from '../_lib/reservationAvailability.js';
 import type { IBill } from '../../src/shared/domain/billing/types';
 
 interface VerifyBody {
@@ -21,6 +22,10 @@ interface VerifyBody {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.query.action === 'availability' || req.url?.includes('/reservations/availability')) {
+    return handleReservationAvailability(req, res);
+  }
+
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
