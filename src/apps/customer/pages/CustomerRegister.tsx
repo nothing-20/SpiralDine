@@ -65,7 +65,7 @@ export const CustomerRegister: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFFFF] flex items-center justify-center p-4 sm:p-6 text-left relative overflow-hidden select-none">
+    <div className="min-h-screen bg-[#FFFFFF] flex items-center justify-center p-4 sm:p-6 text-left relative overflow-hidden">
       <Card className="max-w-md w-full p-6 sm:p-8 md:p-10 bg-white border border-[#E9DED6] rounded-[24px] shadow-md relative z-10">
         <div className="space-y-2 text-center mb-6">
           <div className="w-14 h-14 bg-[#FCEDE7] rounded-2xl flex items-center justify-center mx-auto shadow-2xs">

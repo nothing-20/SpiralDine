@@ -8,25 +8,25 @@ import androidx.compose.runtime.Composable
 
 private val LightColorScheme = lightColorScheme(
     primary = PrimaryGreen,
-    onPrimary = CardBackground,
-    primaryContainer = LightGreen,
+    onPrimary = LightCardBackground,
+    primaryContainer = LightSurfaceTint,
     onPrimaryContainer = DeepGreen,
     secondary = TerracottaAccent,
-    onSecondary = CardBackground,
-    background = MainBackground,
-    onBackground = PrimaryText,
-    surface = CardBackground,
-    onSurface = PrimaryText,
-    surfaceVariant = LightGreen,
-    onSurfaceVariant = SecondaryText,
-    outline = BorderColor
+    onSecondary = LightCardBackground,
+    background = LightMainBackground,
+    onBackground = LightPrimaryText,
+    surface = LightCardBackground,
+    onSurface = LightPrimaryText,
+    surfaceVariant = LightSurfaceTint,
+    onSurfaceVariant = LightSecondaryText,
+    outline = LightBorderColor
 )
 
 private val DarkColorScheme = darkColorScheme(
     primary = PrimaryGreen,
     onPrimary = DarkTextPrimary,
     primaryContainer = DarkSurfaceVariant,
-    onPrimaryContainer = LightGreen,
+    onPrimaryContainer = LightSurfaceTint,
     secondary = TerracottaAccent,
     onSecondary = DarkTextPrimary,
     background = DarkBackground,

@@ -41,7 +41,7 @@ export const RestaurantRatingSummaryCard: React.FC<RestaurantRatingSummaryCardPr
 
         {/* Happy Star Icon Badge */}
         <div className="relative inline-flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 bg-amber-50 border-2 border-amber-200 rounded-3xl shadow-sm mb-3">
-          <span className="text-3xl sm:text-4xl filter drop-shadow select-none">⭐</span>
+          <span className="text-3xl sm:text-4xl filter drop-shadow">⭐</span>
         </div>
 
         {/* Big Overall Rating Number */}

@@ -494,13 +494,13 @@ export const CustomerLogin: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFFFF] text-[#17202A] flex flex-col justify-between relative overflow-x-hidden select-none font-sans">
+    <div className="min-h-screen bg-[#FFFFFF] text-[#17202A] flex flex-col justify-between relative overflow-x-hidden font-sans">
       {/* 1. DECORATIVE BACKGROUND TREATMENT */}
       <div className="absolute top-[18%] left-[-160px] md:left-[-120px] lg:left-[-80px] w-[500px] md:w-[580px] h-[500px] md:h-[580px] rounded-full bg-[#F5ECE4]/80 blur-[2px] pointer-events-none z-0" />
       <div className="absolute bottom-[6%] right-[-160px] md:right-[-120px] lg:right-[-80px] w-[500px] md:w-[580px] h-[500px] md:h-[580px] rounded-full bg-[#F5ECE4]/80 blur-[2px] pointer-events-none z-0" />
 
       {/* LEFT SIDE: Food plate */}
-      <div className="hidden sm:block absolute left-[-240px] md:left-[-220px] lg:left-[-190px] xl:left-[-150px] top-[22%] md:top-[24%] w-[420px] md:w-[480px] lg:w-[540px] pointer-events-none select-none z-0">
+      <div className="hidden sm:block absolute left-[-240px] md:left-[-220px] lg:left-[-190px] xl:left-[-150px] top-[22%] md:top-[24%] w-[420px] md:w-[480px] lg:w-[540px] pointer-events-none z-0">
         <img 
           src={leftPlateImg} 
           alt="Gourmet Pasta Plate" 
@@ -509,12 +509,12 @@ export const CustomerLogin: React.FC = () => {
       </div>
 
       {/* Left side basil */}
-      <div className="hidden md:block absolute left-[220px] lg:left-[270px] top-[32%] w-10 h-10 pointer-events-none select-none z-0 transform rotate-45 opacity-90 drop-shadow-sm">
+      <div className="hidden md:block absolute left-[220px] lg:left-[270px] top-[32%] w-10 h-10 pointer-events-none z-0 transform rotate-45 opacity-90 drop-shadow-sm">
         <img src={basilLeaf2} alt="Fresh Basil Leaf" className="w-full h-full object-contain" />
       </div>
 
       {/* Left brand text */}
-      <div className="hidden lg:flex flex-col items-start absolute left-8 xl:left-14 bottom-20 xl:bottom-28 pointer-events-none select-none z-0 -rotate-6">
+      <div className="hidden lg:flex flex-col items-start absolute left-8 xl:left-14 bottom-20 xl:bottom-28 pointer-events-none z-0 -rotate-6">
         <span className="font-serif italic text-2xl xl:text-3xl text-[#7E746A] tracking-tight leading-tight">
           Better Food
         </span>
@@ -525,7 +525,7 @@ export const CustomerLogin: React.FC = () => {
       </div>
 
       {/* RIGHT SIDE: Food plate */}
-      <div className="hidden sm:block absolute right-[-240px] md:right-[-220px] lg:right-[-190px] xl:right-[-150px] bottom-[10%] md:bottom-[12%] w-[420px] md:w-[480px] lg:w-[540px] pointer-events-none select-none z-0">
+      <div className="hidden sm:block absolute right-[-240px] md:right-[-220px] lg:right-[-190px] xl:right-[-150px] bottom-[10%] md:bottom-[12%] w-[420px] md:w-[480px] lg:w-[540px] pointer-events-none z-0">
         <img 
           src={rightPlateImg} 
           alt="Artisanal Salmon Dish" 
@@ -534,12 +534,12 @@ export const CustomerLogin: React.FC = () => {
       </div>
 
       {/* Right side basil */}
-      <div className="hidden md:block absolute right-[230px] lg:right-[280px] bottom-[44%] w-11 h-11 pointer-events-none select-none z-0 transform -rotate-12 opacity-90 drop-shadow-sm">
+      <div className="hidden md:block absolute right-[230px] lg:right-[280px] bottom-[44%] w-11 h-11 pointer-events-none z-0 transform -rotate-12 opacity-90 drop-shadow-sm">
         <img src={basilLeaf1} alt="Fresh Basil Leaf" className="w-full h-full object-contain" />
       </div>
 
       {/* Right brand text */}
-      <div className="hidden lg:flex flex-col items-start absolute right-10 xl:right-16 top-24 xl:top-32 pointer-events-none select-none z-0 -rotate-6">
+      <div className="hidden lg:flex flex-col items-start absolute right-10 xl:right-16 top-24 xl:top-32 pointer-events-none z-0 -rotate-6">
         <span className="font-serif italic text-2xl xl:text-3xl text-[#7E746A] tracking-tight leading-tight">
           Good Food
         </span>
@@ -551,7 +551,7 @@ export const CustomerLogin: React.FC = () => {
 
       {/* 2. TOP BRANDING HEADER */}
       <header className="w-full max-w-6xl mx-auto px-6 py-5 flex items-center justify-between relative z-20">
-        <Link to="/" className="flex items-center space-x-3.5 group cursor-pointer select-none">
+        <Link to="/" className="flex items-center space-x-3.5 group cursor-pointer">
           <div className="w-10 h-10 bg-[#D65336] group-hover:bg-[#B9432D] transition-colors rounded-xl flex items-center justify-center shadow-xs">
             <span className="text-white font-extrabold text-xl font-display leading-none">S</span>
           </div>
@@ -631,7 +631,7 @@ export const CustomerLogin: React.FC = () => {
               {phoneStep === 'input' && (
                 <div className="space-y-4">
                   <div className="w-full flex flex-col space-y-1.5 text-left">
-                    <label htmlFor="customer-phone-input" className="text-xs font-bold text-[#17202A] select-none">
+                    <label htmlFor="customer-phone-input" className="text-xs font-bold text-[#17202A]">
                       Mobile Number
                     </label>
                     <div className="flex space-x-2">
@@ -731,7 +731,7 @@ export const CustomerLogin: React.FC = () => {
 
                   {/* OTP 6-digit input */}
                   <div className="w-full flex flex-col space-y-1.5 text-left">
-                    <label htmlFor="customer-otp-input" className="text-xs font-bold text-[#17202A] select-none">
+                    <label htmlFor="customer-otp-input" className="text-xs font-bold text-[#17202A]">
                       Enter 6-Digit Verification Code
                     </label>
                     <input
@@ -844,7 +844,7 @@ export const CustomerLogin: React.FC = () => {
 
               {/* Email Field */}
               <div className="w-full flex flex-col space-y-1.5 text-left">
-                <label htmlFor="customer-email" className="text-xs font-bold text-[#17202A] select-none">
+                <label htmlFor="customer-email" className="text-xs font-bold text-[#17202A]">
                   Email Address
                 </label>
                 <div className="relative flex items-center">
@@ -867,7 +867,7 @@ export const CustomerLogin: React.FC = () => {
 
               {/* Password Field */}
               <div className="w-full flex flex-col space-y-1.5 text-left">
-                <label htmlFor="customer-password" className="text-xs font-bold text-[#17202A] select-none">
+                <label htmlFor="customer-password" className="text-xs font-bold text-[#17202A]">
                   Password
                 </label>
                 <div className="relative flex items-center">
@@ -902,7 +902,7 @@ export const CustomerLogin: React.FC = () => {
 
               {/* Remember Me & Forgot Password */}
               <div className="flex justify-between items-center text-xs pt-1">
-                <label className="flex items-center space-x-2 text-[#17202A] font-semibold cursor-pointer select-none">
+                <label className="flex items-center space-x-2 text-[#17202A] font-semibold cursor-pointer">
                   <input 
                     type="checkbox" 
                     className="w-4 h-4 rounded border-[#E1D9D2] text-[#D65336] focus:ring-[#D65336]/30 accent-[#D65336] cursor-pointer" 

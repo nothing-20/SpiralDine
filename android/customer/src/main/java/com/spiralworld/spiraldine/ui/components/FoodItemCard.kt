@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -141,7 +142,7 @@ fun FoodItemCard(
                         text = "$pct% OFF",
                         fontSize = 9.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = SurfaceWhite,
+                        color = Color.White,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(6.dp)
@@ -268,7 +269,7 @@ fun FoodItemCard(
                                 Icon(
                                     imageVector = Icons.Default.Remove,
                                     contentDescription = "Decrease",
-                                    tint = SurfaceWhite,
+                                    tint = Color.White,
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
@@ -276,7 +277,7 @@ fun FoodItemCard(
                                 text = "$cartCount",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = SurfaceWhite,
+                                color = Color.White,
                                 modifier = Modifier.padding(horizontal = 4.dp)
                             )
                             Box(
@@ -288,7 +289,7 @@ fun FoodItemCard(
                                 Icon(
                                     imageVector = Icons.Default.Add,
                                     contentDescription = "Increase",
-                                    tint = SurfaceWhite,
+                                    tint = Color.White,
                                     modifier = Modifier.size(14.dp)
                                 )
                             }

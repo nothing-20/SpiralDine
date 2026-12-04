@@ -60,7 +60,7 @@ export const PaymentPage: React.FC = () => {
 
   if (isPaid) {
     return (
-      <div className="max-w-md mx-auto p-6 sm:p-8 space-y-6 text-center select-none bg-white border border-[#E5E7EB] rounded-3xl mt-8 shadow-sm">
+      <div className="max-w-md mx-auto p-6 sm:p-8 space-y-6 text-center bg-white border border-[#E5E7EB] rounded-3xl mt-8 shadow-sm">
         <div className="w-14 h-14 bg-emerald-50 border border-emerald-200 rounded-full flex items-center justify-center mx-auto shadow-xs animate-bounce text-[#2E8B57]">
           <CheckCircle2 className="w-8 h-8" />
         </div>
@@ -98,7 +98,7 @@ export const PaymentPage: React.FC = () => {
   }
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6 text-left select-none pb-16 px-4 sm:px-0">
+    <div className="max-w-2xl mx-auto space-y-6 text-left pb-16 px-4 sm:px-0">
       
       <button 
         type="button"

@@ -106,7 +106,7 @@ export const LiveDining: React.FC = () => {
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6 text-left select-none">
+    <div className="max-w-2xl mx-auto space-y-6 text-left">
       
       <div className="flex items-center space-x-1.5 text-slate-400" onClick={() => navigate('/customer/home')}>
         <ChevronLeft className="w-4 h-4 cursor-pointer" />

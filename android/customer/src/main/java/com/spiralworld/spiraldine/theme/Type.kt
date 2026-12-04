@@ -21,8 +21,7 @@ object SpiralDineTypographyTokens {
         fontWeight = FontWeight.Bold,
         fontSize = 26.sp,
         lineHeight = 32.sp,
-        letterSpacing = (-0.5).sp,
-        color = PrimaryText
+        letterSpacing = (-0.5).sp
     )
 
     val MainHeading = TextStyle(
@@ -30,8 +29,7 @@ object SpiralDineTypographyTokens {
         fontWeight = FontWeight.Bold,
         fontSize = 24.sp,
         lineHeight = 30.sp,
-        letterSpacing = (-0.3).sp,
-        color = PrimaryText
+        letterSpacing = (-0.3).sp
     )
 
     val SectionHeading = TextStyle(
@@ -39,8 +37,7 @@ object SpiralDineTypographyTokens {
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
         lineHeight = 26.sp,
-        letterSpacing = (-0.2).sp,
-        color = PrimaryText
+        letterSpacing = (-0.2).sp
     )
 
     val PromotionalHeading = TextStyle(
@@ -56,48 +53,42 @@ object SpiralDineTypographyTokens {
         fontFamily = SpiralDineFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 17.sp,
-        lineHeight = 22.sp,
-        color = PrimaryText
+        lineHeight = 22.sp
     )
 
     val CardTitle = TextStyle(
         fontFamily = SpiralDineFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
-        lineHeight = 22.sp,
-        color = PrimaryText
+        lineHeight = 22.sp
     )
 
     val BodyText = TextStyle(
         fontFamily = SpiralDineFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
-        lineHeight = 20.sp,
-        color = PrimaryText
+        lineHeight = 20.sp
     )
 
     val SupportingText = TextStyle(
         fontFamily = SpiralDineFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
-        lineHeight = 18.sp,
-        color = SecondaryText
+        lineHeight = 18.sp
     )
 
     val NavigationLabel = TextStyle(
         fontFamily = SpiralDineFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
-        lineHeight = 16.sp,
-        color = SecondaryText
+        lineHeight = 16.sp
     )
 
     val Caption = TextStyle(
         fontFamily = SpiralDineFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
-        lineHeight = 14.sp,
-        color = SecondaryText
+        lineHeight = 14.sp
     )
 }
 

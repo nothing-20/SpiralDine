@@ -58,7 +58,7 @@ export const StarRatingControl: React.FC<StarRatingControlProps> = ({
         <div className="flex items-center justify-between">
           <label 
             htmlFor={id} 
-            className="text-[11px] font-bold text-[#6B7280] uppercase tracking-wider block select-none"
+            className="text-[11px] font-bold text-[#6B7280] uppercase tracking-wider block"
           >
             {label} {required && <span className="text-[#16A34A]">*</span>}
           </label>

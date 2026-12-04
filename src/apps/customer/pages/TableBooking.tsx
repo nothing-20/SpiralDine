@@ -890,7 +890,7 @@ export const TableBooking: React.FC = () => {
   // Polished Skeleton Loading State
   if (isLoading) {
     return (
-      <div className="max-w-5xl mx-auto space-y-6 text-left select-none pb-12 px-4 sm:px-6">
+      <div className="max-w-5xl mx-auto space-y-6 text-left pb-12 px-4 sm:px-6">
         <div className="h-4 bg-[#F0FDF4] rounded w-32 animate-pulse" />
         <div className="space-y-2">
           <div className="h-8 bg-[#F0FDF4] rounded w-64 animate-pulse" />
@@ -918,7 +918,7 @@ export const TableBooking: React.FC = () => {
   // Error State
   if (loadError) {
     return (
-      <div className="max-w-md mx-auto py-16 px-4 text-center space-y-4 select-none">
+      <div className="max-w-md mx-auto py-16 px-4 text-center space-y-4">
         <div className="w-14 h-14 bg-[#F0FDF4] rounded-full flex items-center justify-center mx-auto text-[#16A34A]">
           <AlertCircle className="w-7 h-7" />
         </div>
@@ -939,7 +939,7 @@ export const TableBooking: React.FC = () => {
   // Booking Confirmation View (Customer Palette)
   if (bookingConfirmed) {
     return (
-      <div className="max-w-lg mx-auto p-6 sm:p-8 space-y-6 text-center select-none bg-white border border-[#E5E7EB] rounded-3xl mt-4 sm:mt-8 shadow-sm">
+      <div className="max-w-lg mx-auto p-6 sm:p-8 space-y-6 text-center bg-white border border-[#E5E7EB] rounded-3xl mt-4 sm:mt-8 shadow-sm">
         {/* Success Icon */}
         <div className="w-16 h-16 bg-[#2E8B57]/10 border border-[#2E8B57]/20 rounded-full flex items-center justify-center mx-auto shadow-xs text-[#2E8B57]">
           <CheckCircle2 className="w-8 h-8" />
@@ -1060,7 +1060,7 @@ export const TableBooking: React.FC = () => {
   }
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 text-left select-none pb-16 px-4 sm:px-6">
+    <div className="max-w-5xl mx-auto space-y-6 text-left pb-16 px-4 sm:px-6">
       
       {/* PAGE HEADER */}
       <div className="flex items-center justify-between">

@@ -598,7 +598,7 @@ export const CustomerPortal: React.FC = () => {
 
   if (!tenantId || isInvalidSession) {
     return (
-      <div className="min-h-screen bg-slate-955 flex items-center justify-center p-6 text-center select-none">
+      <div className="min-h-screen bg-slate-955 flex items-center justify-center p-6 text-center">
         <div className="max-w-md w-full glass-panel p-8 rounded-3xl border-amber-500/20 bg-slate-900/80 space-y-6">
           <div className="w-14 h-14 bg-amber-500/10 border border-amber-500/20 rounded-2xl flex items-center justify-center mx-auto text-amber-500">
             <AlertTriangle className="w-7 h-7" />
@@ -709,7 +709,7 @@ export const CustomerPortal: React.FC = () => {
         />
 
         {/* Categories Horizontal Scroll */}
-        <div className="flex items-center space-x-2 overflow-x-auto pb-1 select-none">
+        <div className="flex items-center space-x-2 overflow-x-auto pb-1">
           <button
             onClick={() => setActiveCategory('all')}
             className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all duration-300 ${
@@ -803,39 +803,39 @@ export const CustomerPortal: React.FC = () => {
                 <div className="flex flex-wrap gap-2 pt-0.5">
                   {/* Veg / Non-Veg */}
                   {item.veg ? (
-                    <span className="h-7 px-3 rounded-full inline-flex items-center justify-center text-[12px] font-semibold tracking-wide shrink-0 transition-all select-none animate-in fade-in duration-200" style={{ backgroundColor: '#14532D', color: '#BBF7D0' }}>
+                    <span className="h-7 px-3 rounded-full inline-flex items-center justify-center text-[12px] font-semibold tracking-wide shrink-0 transition-all animate-in fade-in duration-200" style={{ backgroundColor: '#14532D', color: '#BBF7D0' }}>
                       🟢 Veg
                     </span>
                   ) : (
-                    <span className="h-7 px-3 rounded-full inline-flex items-center justify-center text-[12px] font-semibold tracking-wide shrink-0 transition-all select-none animate-in fade-in duration-200" style={{ backgroundColor: '#7F1D1D', color: '#FECACA' }}>
+                    <span className="h-7 px-3 rounded-full inline-flex items-center justify-center text-[12px] font-semibold tracking-wide shrink-0 transition-all animate-in fade-in duration-200" style={{ backgroundColor: '#7F1D1D', color: '#FECACA' }}>
                       🔴 Non-Veg
                     </span>
                   )}
 
                   {/* Bestseller */}
                   {(item.isBestSeller || (item.rating || 0) >= 4.7) && (
-                    <span className="h-7 px-3 rounded-full inline-flex items-center justify-center text-[12px] font-semibold tracking-wide shrink-0 transition-all select-none animate-in fade-in duration-200" style={{ backgroundColor: '#78350F', color: '#FDE68A' }}>
+                    <span className="h-7 px-3 rounded-full inline-flex items-center justify-center text-[12px] font-semibold tracking-wide shrink-0 transition-all animate-in fade-in duration-200" style={{ backgroundColor: '#78350F', color: '#FDE68A' }}>
                       ⭐ Bestseller
                     </span>
                   )}
 
                   {/* Recommended */}
                   {item.isRecommended && (
-                    <span className="h-7 px-3 rounded-full inline-flex items-center justify-center text-[12px] font-semibold tracking-wide shrink-0 transition-all select-none animate-in fade-in duration-200" style={{ backgroundColor: '#1E3A8A', color: '#BFDBFE' }}>
+                    <span className="h-7 px-3 rounded-full inline-flex items-center justify-center text-[12px] font-semibold tracking-wide shrink-0 transition-all animate-in fade-in duration-200" style={{ backgroundColor: '#1E3A8A', color: '#BFDBFE' }}>
                       👍 Recommended
                     </span>
                   )}
 
                   {/* Category */}
                   {item.category && (
-                    <span className="h-7 px-3 rounded-full inline-flex items-center justify-center text-[12px] font-semibold tracking-wide shrink-0 transition-all select-none animate-in fade-in duration-200" style={{ backgroundColor: '#374151', color: '#E5E7EB' }}>
+                    <span className="h-7 px-3 rounded-full inline-flex items-center justify-center text-[12px] font-semibold tracking-wide shrink-0 transition-all animate-in fade-in duration-200" style={{ backgroundColor: '#374151', color: '#E5E7EB' }}>
                       🍽 {item.category}
                     </span>
                   )}
 
                   {/* Spice Level */}
                   {item.spiceLevel && item.spiceLevel !== 'none' && (
-                    <span className="h-7 px-3 rounded-full inline-flex items-center justify-center text-[12px] font-semibold tracking-wide shrink-0 transition-all select-none animate-in fade-in duration-200" style={{ backgroundColor: '#7F1D1D', color: '#FECACA' }}>
+                    <span className="h-7 px-3 rounded-full inline-flex items-center justify-center text-[12px] font-semibold tracking-wide shrink-0 transition-all animate-in fade-in duration-200" style={{ backgroundColor: '#7F1D1D', color: '#FECACA' }}>
                       🌶 {item.spiceLevel}
                     </span>
                   )}

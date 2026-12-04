@@ -907,7 +907,7 @@ export const CartPage: React.FC = () => {
   }
 
   return (
-    <div className="max-w-[1240px] mx-auto space-y-5 sm:space-y-6 text-left select-none pb-44 sm:pb-36 lg:pb-12">
+    <div className="max-w-[1240px] mx-auto space-y-5 sm:space-y-6 text-left pb-44 sm:pb-36 lg:pb-12">
       
       {/* 1. TOP CUSTOMER NAVIGATION */}
       <div className="flex items-center justify-between">
@@ -1153,7 +1153,7 @@ export const CartPage: React.FC = () => {
                           >
                             <Minus className="w-3.5 h-3.5" />
                           </button>
-                          <span className="text-xs font-extrabold text-[#111827] min-w-[24px] sm:w-5 text-center select-none">
+                          <span className="text-xs font-extrabold text-[#111827] min-w-[24px] sm:w-5 text-center">
                             {item.count}
                           </span>
                           <button

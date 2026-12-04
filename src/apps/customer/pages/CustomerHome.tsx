@@ -1020,7 +1020,7 @@ export const CustomerHome: React.FC = () => {
                 <img
                   src={promo.imageUrl || rightPlateImg}
                   alt={promo.name}
-                  className="w-full h-full object-contain drop-shadow-md select-none transition-transform hover:scale-105"
+                  className="w-full h-full object-contain drop-shadow-md transition-transform hover:scale-105"
                 />
               </div>
 
@@ -1101,7 +1101,7 @@ export const CustomerHome: React.FC = () => {
             <img
               src={rightPlateImg}
               alt="Delicious Meals"
-              className="w-full h-full object-contain drop-shadow-md select-none transition-transform hover:scale-105"
+              className="w-full h-full object-contain drop-shadow-md transition-transform hover:scale-105"
             />
           </div>
 
@@ -1151,7 +1151,7 @@ export const CustomerHome: React.FC = () => {
                   borderColor: isSelected ? COLOR_PRIMARY_GREEN : COLOR_BORDER 
                 }}
               >
-                <span className="text-base select-none">{c.icon}</span>
+                <span className="text-base">{c.icon}</span>
                 <span className="text-xs font-extrabold whitespace-nowrap" style={{ color: isSelected ? COLOR_DEEP_GREEN : COLOR_PRIMARY_TEXT }}>
                   {c.name}
                 </span>

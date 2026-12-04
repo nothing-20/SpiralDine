@@ -615,7 +615,7 @@ export const CustomerOrdersPage: React.FC = () => {
 
   if (isLoading && allOrdersList.length === 0) {
     return (
-      <div className="max-w-4xl mx-auto space-y-6 text-left select-none pb-16 py-6 animate-pulse">
+      <div className="max-w-4xl mx-auto space-y-6 text-left pb-16 py-6 animate-pulse">
         <div className="space-y-2">
           <div className="h-8 w-44 bg-[#F0FDF4] rounded-xl" />
           <div className="h-4 w-72 bg-[#F0FDF4]/60 rounded-lg" />
@@ -631,7 +631,7 @@ export const CustomerOrdersPage: React.FC = () => {
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 text-left select-none pb-20 pt-2">
+    <div className="max-w-4xl mx-auto space-y-6 text-left pb-20 pt-2">
       
       {/* 1. PAGE HEADER */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

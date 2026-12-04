@@ -637,7 +637,7 @@ export const ProfilePage: React.FC = () => {
   const MenuRow = ({ icon: Icon, title, desc, onClick }: { icon: any, title: string, desc: string, onClick: () => void }) => (
     <button 
       onClick={onClick}
-      className="w-full p-4 bg-white border border-[#E5E7EB] hover:border-[#16A34A]/40 rounded-2xl flex items-center justify-between transition-all select-none shadow-xs hover:shadow-md cursor-pointer"
+      className="w-full p-4 bg-white border border-[#E5E7EB] hover:border-[#16A34A]/40 rounded-2xl flex items-center justify-between transition-all shadow-xs hover:shadow-md cursor-pointer"
     >
       <div className="flex items-center space-x-3.5">
         <div className="w-10 h-10 bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl flex items-center justify-center text-[#16A34A]">
@@ -653,7 +653,7 @@ export const ProfilePage: React.FC = () => {
   );
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 select-none text-left px-4 sm:px-6 py-6">
+    <div className="max-w-4xl mx-auto space-y-6 text-left px-4 sm:px-6 py-6">
       
       {/* HEADER SECTION */}
       {activeSection !== 'menu' && (

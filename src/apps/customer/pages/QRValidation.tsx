@@ -9,7 +9,7 @@ export const QRValidation: React.FC = () => {
   const navigate = useNavigate();
 
   return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6 text-left relative overflow-hidden select-none">
+    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6 text-left relative overflow-hidden">
       <div className="absolute top-[-10%] w-[500px] h-[500px] rounded-full bg-primary/10 blur-[130px] pointer-events-none" />
       
       <Card className="max-w-md w-full p-8 border-slate-850 bg-slate-900/40 relative z-10 text-center space-y-6">

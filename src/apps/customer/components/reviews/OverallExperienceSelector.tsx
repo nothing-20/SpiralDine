@@ -77,7 +77,7 @@ export const OverallExperienceSelector: React.FC<OverallExperienceSelectorProps>
                   : 'bg-white border-[#E5E7EB] text-[#6B7280] hover:border-[#16A34A]/30 hover:bg-[#FFFCF9]'
               }`}
             >
-              <span className="text-2xl sm:text-3xl filter transition-transform duration-150 transform hover:scale-110 select-none">
+              <span className="text-2xl sm:text-3xl filter transition-transform duration-150 transform hover:scale-110">
                 {opt.emoji}
               </span>
               <span className={`text-[10px] sm:text-[11px] font-extrabold mt-1.5 block truncate w-full ${

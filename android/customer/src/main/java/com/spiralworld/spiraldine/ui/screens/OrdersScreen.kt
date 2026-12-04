@@ -273,7 +273,7 @@ fun OrdersScreen(
                                     text = "Sign In / Link Account",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = SurfaceWhite,
+                                    color = Color.White,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                 )
                             }
@@ -327,7 +327,7 @@ fun OrdersScreen(
                                         text = "Retry",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = SurfaceWhite,
+                                        color = Color.White,
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                     )
                                 }
@@ -673,7 +673,7 @@ fun OrderDetailsView(
         modifier = Modifier
             .fillMaxSize()
             .background(WarmBackground),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
@@ -837,7 +837,7 @@ fun OrderDetailsView(
                                         Icon(
                                             imageVector = Icons.Default.CheckCircle,
                                             contentDescription = null,
-                                            tint = SurfaceWhite,
+                                            tint = Color.White,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -1059,7 +1059,7 @@ fun OrderDetailsView(
                             modifier = Modifier.fillMaxWidth().height(46.dp)
                         ) {
                             if (isSubmittingBillRequest) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = SurfaceWhite, strokeWidth = 2.dp)
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
                             } else {
                                 Icon(Icons.Default.ReceiptLong, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.size(8.dp))

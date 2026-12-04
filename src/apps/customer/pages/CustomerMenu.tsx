@@ -1629,7 +1629,7 @@ export const CustomerMenu: React.FC = () => {
             </div>
 
             {/* Dietary Toggle Pills */}
-            <div className="flex items-center gap-1.5 shrink-0 select-none">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 onClick={() => setDietaryFilter('all')}
                 className={`px-3 py-2 rounded-xl text-xs font-bold transition-all border ${
@@ -1666,7 +1666,7 @@ export const CustomerMenu: React.FC = () => {
           </div>
 
           {/* Horizontal Quick Category Filters (Scrollable Chips - Desktop only, hidden on mobile/tablet to prevent duplicate navigation) */}
-          <div className="hidden lg:flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none select-none pt-1 scroll-smooth">
+          <div className="hidden lg:flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none pt-1 scroll-smooth">
             <button
               type="button"
               onClick={() => scrollToCategory('all')}
@@ -1701,7 +1701,7 @@ export const CustomerMenu: React.FC = () => {
 
         {/* Mobile Sticky Quick Category Navigator (< 1024px) */}
         <div className="lg:hidden sticky top-[57px] z-30 -mx-3 px-3 sm:-mx-6 sm:px-6 py-2 bg-[#FFFFFF]/95 backdrop-blur-md border-y border-[#E5E7EB] shadow-xs">
-          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-none select-none scroll-smooth">
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-none scroll-smooth">
             <button
               type="button"
               onClick={() => scrollToCategory('all')}

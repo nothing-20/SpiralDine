@@ -451,14 +451,14 @@ export const RestaurantDetails: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6 text-left max-w-5xl mx-auto pb-16 select-none">
+    <div className="space-y-6 text-left max-w-5xl mx-auto pb-16">
       
       {/* 1. Hero Cover Banner */}
       <div className="h-60 md:h-72 w-full relative rounded-3xl overflow-hidden shadow-md border border-[#E5E7EB] bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 flex items-center justify-center">
         {restaurant.coverImage ? (
           <img src={restaurant.coverImage} alt={restaurant.name} className="h-full w-full object-cover" />
         ) : (
-          <div className="text-center p-6 space-y-2 select-none">
+          <div className="text-center p-6 space-y-2">
             <div className="w-16 h-16 rounded-2xl bg-[#16A34A]/20 border border-[#16A34A]/40 flex items-center justify-center text-[#16A34A] mx-auto mb-2">
               <Utensils className="w-8 h-8" />
             </div>
@@ -743,7 +743,7 @@ export const RestaurantDetails: React.FC = () => {
                           className="h-full w-full object-cover group-hover:scale-103 transition-transform" 
                         />
                       ) : (
-                        <div className="flex flex-col items-center justify-center text-center p-3 select-none text-white">
+                        <div className="flex flex-col items-center justify-center text-center p-3 text-white">
                           <div className="w-10 h-10 rounded-xl bg-[#16A34A]/20 border border-[#16A34A]/30 flex items-center justify-center text-[#16A34A] mb-1">
                             <Utensils className="w-5 h-5" />
                           </div>

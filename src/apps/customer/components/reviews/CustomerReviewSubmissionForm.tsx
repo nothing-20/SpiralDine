@@ -484,7 +484,7 @@ export const CustomerReviewSubmissionForm: React.FC<CustomerReviewSubmissionForm
 
       {/* E. ANONYMOUS REVIEW OPTION */}
       <div className="p-4 bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl space-y-2">
-        <label className="flex items-start space-x-2.5 cursor-pointer select-none">
+        <label className="flex items-start space-x-2.5 cursor-pointer">
           <input
             type="checkbox"
             id="anonymous-review-checkbox"

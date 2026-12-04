@@ -1192,20 +1192,20 @@ fun RestaurantMenuScreen(
                             Icon(
                                 imageVector = Icons.Default.ShoppingBag,
                                 contentDescription = "Cart",
-                                tint = SurfaceWhite,
+                                tint = Color.White,
                                 modifier = Modifier.size(20.dp)
                             )
                             Column {
                                 Text(
                                     text = "$totalCartCount items in basket",
                                     fontSize = 11.sp,
-                                    color = SurfaceWhite.copy(alpha = 0.9f)
+                                    color = Color.White.copy(alpha = 0.9f)
                                 )
                                 Text(
                                     text = CurrencyFormatter.formatPrice(totalCartPrice),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = SurfaceWhite
+                                    color = Color.White
                                 )
                             }
                         }
@@ -1218,12 +1218,12 @@ fun RestaurantMenuScreen(
                                 text = "View Cart",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = SurfaceWhite
+                                color = Color.White
                             )
                             Icon(
                                 imageVector = Icons.Default.ArrowForward,
                                 contentDescription = "Proceed",
-                                tint = SurfaceWhite,
+                                tint = Color.White,
                                 modifier = Modifier.size(16.dp)
                             )
                         }

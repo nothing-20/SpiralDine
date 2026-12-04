@@ -111,7 +111,7 @@ export const BannerSkeleton: React.FC = () => {
  */
 export const RestaurantDetailsSkeleton: React.FC = () => {
   return (
-    <div className="space-y-6 text-left max-w-5xl mx-auto pb-16 animate-pulse select-none">
+    <div className="space-y-6 text-left max-w-5xl mx-auto pb-16 animate-pulse">
       {/* Hero Cover Banner Skeleton */}
       <div className="h-60 md:h-72 w-full rounded-3xl bg-[#FFFFFF] border border-[#E5E7EB] relative overflow-hidden p-6 flex flex-col justify-end">
         <div className="space-y-2 max-w-sm">

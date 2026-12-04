@@ -267,7 +267,7 @@ export const CustomerWelcome: React.FC = () => {
   // Render Loader screen
   if (isValidating) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-center select-none antialiased">
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-center antialiased">
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
           <div className="absolute top-[10%] left-[-10%] w-[400px] h-[400px] rounded-full bg-primary/10 blur-[120px]" />
           <div className="absolute bottom-[10%] right-[-10%] w-[300px] h-[300px] rounded-full bg-accent/10 blur-[100px]" />
@@ -325,7 +325,7 @@ export const CustomerWelcome: React.FC = () => {
     const IconComponent = config.icon;
 
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6 text-center select-none antialiased">
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6 text-center antialiased">
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
           <div className="absolute top-[20%] left-[-15%] w-[450px] h-[450px] rounded-full bg-red-500/5 blur-[130px]" />
         </div>
@@ -357,7 +357,7 @@ export const CustomerWelcome: React.FC = () => {
   // Render Success/Activation Page (Sprint 7.1 limit)
   if (sessionCreated || activeSession) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6 text-center select-none antialiased">
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6 text-center antialiased">
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
           <div className="absolute top-[10%] left-[-10%] w-[400px] h-[400px] rounded-full bg-emerald-500/10 blur-[120px]" />
         </div>
@@ -408,7 +408,7 @@ export const CustomerWelcome: React.FC = () => {
   const isCurrentlyOpen = isRestaurantOpen(hours);
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col justify-between text-left relative overflow-hidden select-none antialiased">
+    <div className="min-h-screen bg-slate-950 flex flex-col justify-between text-left relative overflow-hidden antialiased">
       {/* Background Graphic elements */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
         <div className="absolute top-[5%] right-[-10%] w-[450px] h-[450px] rounded-full bg-primary/10 blur-[130px]" />
@@ -547,7 +547,7 @@ export const CustomerWelcome: React.FC = () => {
       </main>
 
       {/* Brand signature */}
-      <footer className="w-full py-4 text-center text-[10px] text-slate-650 z-10 select-none">
+      <footer className="w-full py-4 text-center text-[10px] text-slate-650 z-10">
         <span>Powered by Spiral Dine Core v1.2</span>
       </footer>
 
@@ -557,7 +557,7 @@ export const CustomerWelcome: React.FC = () => {
         onClose={() => setIsAboutOpen(false)}
         title={restaurant?.restaurantName || 'About Us'}
       >
-        <div className="space-y-5 text-left text-xs select-none">
+        <div className="space-y-5 text-left text-xs">
           <div className="space-y-1.5">
             <h4 className="font-bold text-textPearl uppercase text-[10px] tracking-wider text-primary">
               Our Story

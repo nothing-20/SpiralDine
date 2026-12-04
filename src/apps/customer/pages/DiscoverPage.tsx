@@ -451,7 +451,7 @@ const DiscoverPageInner: React.FC = () => {
   const currentCityName = currentLocation?.city || 'Hyderabad';
 
   return (
-    <div className="w-full min-h-[60vh] space-y-6 text-left max-w-6xl mx-auto pb-24 select-none">
+    <div className="w-full min-h-[60vh] space-y-6 text-left max-w-6xl mx-auto pb-24">
       
       {/* 1. Header Bar: Title, Contextual Location Badge & Search Bar */}
       <div className="bg-white border border-[#F0FDF4] rounded-3xl p-6 md:p-8 shadow-xs space-y-6">
@@ -864,7 +864,7 @@ const DiscoverPageInner: React.FC = () => {
                       }}
                     />
                   ) : (
-                    <div className="flex flex-col items-center justify-center text-center p-4 select-none">
+                    <div className="flex flex-col items-center justify-center text-center p-4">
                       <div className="w-12 h-12 rounded-2xl bg-white border border-[#E5E7EB] flex items-center justify-center text-[#16A34A] font-extrabold text-base mb-1 shadow-inner">
                         {(r.name || 'R').charAt(0).toUpperCase()}
                       </div>

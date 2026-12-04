@@ -147,7 +147,7 @@ export const PromotionsCarousel: React.FC<PromotionsCarouselProps> = ({
       </div>
 
       {/* Swipeable Carousel */}
-      <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-2 pt-1 scrollbar-none snap-x snap-mandatory select-none">
+      <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-2 pt-1 scrollbar-none snap-x snap-mandatory">
         {promotions.map((p) => {
           return (
             <div

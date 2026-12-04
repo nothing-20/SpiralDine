@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -295,7 +296,7 @@ fun ItemCustomizationModal(
                                                 Icon(
                                                     imageVector = Icons.Default.Check,
                                                     contentDescription = "Selected",
-                                                    tint = SurfaceWhite,
+                                                    tint = Color.White,
                                                     modifier = Modifier.size(14.dp)
                                                 )
                                             }
@@ -454,7 +455,7 @@ fun ItemCustomizationModal(
                             text = "Add • ${CurrencyFormatter.formatPrice(totalPrice)}",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            color = SurfaceWhite
+                            color = Color.White
                         )
                     }
                 }

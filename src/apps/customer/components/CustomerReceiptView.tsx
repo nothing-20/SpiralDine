@@ -104,7 +104,7 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
 
   if (!order) {
     return (
-      <div className="min-h-screen bg-[#FFFFFF] text-left select-none pb-16">
+      <div className="min-h-screen bg-[#FFFFFF] text-left pb-16">
         <div className="print:hidden">
           <CustomerHeader />
         </div>
@@ -296,7 +296,7 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFFFF] text-left select-none pb-16">
+    <div className="min-h-screen bg-[#FFFFFF] text-left pb-16">
       {/* 1. TOP CUSTOMER HEADER (Hidden when printing) */}
       <div className="print:hidden">
         <CustomerHeader />

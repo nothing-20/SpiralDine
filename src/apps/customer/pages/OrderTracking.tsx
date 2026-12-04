@@ -1255,7 +1255,7 @@ export const OrderTracking: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#FFFFFF] text-left select-none pb-36 sm:pb-24 pb-[calc(7rem+env(safe-area-inset-bottom,0px))]">
+    <div className="min-h-screen bg-[#FFFFFF] text-left pb-36 sm:pb-24 pb-[calc(7rem+env(safe-area-inset-bottom,0px))]">
       
       {/* 1. TOP CUSTOMER NAVIGATION */}
       <CustomerHeader />
