@@ -1,4 +1,4 @@
-import { escapeHtml, sanitizeSafeHttpUrl } from '../../shared/utils/htmlSanitize';
+import { escapeHtml, sanitizeSafeHttpUrl } from '../../shared/utils/htmlSanitize.js';
 
 export const getBaseTemplate = (title: string, bodyContent: string): string => {
   return `
