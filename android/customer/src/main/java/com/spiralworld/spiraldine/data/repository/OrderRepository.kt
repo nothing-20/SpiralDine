@@ -79,8 +79,9 @@ class OrderRepository(
                 val authResult = FirebaseAuth.getInstance().signInAnonymously().await()
                 currentUser = authResult.user
             } catch (authEx: Exception) {
+                android.util.Log.e("OrderRepository", "Guest auth failed before order creation", authEx)
                 return@withContext Result.failure(
-                    IllegalStateException("Authentication required to place secure order: ${authEx.message}")
+                    IllegalStateException("Unable to verify your session. Please check your internet connection and try again.")
                 )
             }
         }

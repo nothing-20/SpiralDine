@@ -11,6 +11,7 @@ import { useCurrency } from '../../../context/CurrencyContext';
 import { useAuth } from '../../../context/AuthContext';
 import { paymentService } from '../../services/paymentService';
 import { SplitBillPanel } from './SplitBillPanel';
+import { getUserFriendlyError } from '../../utils/userFriendlyError';
 import { 
   Receipt, 
   X, 
@@ -321,7 +322,7 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
       } else if (errMsg.includes('permission') || errMsg.includes('PERMISSION_DENIED') || err?.code === 'permission-denied') {
         toast.error('Notice: In accordance with restaurant security rules, payment confirmation requires authorized staff verification.');
       } else {
-        toast.error(errMsg || 'Failed to settle payment.');
+        toast.error(getUserFriendlyError(err, 'Unable to process payment right now. Please try again.'));
       }
     } finally {
       setIsSettling(false);
@@ -452,7 +453,7 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
       }
 
       if (!checkoutResult.success || !checkoutResult.razorpay_payment_id) {
-        toast.error(checkoutResult.error?.message || 'Payment was not completed.');
+        toast.error(getUserFriendlyError(checkoutResult.error, 'Payment was not completed. Please try again.'));
         return;
       }
 
@@ -504,11 +505,11 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
       } else if (verifyRes.status === 'PENDING') {
         toast('Payment is processing. Updates will sync automatically.', { icon: '⏳' });
       } else {
-        toast.error(verifyRes.failureReason || 'Payment was not completed.');
+        toast.error(getUserFriendlyError(verifyRes.failureReason, 'Payment could not be verified. Please try again or pay at the counter.'));
       }
     } catch (err: any) {
       console.error('[CanonicalBillModal] Online payment error:', err);
-      toast.error(err.message || 'Payment initiation failed.');
+      toast.error(getUserFriendlyError(err, 'Unable to start payment right now. Please try again.'));
     } finally {
       setIsOnlinePaying(false);
       setOnlineStatusText(null);

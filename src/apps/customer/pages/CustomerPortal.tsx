@@ -21,6 +21,7 @@ import { customerService } from '../../../shared/services/customerService';
 import { orderService } from '../../../shared/services/orderService';
 import { kotService } from '../../../shared/services/kotService';
 import { generateUniqueOrderId } from '../../../shared/utils/orderUtils';
+import { getUserFriendlyError } from '../../../shared/utils/userFriendlyError';
 import { 
   generateSessionId, 
   getActiveDiningSession, 
@@ -585,7 +586,7 @@ export const CustomerPortal: React.FC = () => {
       }).catch(err => console.warn('[CustomerPortal] Event log failed:', err));
     } catch (err: any) {
       console.error('[CustomerPortal] Place order error:', err);
-      toast.error(err.message || 'Failed to place order. Try again.');
+      toast.error(getUserFriendlyError(err, 'We could not place your order right now. Please try again.'));
     } finally {
       setIsPlacingOrder(false);
     }

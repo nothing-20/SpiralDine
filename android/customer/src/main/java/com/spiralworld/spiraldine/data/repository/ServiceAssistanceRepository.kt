@@ -3,6 +3,7 @@ package com.spiralworld.spiraldine.data.repository
 import com.google.firebase.firestore.FirebaseFirestore
 import com.spiralworld.spiraldine.data.model.DiningSession
 import com.spiralworld.spiraldine.data.model.ServiceRequestRecord
+import com.spiralworld.spiraldine.ui.util.UserFriendlyError
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -144,7 +145,7 @@ class ServiceAssistanceRepository(
 
             return Result.success(record)
         } catch (e: Exception) {
-            val err = e.message ?: "Failed to submit assistance request."
+            val err = UserFriendlyError.from(e, "Unable to send your request right now. Please try again or notify staff.")
             _submissionState.value = ServiceAssistanceState.Error(err)
             return Result.failure(e)
         }

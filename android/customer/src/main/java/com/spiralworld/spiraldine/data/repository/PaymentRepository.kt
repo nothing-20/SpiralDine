@@ -3,6 +3,7 @@ package com.spiralworld.spiraldine.data.repository
 import com.spiralworld.spiraldine.data.model.CustomerUser
 import com.spiralworld.spiraldine.data.model.PaymentOrder
 import com.spiralworld.spiraldine.data.model.PaymentVerification
+import com.spiralworld.spiraldine.ui.util.UserFriendlyError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -235,7 +236,7 @@ class PaymentRepository(
             },
             onFailure = { err ->
                 isPaymentInFlight.set(false)
-                val msg = err.message ?: "Failed to initiate payment."
+                val msg = UserFriendlyError.from(err, "Unable to start payment right now. Please try again.")
                 _uiState.value = PaymentUiState.Failed(msg, orderId)
                 Result.failure(err)
             }
@@ -261,7 +262,10 @@ class PaymentRepository(
 
         if (!result.success || result.razorpayPaymentId.isNullOrBlank()) {
             isPaymentInFlight.set(false)
-            val err = result.errorMessage ?: "Payment checkout was not successful."
+            val err = UserFriendlyError.sanitize(
+                result.errorMessage,
+                "Payment was not completed. Please try again or pay at the counter."
+            )
             _uiState.value = PaymentUiState.Failed(err, orderId)
             return Result.failure(Exception(err))
         }
@@ -286,13 +290,19 @@ class PaymentRepository(
                     _uiState.value = PaymentUiState.Success(verification)
                     Result.success(verification)
                 } else {
-                    val msg = verification.errorMessage ?: "Authoritative payment verification failed on server."
+                    val msg = UserFriendlyError.sanitize(
+                        verification.errorMessage,
+                        "Payment could not be verified right now. Please try again or pay at the counter."
+                    )
                     _uiState.value = PaymentUiState.Failed(msg, orderId)
                     Result.failure(Exception(msg))
                 }
             },
             onFailure = { err ->
-                val msg = err.message ?: "Network error during authoritative payment verification."
+                val msg = UserFriendlyError.from(
+                    err,
+                    "Unable to verify your payment due to a connection issue. Please check with restaurant staff."
+                )
                 _uiState.value = PaymentUiState.Failed(msg, orderId)
                 Result.failure(err)
             }

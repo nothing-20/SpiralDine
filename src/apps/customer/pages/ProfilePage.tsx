@@ -19,6 +19,7 @@ import {
   Globe, ShieldCheck, MessageSquare, AlertTriangle, ChevronDown, ChevronUp
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { getUserFriendlyError } from '../../../shared/utils/userFriendlyError';
 import { useCurrency } from '../../../context/CurrencyContext';
 
 interface IAddress {
@@ -500,7 +501,8 @@ export const ProfilePage: React.FC = () => {
       await authService.resetPassword(user.email);
       toast.success(`Password reset instructions sent to ${user.email}`);
     } catch (err: any) {
-      toast.error(err.message || 'Failed to send password reset email.');
+      console.error('[ProfilePage] Reset password error:', err);
+      toast.error(getUserFriendlyError(err, 'Unable to send password reset instructions. Please try again.'));
     }
   };
 
@@ -524,7 +526,7 @@ export const ProfilePage: React.FC = () => {
       navigate('/customer/login');
     } catch (err: any) {
       console.error(err);
-      toast.error(err.message || 'Please sign in again before deleting your account.');
+      toast.error(getUserFriendlyError(err, 'For your security, please sign in again before deleting your account.'));
     }
   };
 

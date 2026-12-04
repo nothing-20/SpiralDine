@@ -8,6 +8,7 @@ import {
   normalizeBillItemEntries
 } from '../../utils/billSplitUtils';
 import { billingService } from '../../services/billingService';
+import { getUserFriendlyError } from '../../utils/userFriendlyError';
 import { Users, ListChecks, DollarSign, Armchair, RotateCcw, CheckCircle2, Clock, Sparkles } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -96,7 +97,7 @@ export const SplitBillPanel: React.FC<SplitBillPanelProps> = ({
       toast.success(`Applied ${type.replace('_', ' ').toLowerCase()} split (${splits.length} shares)`);
     } catch (err: any) {
       console.error('[SplitBillPanel] Failed applying split:', err);
-      toast.error(err?.message || 'Unable to apply split right now.');
+      toast.error(getUserFriendlyError(err, 'Unable to apply split right now.'));
     } finally {
       setIsSaving(false);
     }
@@ -112,7 +113,7 @@ export const SplitBillPanel: React.FC<SplitBillPanelProps> = ({
       setEditorMode(null);
       toast.success('Reset to Single Bill');
     } catch (err: any) {
-      toast.error(err?.message || 'Unable to clear split.');
+      toast.error(getUserFriendlyError(err, 'Unable to clear split right now.'));
     } finally {
       setIsSaving(false);
     }
@@ -123,7 +124,7 @@ export const SplitBillPanel: React.FC<SplitBillPanelProps> = ({
       const splits = calculateEqualSplit(billId, totalCents, count);
       await commitSplit('EQUAL', splits);
     } catch (err: any) {
-      toast.error(err?.message || 'Equal split failed');
+      toast.error(getUserFriendlyError(err, 'Unable to calculate equal split.'));
     }
   };
 
@@ -132,7 +133,7 @@ export const SplitBillPanel: React.FC<SplitBillPanelProps> = ({
       const splits = calculateItemWiseSplit(bill, itemToGuestIdx);
       await commitSplit('BY_ITEM', splits);
     } catch (err: any) {
-      toast.error(err?.message || 'Assign items across at least 2 guests');
+      toast.error(getUserFriendlyError(err, 'Please assign items across at least 2 guests.'));
     }
   };
 
@@ -141,7 +142,7 @@ export const SplitBillPanel: React.FC<SplitBillPanelProps> = ({
       const splits = calculateCustomAmountSplit(billId, totalCents, customAmountsCents);
       await commitSplit('CUSTOM_AMOUNT', splits);
     } catch (err: any) {
-      toast.error(err?.message || 'Custom split validation failed');
+      toast.error(getUserFriendlyError(err, 'Please check custom amounts match the bill total.'));
     }
   };
 
@@ -150,7 +151,7 @@ export const SplitBillPanel: React.FC<SplitBillPanelProps> = ({
       const splits = calculateSeatWiseSplit(bill, seatByItemKey);
       await commitSplit('BY_SEAT', splits);
     } catch (err: any) {
-      toast.error(err?.message || 'Assign items to at least 2 distinct seats');
+      toast.error(getUserFriendlyError(err, 'Please assign items to at least 2 distinct seats.'));
     }
   };
 

@@ -11,6 +11,7 @@ import { zodResolver } from '../../../utils/zodResolver';
 import { useToastStore } from '../../../components/ui/Toast/Toast';
 import { cn } from '../../../utils/cn';
 import { resolveAuthenticatedUser } from '../../../shared/services/roleResolver';
+import { getUserFriendlyError } from '../../../shared/utils/userFriendlyError';
 
 // Decorative food imagery
 import leftPlateImg from '../../../assets/left_food_plate.png';
@@ -260,8 +261,8 @@ export const CustomerLogin: React.FC = () => {
         friendlyError = 'Security verification failed. Please try again.';
         // Reset verifier cleanly so subsequent attempt gets a fresh challenge
         recaptchaManagerRef.current?.destroy();
-      } else if (err.message) {
-        friendlyError = err.message;
+      } else {
+        friendlyError = getUserFriendlyError(err, 'Failed to send OTP. Please check your network and try again.');
       }
 
       setPhoneError(friendlyError);
@@ -384,8 +385,8 @@ export const CustomerLogin: React.FC = () => {
         friendlyError = 'Network error. Please check your internet connection and try again.';
       } else if (err.code === 'auth/credential-already-in-use') {
         friendlyError = 'This phone number is already registered to another account.';
-      } else if (err.message) {
-        friendlyError = err.message;
+      } else {
+        friendlyError = getUserFriendlyError(err, 'Failed to verify OTP. Please try again.');
       }
       setPhoneError(friendlyError);
       addToast(friendlyError, 'error');
@@ -458,7 +459,7 @@ export const CustomerLogin: React.FC = () => {
         setIsSubmittingEmail(false);
         return;
       }
-      let errMsg = e.message || 'Login failed. Please verify credentials.';
+      let errMsg = getUserFriendlyError(e, 'Unable to sign in. Please verify your email and password.');
       let isNotFound = false;
 
       if (e.code === 'auth/user-not-found' || e.message?.toLowerCase().includes('user not found')) {
@@ -469,6 +470,8 @@ export const CustomerLogin: React.FC = () => {
       } else if (e.code === 'auth/invalid-credential') {
         errMsg = 'Account not found or invalid credentials.';
         isNotFound = true;
+      } else if (e.code === 'auth/too-many-requests') {
+        errMsg = 'Too many attempts. Please wait a moment and try again.';
       } else if (e.code === 'auth/network-request-failed') {
         errMsg = 'Network error. Please check your connection.';
       }

@@ -1,10 +1,12 @@
 package com.spiralworld.spiraldine.data.repository
 
 import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
@@ -14,6 +16,7 @@ import com.google.firebase.firestore.SetOptions
 import com.spiralworld.spiraldine.data.model.CustomerProfile
 import com.spiralworld.spiraldine.data.model.CustomerUser
 import com.spiralworld.spiraldine.data.model.defaultNotificationPreferences
+import com.spiralworld.spiraldine.ui.util.UserFriendlyError
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -214,7 +217,7 @@ class AuthRepository(
             )
             Result.success(profile)
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(mapAuthException(e))
         }
     }
 
@@ -292,7 +295,7 @@ class AuthRepository(
             ).await()
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(mapAuthException(e))
         }
     }
 
@@ -309,7 +312,7 @@ class AuthRepository(
             ).await()
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(mapAuthException(e))
         }
     }
 
@@ -328,7 +331,7 @@ class AuthRepository(
             ).await()
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(mapAuthException(e))
         }
     }
 
@@ -398,9 +401,13 @@ class AuthRepository(
                 IllegalArgumentException("Invalid email format or incorrect password.")
             is FirebaseAuthInvalidUserException ->
                 IllegalArgumentException("No account found with this email. Please register first.")
+            is FirebaseAuthRecentLoginRequiredException ->
+                IllegalStateException("For your security, please sign in again before completing this action.")
+            is FirebaseTooManyRequestsException ->
+                IllegalStateException("Too many attempts right now. Please wait a moment and try again.")
             is FirebaseNetworkException ->
                 java.io.IOException("Network connection unavailable. Please check your internet connection.")
-            else -> e
+            else -> IllegalStateException(UserFriendlyError.from(e))
         }
     }
 

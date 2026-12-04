@@ -7,6 +7,7 @@ import { collection, query, onSnapshot, getDoc, doc } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
 import toast from 'react-hot-toast';
 import QrScannerModal from '../components/QrScannerModal';
+import ErrorBoundary from '../feedback/ErrorBoundary';
 
 interface INotification {
   id: string;
@@ -356,7 +357,12 @@ export const CustomerLayout: React.FC = () => {
       </header>
 
       <main className="flex-1 overflow-x-hidden px-3 sm:px-4 pt-3 sm:pt-4 pb-24 md:pb-8 md:px-8 relative bg-[#FFFFFF] w-full max-w-7xl mx-auto z-10 min-w-0">
-        <Outlet />
+        <ErrorBoundary
+          fallbackTitle="Unable to display this page"
+          fallbackSubtitle="We ran into a temporary issue loading this screen. Please tap Try Again or head back to Home."
+        >
+          <Outlet />
+        </ErrorBoundary>
       </main>
 
       {/* MOBILE BOTTOM NAVIGATION BAR (md:hidden) WITH 5 PRESERVED DESTINATIONS AND CENTERED SCAN QR BUTTON */}

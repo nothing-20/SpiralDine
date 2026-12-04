@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.spiralworld.spiraldine.data.model.*
 import com.spiralworld.spiraldine.data.repository.*
 import com.spiralworld.spiraldine.theme.*
+import com.spiralworld.spiraldine.ui.util.UserFriendlyError
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -2460,7 +2461,10 @@ private fun HelpSupportSubView(
                                     description = ""
                                     refId = ""
                                 } else {
-                                    submitError = res?.exceptionOrNull()?.message ?: "Failed to submit ticket."
+                                    submitError = UserFriendlyError.from(
+                                        res?.exceptionOrNull(),
+                                        "Unable to submit your support request right now. Please try again."
+                                    )
                                 }
                             }
                         },

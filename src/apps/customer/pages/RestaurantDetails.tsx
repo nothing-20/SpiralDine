@@ -16,6 +16,7 @@ import {
   Sparkles, Tag
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { getUserFriendlyError } from '../../../shared/utils/userFriendlyError';
 import { IPromotion } from '../../../shared/domain/promotions/types';
 import { promotionService, isPromotionActive } from '../../../shared/services/promotionEngine';
 import TableSelectionModal, { ITableData } from '../components/TableSelectionModal';
@@ -262,8 +263,9 @@ export const RestaurantDetails: React.FC = () => {
               }
             },
             (err) => {
+              console.error('[RestaurantDetails] Details load error:', err);
               if (isMounted) {
-                setLoadError(err.message || 'Unable to load restaurant details.');
+                setLoadError(getUserFriendlyError(err, 'Unable to load restaurant details. Please check your connection and try again.'));
                 setIsLoading(false);
               }
             }
@@ -271,8 +273,9 @@ export const RestaurantDetails: React.FC = () => {
         }
       },
       (err) => {
+        console.error('[RestaurantDetails] Listener error:', err);
         if (isMounted) {
-          setLoadError(err.message || 'Unable to load restaurant details.');
+          setLoadError(getUserFriendlyError(err, 'Unable to load restaurant details. Please check your connection and try again.'));
           setIsLoading(false);
         }
       }

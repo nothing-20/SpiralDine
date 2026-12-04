@@ -62,6 +62,7 @@ import com.spiralworld.spiraldine.theme.SurfaceMuted
 import com.spiralworld.spiraldine.theme.SurfaceWhite
 import com.spiralworld.spiraldine.theme.TextPrimary
 import com.spiralworld.spiraldine.theme.TextSecondary
+import com.spiralworld.spiraldine.ui.util.UserFriendlyError
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -417,7 +418,10 @@ fun CustomerReviewModal(
                                     isSubmittedSuccess = true
                                     onReviewSubmitted(record)
                                 } else {
-                                    submitError = res.exceptionOrNull()?.message ?: "Failed to submit review."
+                                    submitError = UserFriendlyError.from(
+                                        res.exceptionOrNull(),
+                                        "Unable to submit your review right now. Please try again."
+                                    )
                                 }
                             }
                         }

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { useNavigate, Link } from 'react-router-dom';
 import { authService } from '../../../services/authService';
 import { zodResolver } from '../../../utils/zodResolver';
+import { getUserFriendlyError } from '../../../shared/utils/userFriendlyError';
 
 // UI Kit components
 import Card from '../../../components/ui/Card/Card';
@@ -49,7 +50,7 @@ export const CustomerRegister: React.FC = () => {
       navigate('/customer/restaurants');
     } catch (e: any) {
       console.error(e);
-      let msg = e.message || 'Registration failed. Please try again.';
+      let msg = getUserFriendlyError(e, 'Registration failed. Please try again.');
       if (e.code === 'auth/email-already-in-use') {
         msg = 'Email already exists. If you have an account, please sign in.';
       } else if (e.code === 'auth/weak-password') {

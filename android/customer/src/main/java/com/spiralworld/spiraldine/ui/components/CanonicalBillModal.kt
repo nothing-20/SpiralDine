@@ -37,6 +37,7 @@ import com.spiralworld.spiraldine.data.model.ServiceRequestRecord
 import com.spiralworld.spiraldine.data.repository.CurrencyFormatter
 import com.spiralworld.spiraldine.data.repository.OrderRepository
 import com.spiralworld.spiraldine.theme.*
+import com.spiralworld.spiraldine.ui.util.UserFriendlyError
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToLong
@@ -663,7 +664,10 @@ fun CanonicalBillModal(
                                             if (res.isSuccess) {
                                                 actionMessage = "Staff notified! Server will collect cash at Table #${order.tableNumber}."
                                             } else {
-                                                actionMessage = "Failed to send cash request: ${res.exceptionOrNull()?.message}"
+                                                actionMessage = UserFriendlyError.from(
+                                                    res.exceptionOrNull(),
+                                                    "Unable to send cash payment request right now. Please notify your server."
+                                                )
                                             }
                                         }
                                     },

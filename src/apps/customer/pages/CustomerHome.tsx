@@ -15,6 +15,7 @@ import { isPromotionActive } from '../../../shared/services/promotionEngine';
 import { isOrderActive } from '../../../shared/utils/orderUtils';
 import { formatPrice, getCurrencySymbol } from '../../../shared/utils/format';
 import { tableService } from '../../../shared/services/tableService';
+import { getUserFriendlyError } from '../../../shared/utils/userFriendlyError';
 import QrScannerModal from '../../../shared/ui/components/QrScannerModal';
 import rightPlateImg from '../../../assets/right_food_plate.png';
 import { RestaurantCardSkeleton, MenuItemSkeleton } from '../components/CustomerSkeletons';
@@ -233,7 +234,7 @@ export const CustomerHome: React.FC = () => {
       toast.success(`Left Table #${targetTable}. Thank you for dining!`);
     } catch (err: any) {
       console.error('[CustomerHome] Leave table error:', err);
-      toast.error(err?.message || 'Failed to release table. Please try again.');
+      toast.error(getUserFriendlyError(err, 'Unable to release your table right now. Please try again.'));
     } finally {
       setIsLeavingTable(false);
     }

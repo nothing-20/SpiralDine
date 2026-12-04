@@ -79,6 +79,7 @@ import com.spiralworld.spiraldine.theme.PrimaryGreen
 import com.spiralworld.spiraldine.theme.PrimaryText
 import com.spiralworld.spiraldine.theme.SecondaryText
 import com.spiralworld.spiraldine.theme.TerracottaAccent
+import com.spiralworld.spiraldine.ui.util.UserFriendlyError
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -642,7 +643,12 @@ fun BookingScreen(
                                                         if (cancelRes.isSuccess) {
                                                             onToast("Reservation #${res.bookingId} cancelled.")
                                                         } else {
-                                                            onToast("Cancellation failed: ${cancelRes.exceptionOrNull()?.message}")
+                                                            onToast(
+                                                                UserFriendlyError.from(
+                                                                    cancelRes.exceptionOrNull(),
+                                                                    "Unable to cancel this reservation right now. Please try again."
+                                                                )
+                                                            )
                                                         }
                                                     }
                                                 }
@@ -1246,7 +1252,12 @@ fun BookingScreen(
                                 confirmedReservation = res.getOrNull()
                                 onToast("Reservation confirmed successfully!")
                             } else {
-                                onToast(res.exceptionOrNull()?.message ?: "Reservation failed. Please try another table.")
+                                onToast(
+                                    UserFriendlyError.from(
+                                        res.exceptionOrNull(),
+                                        "Unable to complete your reservation right now. Please try another table or time."
+                                    )
+                                )
                             }
                         }
                     },

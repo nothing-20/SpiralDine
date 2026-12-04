@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useToastStore } from '../../../components/ui/Toast/Toast';
+import { getUserFriendlyError } from '../../../shared/utils/userFriendlyError';
 
 const showFeedback = (msg: string, type: 'success' | 'error') => {
   if (type === 'success') {
@@ -733,7 +734,10 @@ export const TableBooking: React.FC = () => {
       setModifyingBookingId('');
     } catch (e: any) {
       console.error('[TableBooking] Error submitting reservation:', e);
-      showFeedback(e?.message || 'Failed to register reservation details. Please try again.', 'error');
+      showFeedback(
+        getUserFriendlyError(e, 'Unable to confirm your reservation right now. Please try again.'),
+        'error'
+      );
     } finally {
       setIsSubmitting(false);
     }

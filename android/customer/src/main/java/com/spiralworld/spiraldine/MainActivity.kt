@@ -46,6 +46,7 @@ import com.spiralworld.spiraldine.ui.screens.ProfileScreen
 import com.spiralworld.spiraldine.ui.screens.QrScannerScreen
 import com.spiralworld.spiraldine.ui.screens.RestaurantMenuScreen
 import com.spiralworld.spiraldine.ui.screens.SplashScreen
+import com.spiralworld.spiraldine.ui.util.UserFriendlyError
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
@@ -345,7 +346,12 @@ fun MainAppContent(
                 activeRestaurant = rest
                 showToast("Welcome to Table #${initialDeepLink.tableNumber} at ${rest.name}")
             } else {
-                showToast("Table validation: ${validation.exceptionOrNull()?.message}")
+                showToast(
+                    UserFriendlyError.from(
+                        validation.exceptionOrNull(),
+                        "Unable to verify this table right now. Please try again or ask staff."
+                    )
+                )
             }
         }
     }
@@ -507,7 +513,7 @@ fun MainAppContent(
                                 if (res.isSuccess) {
                                     showToast("Coupon ${promo.effectiveCode} applied!")
                                 } else {
-                                    showToast(res.exceptionOrNull()?.message ?: "Coupon not applicable")
+                                    showToast(UserFriendlyError.from(res.exceptionOrNull(), "This coupon is not applicable to your order."))
                                 }
                             },
                             onCuisineClick = { c ->
@@ -534,7 +540,7 @@ fun MainAppContent(
                                         activeRestaurant = null
                                         showToast("Left Table #${session.tableNumber}. Thank you for dining!")
                                     } else {
-                                        showToast(res.exceptionOrNull()?.message ?: "Could not leave table.")
+                                        showToast(UserFriendlyError.from(res.exceptionOrNull(), "Could not leave the table right now. Please try again."))
                                     }
                                 }
                             },
@@ -580,7 +586,12 @@ fun MainAppContent(
                                         currentTab = NavDestination.HOME
                                         showToast("Checked in to Table #$tableNumber at ${r.name}")
                                     } else {
-                                        showToast("Table check-in failed: ${validation.exceptionOrNull()?.message}")
+                                        showToast(
+                                            UserFriendlyError.from(
+                                                validation.exceptionOrNull(),
+                                                "Unable to check in to this table. Please scan again or ask staff."
+                                            )
+                                        )
                                     }
                                 }
                             },
@@ -631,7 +642,7 @@ fun MainAppContent(
                                     if (res.isSuccess) {
                                         showToast("Signed in as ${res.getOrNull()?.email}")
                                     } else {
-                                        showToast("Sign in failed: ${res.exceptionOrNull()?.message}")
+                                        showToast(UserFriendlyError.from(res.exceptionOrNull(), "Unable to sign in. Please check your email and password."))
                                     }
                                 }
                             },
@@ -641,7 +652,7 @@ fun MainAppContent(
                                     if (res.isSuccess) {
                                         showToast("Account created successfully!")
                                     } else {
-                                        showToast("Registration failed: ${res.exceptionOrNull()?.message}")
+                                        showToast(UserFriendlyError.from(res.exceptionOrNull(), "Unable to create your account right now. Please try again."))
                                     }
                                 }
                             },
@@ -651,7 +662,7 @@ fun MainAppContent(
                                     if (res.isSuccess) {
                                         showToast("Account successfully linked! Order history preserved.")
                                     } else {
-                                        showToast("Linking failed: ${res.exceptionOrNull()?.message}")
+                                        showToast(UserFriendlyError.from(res.exceptionOrNull(), "Unable to link your account right now. Please try again."))
                                     }
                                 }
                             },
@@ -661,7 +672,7 @@ fun MainAppContent(
                                     if (res.isSuccess) {
                                         showToast("Profile updated successfully!")
                                     } else {
-                                        showToast("Update failed: ${res.exceptionOrNull()?.message}")
+                                        showToast(UserFriendlyError.from(res.exceptionOrNull(), "Unable to update your profile right now. Please try again."))
                                     }
                                 }
                             },
@@ -671,7 +682,7 @@ fun MainAppContent(
                                     if (res.isSuccess) {
                                         showToast("Dining preferences saved!")
                                     } else {
-                                        showToast("Failed to save dining preferences: ${res.exceptionOrNull()?.message}")
+                                        showToast(UserFriendlyError.from(res.exceptionOrNull(), "Unable to save dining preferences right now. Please try again."))
                                     }
                                 }
                             },
@@ -694,7 +705,7 @@ fun MainAppContent(
                                     if (res.isSuccess) {
                                         showToast("Password reset email sent to $email")
                                     } else {
-                                        showToast("Reset failed: ${res.exceptionOrNull()?.message}")
+                                        showToast(UserFriendlyError.from(res.exceptionOrNull(), "Unable to send password reset email. Please try again."))
                                     }
                                 }
                             },
@@ -707,7 +718,7 @@ fun MainAppContent(
                                         cartRepository.clearCart()
                                         authRepository.signInAnonymously()
                                     } else {
-                                        showToast("Account deletion failed: ${res.exceptionOrNull()?.message}")
+                                        showToast(UserFriendlyError.from(res.exceptionOrNull(), "Please sign in again before deleting your account."))
                                     }
                                 }
                             },
@@ -782,7 +793,7 @@ fun MainAppContent(
                             if (res.isSuccess) {
                                 showToast("Coupon ${promo.effectiveCode} applied!")
                             } else {
-                                showToast(res.exceptionOrNull()?.message ?: "Coupon not applicable")
+                                showToast(UserFriendlyError.from(res.exceptionOrNull(), "This coupon is not applicable to your order."))
                             }
                         },
                         reviewRepository = reviewRepository,
@@ -835,7 +846,7 @@ fun MainAppContent(
                                 if (res.isSuccess) {
                                     showToast("Coupon ${promo.effectiveCode} applied! Savings: ${com.spiralworld.spiraldine.data.repository.CurrencyFormatter.formatPrice(res.getOrNull() ?: 0.0)}")
                                 } else {
-                                    showToast(res.exceptionOrNull()?.message ?: "Coupon not applicable")
+                                    showToast(UserFriendlyError.from(res.exceptionOrNull(), "This coupon is not applicable to your order."))
                                 }
                             } else {
                                 showToast("Coupon code '$code' not found or invalid.")
@@ -901,7 +912,7 @@ fun MainAppContent(
                                     currentTab = NavDestination.ORDERS
                                     showToast("Order #${order.orderId} placed successfully!")
                                 } else {
-                                    showToast("Order placement failed: ${res.exceptionOrNull()?.message}")
+                                    showToast(UserFriendlyError.from(res.exceptionOrNull(), "We couldn't place your order right now. Please try again."))
                                 }
                             }
                         }
@@ -1154,7 +1165,12 @@ fun MainAppContent(
                             activeRestaurant = targetRest
                             showToast("Welcome to ${selectedTable.displayLabel} at ${targetRest.name}")
                         } else {
-                            showToast("Table validation: ${validation.exceptionOrNull()?.message}")
+                            showToast(
+                                UserFriendlyError.from(
+                                    validation.exceptionOrNull(),
+                                    "Unable to verify this table right now. Please try another table or ask staff."
+                                )
+                            )
                         }
                     }
                 }

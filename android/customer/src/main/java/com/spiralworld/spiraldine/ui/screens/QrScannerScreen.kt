@@ -70,6 +70,7 @@ import com.spiralworld.spiraldine.theme.SpiralDineOrange
 import com.spiralworld.spiraldine.theme.SurfaceWhite
 import com.spiralworld.spiraldine.theme.TextPrimary
 import com.spiralworld.spiraldine.theme.TextSecondary
+import com.spiralworld.spiraldine.ui.util.UserFriendlyError
 import java.util.concurrent.Executors
 
 @Composable
@@ -207,7 +208,11 @@ fun QrScannerScreen(
                                 isTorchOn = (state == androidx.camera.core.TorchState.ON)
                             }
                         } catch (e: Exception) {
-                            errorMessage = "Unable to initialize camera scanner: ${e.message}"
+                            android.util.Log.e("QrScannerScreen", "Camera initialization failure", e)
+                            errorMessage = UserFriendlyError.from(
+                                e,
+                                "Unable to start the camera scanner. Please check camera permissions or enter your table code manually."
+                            )
                         }
                     }, ContextCompat.getMainExecutor(ctx))
 
