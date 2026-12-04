@@ -439,12 +439,6 @@ fun MainAppContent(
     val appliedPromotion by cartRepository.appliedPromotion.collectAsState()
     val cartPricing = remember(cartItems, appliedPromotion, benefitRefreshTick) { cartRepository.getPricing() }
 
-    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
-    val resolvedDarkTheme = when (userProfile?.theme?.lowercase()) {
-        "dark" -> true
-        "light" -> false
-        else -> systemDark
-    }
     val fontScaleMultiplier = when (userProfile?.textSize?.lowercase()) {
         "small" -> 0.92f
         "large" -> 1.15f
@@ -452,7 +446,7 @@ fun MainAppContent(
     }
     val currentDensity = androidx.compose.ui.platform.LocalDensity.current
 
-    SpiralDineTheme(darkTheme = resolvedDarkTheme) {
+    SpiralDineTheme {
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
                 density = currentDensity.density,

@@ -626,7 +626,7 @@ fun ProfileScreen(
                             icon = Icons.Default.Settings,
                             iconTint = Color(0xFF546E7A),
                             title = "Settings",
-                            subtitle = "Theme, language, notifications & privacy",
+                            subtitle = "Language, text size, notifications & privacy",
                             onClick = { currentSubSection = "settings" }
                         )
                     }
@@ -1965,7 +1965,6 @@ private fun SettingsSubView(
     onShowAccessibility: () -> Unit = {},
     onShowDelete: () -> Unit
 ) {
-    var selectedTheme by remember(profile) { mutableStateOf(profile?.theme ?: "System") }
     var selectedLang by remember(profile) { mutableStateOf(profile?.language ?: "English") }
     var selectedTextSize by remember(profile) { mutableStateOf(profile?.textSize ?: "Medium") }
 
@@ -1992,21 +1991,6 @@ private fun SettingsSubView(
                 colors = CardDefaults.cardColors(containerColor = SurfaceWhite)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    // Theme selection
-                    Text("Theme", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("System", "Light", "Dark").forEach { t ->
-                            FilterChip(
-                                selected = selectedTheme == t,
-                                onClick = {
-                                    selectedTheme = t
-                                    onUpdateAppPrefs(t, selectedLang, selectedTextSize)
-                                },
-                                label = { Text(t, fontSize = 12.sp) }
-                            )
-                        }
-                    }
-
                     // Language
                     Text("Language", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2015,7 +1999,7 @@ private fun SettingsSubView(
                                 selected = selectedLang == l,
                                 onClick = {
                                     selectedLang = l
-                                    onUpdateAppPrefs(selectedTheme, l, selectedTextSize)
+                                    onUpdateAppPrefs("Light", l, selectedTextSize)
                                 },
                                 label = { Text(l, fontSize = 12.sp) }
                             )
@@ -2030,7 +2014,7 @@ private fun SettingsSubView(
                                 selected = selectedTextSize == s,
                                 onClick = {
                                     selectedTextSize = s
-                                    onUpdateAppPrefs(selectedTheme, selectedLang, s)
+                                    onUpdateAppPrefs("Light", selectedLang, s)
                                 },
                                 label = { Text(s, fontSize = 12.sp) }
                             )
