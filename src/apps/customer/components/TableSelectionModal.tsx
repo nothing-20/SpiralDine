@@ -228,23 +228,23 @@ export const TableSelectionModal: React.FC<TableSelectionModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div 
-        className="relative w-full max-w-lg bg-[#FCFAF7] border border-[#E5DCD5] rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        className="relative w-full max-w-lg bg-[#FFFFFF] border border-[#E5E7EB] rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-6 pb-4 border-b border-[#E5DCD5]/70 bg-white">
+        <div className="p-6 pb-4 border-b border-[#E5E7EB]/70 bg-white">
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-1">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#FFF8F2] border border-[#E5DCD5] text-[11px] font-extrabold text-[#C85A3F]">
-                <Coffee className="w-3 h-3 text-[#C85A3F]" />
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E5E7EB] text-[11px] font-extrabold text-[#16A34A]">
+                <Coffee className="w-3 h-3 text-[#16A34A]" />
                 <span>Dine-In Seating</span>
               </div>
-              <h2 className="text-xl md:text-2xl font-display font-extrabold text-[#202124] tracking-tight">
+              <h2 className="text-xl md:text-2xl font-display font-extrabold text-[#111827] tracking-tight">
                 Where are you dining?
               </h2>
-              <p className="text-xs text-[#756B64]">
+              <p className="text-xs text-[#6B7280]">
                 {restaurantName ? (
-                  <>At <strong className="text-[#202124]">{restaurantName}</strong> — select the table you're sitting at to continue.</>
+                  <>At <strong className="text-[#111827]">{restaurantName}</strong> — select the table you're sitting at to continue.</>
                 ) : (
                   'Select the table you\'re sitting at to continue.'
                 )}
@@ -253,7 +253,7 @@ export const TableSelectionModal: React.FC<TableSelectionModalProps> = ({
 
             <button
               onClick={onClose}
-              className="w-9 h-9 rounded-full bg-[#F3E8DF]/60 hover:bg-[#E5DCD5] text-[#202124] flex items-center justify-center transition-all cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-full bg-[#F0FDF4]/60 hover:bg-[#E5E7EB] text-[#111827] flex items-center justify-center transition-all cursor-pointer shrink-0"
               aria-label="Close"
             >
               <X className="w-4 h-4" />
@@ -265,36 +265,36 @@ export const TableSelectionModal: React.FC<TableSelectionModalProps> = ({
         <div className="p-6 overflow-y-auto flex-1 space-y-4">
           {isLoading ? (
             <div className="py-12 flex flex-col items-center justify-center space-y-3 text-center">
-              <RefreshCw className="w-8 h-8 text-[#C85A3F] animate-spin" />
-              <p className="text-xs font-bold text-[#756B64]">Finding available tables...</p>
+              <RefreshCw className="w-8 h-8 text-[#16A34A] animate-spin" />
+              <p className="text-xs font-bold text-[#6B7280]">Finding available tables...</p>
             </div>
           ) : error ? (
             <div className="py-10 px-4 bg-rose-50/60 border border-rose-200/80 rounded-2xl text-center space-y-3">
               <AlertCircle className="w-8 h-8 text-rose-500 mx-auto" />
               <div className="space-y-1">
-                <p className="text-sm font-extrabold text-[#202124]">{error}</p>
-                <p className="text-xs text-[#756B64]">Please check your connection and try again.</p>
+                <p className="text-sm font-extrabold text-[#111827]">{error}</p>
+                <p className="text-xs text-[#6B7280]">Please check your connection and try again.</p>
               </div>
               <button
                 onClick={() => setReloadKey(k => k + 1)}
-                className="px-4 py-2 bg-[#C85A3F] hover:bg-[#A94332] text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer inline-flex items-center gap-1.5"
+                className="px-4 py-2 bg-[#16A34A] hover:bg-[#166534] text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer inline-flex items-center gap-1.5"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Try Again</span>
               </button>
             </div>
           ) : tables.length === 0 ? (
-            <div className="py-12 px-6 bg-white border border-[#E5DCD5] rounded-2xl text-center space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-[#F3E8DF] flex items-center justify-center mx-auto text-[#C85A3F]">
+            <div className="py-12 px-6 bg-white border border-[#E5E7EB] rounded-2xl text-center space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-[#F0FDF4] flex items-center justify-center mx-auto text-[#16A34A]">
                 <Layers className="w-6 h-6" />
               </div>
               <div className="space-y-1 max-w-sm mx-auto">
-                <h3 className="text-sm font-extrabold text-[#202124]">
+                <h3 className="text-sm font-extrabold text-[#111827]">
                   {totalConfiguredTables > 0 
                     ? 'All tables are currently occupied or being cleaned.' 
                     : 'No tables are currently configured for this restaurant.'}
                 </h3>
-                <p className="text-xs text-[#756B64] leading-relaxed">
+                <p className="text-xs text-[#6B7280] leading-relaxed">
                   {totalConfiguredTables > 0
                     ? 'Please ask our floor staff for seating or check back in a few minutes.'
                     : 'Please ask restaurant staff for assistance.'}
@@ -303,8 +303,8 @@ export const TableSelectionModal: React.FC<TableSelectionModalProps> = ({
             </div>
           ) : (
             <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs text-[#756B64] px-1 font-semibold">
-                <span className="font-bold text-[#202124]">All Tables ({tables.length})</span>
+              <div className="flex items-center justify-between text-xs text-[#6B7280] px-1 font-semibold">
+                <span className="font-bold text-[#111827]">All Tables ({tables.length})</span>
                 <div className="flex items-center gap-1.5 text-[11px]">
                   <span className="inline-flex items-center gap-1 text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 font-bold">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
@@ -333,43 +333,43 @@ export const TableSelectionModal: React.FC<TableSelectionModalProps> = ({
                       onClick={() => setSelectedTable(table)}
                       className={`relative p-4 rounded-2xl border text-left transition-all flex flex-col justify-between gap-2.5 cursor-pointer group ${
                         isSelected
-                          ? 'bg-[#FFF8F2] border-[#C85A3F] ring-2 ring-[#C85A3F]/30 shadow-md'
+                          ? 'bg-[#FFFFFF] border-[#16A34A] ring-2 ring-[#16A34A]/30 shadow-md'
                           : isOccupied
                           ? 'bg-amber-50/20 border-amber-200/90 hover:border-amber-400 hover:bg-amber-50/40'
                           : isCleaning
                           ? 'bg-slate-50 border-slate-200 hover:border-slate-300'
-                          : 'bg-white border-[#E5DCD5] hover:border-[#C85A3F]/50 hover:bg-[#FCFAF7]'
+                          : 'bg-white border-[#E5E7EB] hover:border-[#16A34A]/50 hover:bg-[#FFFFFF]'
                       }`}
                     >
                       {/* Top Row: Title + Selected Checkmark */}
                       <div className="flex items-start justify-between gap-1">
                         <div className="min-w-0">
-                          <span className="block text-sm font-black text-[#202124] group-hover:text-[#C85A3F] transition-colors truncate">
+                          <span className="block text-sm font-black text-[#111827] group-hover:text-[#16A34A] transition-colors truncate">
                             {table.tableName || `Table ${table.tableNumber}`}
                           </span>
                           {table.section && (
-                            <span className="text-[10px] font-semibold text-[#756B64] block truncate">
+                            <span className="text-[10px] font-semibold text-[#6B7280] block truncate">
                               {table.section}
                             </span>
                           )}
                         </div>
 
                         {isSelected && (
-                          <div className="w-5 h-5 rounded-full bg-[#C85A3F] text-white flex items-center justify-center shrink-0 shadow-xs">
+                          <div className="w-5 h-5 rounded-full bg-[#16A34A] text-white flex items-center justify-center shrink-0 shadow-xs">
                             <Check className="w-3 h-3 stroke-[3]" />
                           </div>
                         )}
                       </div>
 
                       {/* Bottom Row: Capacity + Status Badge */}
-                      <div className="flex items-center justify-between gap-1 text-[11px] pt-1.5 border-t border-[#E5DCD5]/60">
+                      <div className="flex items-center justify-between gap-1 text-[11px] pt-1.5 border-t border-[#E5E7EB]/60">
                         {table.capacity ? (
-                          <span className="inline-flex items-center gap-1 text-[#756B64] font-medium">
-                            <Users className="w-3 h-3 text-[#756B64]/70" />
+                          <span className="inline-flex items-center gap-1 text-[#6B7280] font-medium">
+                            <Users className="w-3 h-3 text-[#6B7280]/70" />
                             <span>{table.capacity}p</span>
                           </span>
                         ) : (
-                          <span className="text-[10px] text-[#756B64]/70">Dine-in</span>
+                          <span className="text-[10px] text-[#6B7280]/70">Dine-in</span>
                         )}
 
                         <span className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider flex items-center gap-1 shrink-0 ${
@@ -394,11 +394,11 @@ export const TableSelectionModal: React.FC<TableSelectionModalProps> = ({
         </div>
 
         {/* Footer CTA */}
-        <div className="p-4 sm:p-5 border-t border-[#E5DCD5]/70 bg-white flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="text-xs text-[#756B64]">
+        <div className="p-4 sm:p-5 border-t border-[#E5E7EB]/70 bg-white flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="text-xs text-[#6B7280]">
             {selectedTable ? (
-              <span className="font-semibold text-[#202124]">
-                Selected: <strong className="text-[#C85A3F] font-bold">{selectedTable.tableName || `Table ${selectedTable.tableNumber}`}</strong>
+              <span className="font-semibold text-[#111827]">
+                Selected: <strong className="text-[#16A34A] font-bold">{selectedTable.tableName || `Table ${selectedTable.tableNumber}`}</strong>
                 {isTableOccupied(selectedTable.status || selectedTable.tableStatus) && (
                   <span className="ml-1.5 px-2 py-0.5 text-[10px] font-extrabold bg-amber-100 text-amber-900 rounded-md border border-amber-300">
                     Occupied (Your Table)
@@ -414,7 +414,7 @@ export const TableSelectionModal: React.FC<TableSelectionModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 sm:flex-initial px-4 py-2.5 border border-[#E5DCD5] hover:bg-[#F3E8DF]/60 text-[#202124] text-xs font-bold rounded-xl transition-all cursor-pointer"
+              className="flex-1 sm:flex-initial px-4 py-2.5 border border-[#E5E7EB] hover:bg-[#F0FDF4]/60 text-[#111827] text-xs font-bold rounded-xl transition-all cursor-pointer"
             >
               Cancel
             </button>
@@ -422,7 +422,7 @@ export const TableSelectionModal: React.FC<TableSelectionModalProps> = ({
               type="button"
               onClick={handleConfirm}
               disabled={!selectedTable}
-              className="flex-1 sm:flex-initial px-6 py-2.5 bg-[#C85A3F] hover:bg-[#A94332] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold rounded-xl transition-all shadow-md shadow-[#C85A3F]/20 flex items-center justify-center gap-1.5 cursor-pointer"
+              className="flex-1 sm:flex-initial px-6 py-2.5 bg-[#16A34A] hover:bg-[#166534] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold rounded-xl transition-all shadow-md shadow-[#16A34A]/20 flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <span>Continue to Menu</span>
               <ArrowRight className="w-3.5 h-3.5" />

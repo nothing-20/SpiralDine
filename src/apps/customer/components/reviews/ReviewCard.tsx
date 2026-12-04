@@ -49,7 +49,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({ review, onDelete }) => {
   const ambienceScore = review.ambience;
 
   return (
-    <div className="p-5 bg-white border border-[#EEE7E1] hover:border-[#E85D3F]/40 rounded-2xl space-y-3.5 shadow-2xs hover:shadow-xs transition-all">
+    <div className="p-5 bg-white border border-[#E5E7EB] hover:border-[#16A34A]/40 rounded-2xl space-y-3.5 shadow-2xs hover:shadow-xs transition-all">
       {/* Top Header: Avatar, Name, Anonymous tag, Date, Stars */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex items-center space-x-3">
@@ -57,14 +57,14 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({ review, onDelete }) => {
           <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-display font-extrabold text-sm shrink-0 border ${
             isAnon
               ? 'bg-slate-100 text-slate-700 border-slate-200'
-              : 'bg-[#FFF8F2] text-[#E85D3F] border-[#EEE7E1]'
+              : 'bg-[#FFFFFF] text-[#16A34A] border-[#E5E7EB]'
           }`}>
             {isAnon ? <Shield className="w-4 h-4 text-slate-600" /> : initial}
           </div>
 
           <div className="space-y-0.5">
             <div className="flex items-center gap-2">
-              <h4 className="text-sm font-extrabold text-[#242424] font-display">
+              <h4 className="text-sm font-extrabold text-[#111827] font-display">
                 {displayName}
               </h4>
               {isAnon ? (
@@ -80,7 +80,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({ review, onDelete }) => {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#6B6B6B]">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#6B7280]">
               {review.orderId && (
                 <span>Order #{review.orderId.replace(/^ORD-/i, '')}</span>
               )}
@@ -98,7 +98,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({ review, onDelete }) => {
 
         {/* Stars & Delete Action */}
         <div className="flex items-center space-x-2 self-start sm:self-auto">
-          <div className="flex items-center space-x-1 bg-[#FFF8F2] px-2.5 py-1 rounded-xl border border-[#EEE7E1]">
+          <div className="flex items-center space-x-1 bg-[#FFFFFF] px-2.5 py-1 rounded-xl border border-[#E5E7EB]">
             <div className="flex items-center">
               {[1, 2, 3, 4, 5].map((star) => (
                 <Star
@@ -106,7 +106,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({ review, onDelete }) => {
                   className={`w-3.5 h-3.5 ${
                     star <= starScore
                       ? 'text-[#D98B00] fill-[#D98B00]'
-                      : 'text-[#EEE7E1] fill-none'
+                      : 'text-[#E5E7EB] fill-none'
                   }`}
                 />
               ))}

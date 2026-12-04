@@ -33,7 +33,7 @@ export const RestaurantReviewsList: React.FC<RestaurantReviewsListProps> = ({
     return (
       <div className="space-y-3">
         {[1, 2, 3].map((n) => (
-          <div key={n} className="p-5 bg-white border border-[#EEE7E1] rounded-2xl animate-pulse space-y-3">
+          <div key={n} className="p-5 bg-white border border-[#E5E7EB] rounded-2xl animate-pulse space-y-3">
             <div className="flex items-center space-x-3">
               <div className="w-10 h-10 bg-slate-200 rounded-xl" />
               <div className="space-y-1.5 flex-1">
@@ -50,14 +50,14 @@ export const RestaurantReviewsList: React.FC<RestaurantReviewsListProps> = ({
 
   if (reviews.length === 0) {
     return (
-      <div className="p-8 sm:p-12 text-center bg-white border border-[#EEE7E1] rounded-3xl space-y-3 shadow-2xs">
-        <div className="w-12 h-12 bg-[#FFF8F2] border border-[#EEE7E1] rounded-2xl flex items-center justify-center text-[#E85D3F] mx-auto">
+      <div className="p-8 sm:p-12 text-center bg-white border border-[#E5E7EB] rounded-3xl space-y-3 shadow-2xs">
+        <div className="w-12 h-12 bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl flex items-center justify-center text-[#16A34A] mx-auto">
           <MessageSquare className="w-6 h-6" />
         </div>
-        <h4 className="text-sm font-display font-extrabold text-[#242424]">
+        <h4 className="text-sm font-display font-extrabold text-[#111827]">
           No Reviews Yet
         </h4>
-        <p className="text-xs text-[#6B6B6B] max-w-sm mx-auto">
+        <p className="text-xs text-[#6B7280] max-w-sm mx-auto">
           Guest reviews and dining ratings for this restaurant will appear right here.
         </p>
       </div>
@@ -67,24 +67,24 @@ export const RestaurantReviewsList: React.FC<RestaurantReviewsListProps> = ({
   return (
     <div className="space-y-4">
       {/* Controls Bar: Count and Sort Dropdown */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2 border-b border-[#EEE7E1]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2 border-b border-[#E5E7EB]">
         <div className="flex items-center space-x-2">
-          <h3 className="text-sm font-extrabold text-[#242424] font-display">
+          <h3 className="text-sm font-extrabold text-[#111827] font-display">
             Customer Reviews ({reviews.length})
           </h3>
         </div>
 
         {/* Sorting Dropdown */}
         <div className="flex items-center space-x-2 self-start sm:self-auto">
-          <label htmlFor="reviews-sort" className="text-xs text-[#6B6B6B] font-semibold flex items-center gap-1">
-            <ArrowUpDown className="w-3 h-3 text-[#E85D3F]" />
+          <label htmlFor="reviews-sort" className="text-xs text-[#6B7280] font-semibold flex items-center gap-1">
+            <ArrowUpDown className="w-3 h-3 text-[#16A34A]" />
             <span>Sort by:</span>
           </label>
           <select
             id="reviews-sort"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as any)}
-            className="text-xs font-bold bg-white border border-[#EEE7E1] rounded-xl px-2.5 py-1.5 text-[#242424] focus:border-[#E85D3F] focus:ring-1 focus:ring-[#E85D3F] outline-none cursor-pointer"
+            className="text-xs font-bold bg-white border border-[#E5E7EB] rounded-xl px-2.5 py-1.5 text-[#111827] focus:border-[#16A34A] focus:ring-1 focus:ring-[#16A34A] outline-none cursor-pointer"
           >
             <option value="recent">Most Recent</option>
             <option value="highest">Highest Rated</option>

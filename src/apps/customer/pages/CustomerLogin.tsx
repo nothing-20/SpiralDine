@@ -494,7 +494,7 @@ export const CustomerLogin: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#FCFAF7] text-[#17202A] flex flex-col justify-between relative overflow-x-hidden select-none font-sans">
+    <div className="min-h-screen bg-[#FFFFFF] text-[#17202A] flex flex-col justify-between relative overflow-x-hidden select-none font-sans">
       {/* 1. DECORATIVE BACKGROUND TREATMENT */}
       <div className="absolute top-[18%] left-[-160px] md:left-[-120px] lg:left-[-80px] w-[500px] md:w-[580px] h-[500px] md:h-[580px] rounded-full bg-[#F5ECE4]/80 blur-[2px] pointer-events-none z-0" />
       <div className="absolute bottom-[6%] right-[-160px] md:right-[-120px] lg:right-[-80px] w-[500px] md:w-[580px] h-[500px] md:h-[580px] rounded-full bg-[#F5ECE4]/80 blur-[2px] pointer-events-none z-0" />

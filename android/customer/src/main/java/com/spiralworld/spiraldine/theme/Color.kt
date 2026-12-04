@@ -24,9 +24,17 @@ val CardBorder = BorderColor
 val SpiralDineGreen = PrimaryGreen
 val SpiralDineOrange = TerracottaAccent
 val SpiralOrange = TerracottaAccent
-val SpiralDineOrangeDark = DeepGreen
-val SpiralDineOrangeLight = LightGreen
+val SpiralDineOrangeDark = Color(0xFFC2410C)   // Deep warm orange for contrast text/borders
+val SpiralDineOrangeLight = Color(0xFFFFF7ED)  // Soft warm orange tint for allergy/offer banners
 val SpiralDineAccent = TerracottaAccent
+
+// Dark Theme Tokens
+val DarkBackground = Color(0xFF0F172A)
+val DarkSurface = Color(0xFF1E293B)
+val DarkSurfaceVariant = Color(0xFF142B22)
+val DarkBorder = Color(0xFF334155)
+val DarkTextPrimary = Color(0xFFF8FAFC)
+val DarkTextSecondary = Color(0xFF94A3B8)
 
 val TextPrimary = PrimaryText
 val TextSecondary = SecondaryText

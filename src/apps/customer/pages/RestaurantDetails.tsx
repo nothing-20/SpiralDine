@@ -425,23 +425,23 @@ export const RestaurantDetails: React.FC = () => {
   if (loadError || !restaurant) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center p-8 text-center max-w-md mx-auto space-y-4">
-        <div className="w-14 h-14 bg-[#FFF8F2] border border-[#EEE7E1] rounded-2xl flex items-center justify-center text-[#E85D3F]">
+        <div className="w-14 h-14 bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl flex items-center justify-center text-[#16A34A]">
           <ShieldAlert className="w-7 h-7" />
         </div>
         <div className="space-y-1">
-          <h3 className="text-base font-extrabold text-[#242424]">Unable to Load Restaurant</h3>
-          <p className="text-xs text-[#6B6B6B]">{loadError || 'The requested dining venue could not be found.'}</p>
+          <h3 className="text-base font-extrabold text-[#111827]">Unable to Load Restaurant</h3>
+          <p className="text-xs text-[#6B7280]">{loadError || 'The requested dining venue could not be found.'}</p>
         </div>
         <div className="flex gap-2 pt-2">
           <button
             onClick={() => setRetryTrigger(prev => prev + 1)}
-            className="px-4 py-2 bg-[#E85D3F] hover:bg-[#D04B2F] text-xs font-bold text-white rounded-xl transition-all cursor-pointer shadow-xs"
+            className="px-4 py-2 bg-[#16A34A] hover:bg-[#166534] text-xs font-bold text-white rounded-xl transition-all cursor-pointer shadow-xs"
           >
             Retry
           </button>
           <button
             onClick={() => navigate('/customer/home')}
-            className="px-4 py-2 bg-[#FFF8F2] border border-[#EEE7E1] text-xs font-bold text-[#242424] rounded-xl transition-all cursor-pointer"
+            className="px-4 py-2 bg-[#FFFFFF] border border-[#E5E7EB] text-xs font-bold text-[#111827] rounded-xl transition-all cursor-pointer"
           >
             Back to Restaurants
           </button>
@@ -454,12 +454,12 @@ export const RestaurantDetails: React.FC = () => {
     <div className="space-y-6 text-left max-w-5xl mx-auto pb-16 select-none">
       
       {/* 1. Hero Cover Banner */}
-      <div className="h-60 md:h-72 w-full relative rounded-3xl overflow-hidden shadow-md border border-[#EEE7E1] bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 flex items-center justify-center">
+      <div className="h-60 md:h-72 w-full relative rounded-3xl overflow-hidden shadow-md border border-[#E5E7EB] bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 flex items-center justify-center">
         {restaurant.coverImage ? (
           <img src={restaurant.coverImage} alt={restaurant.name} className="h-full w-full object-cover" />
         ) : (
           <div className="text-center p-6 space-y-2 select-none">
-            <div className="w-16 h-16 rounded-2xl bg-[#E85D3F]/20 border border-[#E85D3F]/40 flex items-center justify-center text-[#E85D3F] mx-auto mb-2">
+            <div className="w-16 h-16 rounded-2xl bg-[#16A34A]/20 border border-[#16A34A]/40 flex items-center justify-center text-[#16A34A] mx-auto mb-2">
               <Utensils className="w-8 h-8" />
             </div>
             <h1 className="text-2xl md:text-3xl font-display font-extrabold text-white tracking-wide">{restaurant.name}</h1>
@@ -471,7 +471,7 @@ export const RestaurantDetails: React.FC = () => {
         {/* Back Navigation Button */}
         <button 
           onClick={() => navigate(-1)}
-          className="absolute top-4 left-4 w-10 h-10 bg-white/90 hover:bg-white border border-[#EEE7E1] rounded-2xl flex items-center justify-center text-[#242424] hover:text-[#E85D3F] transition-all shadow-md z-20 cursor-pointer"
+          className="absolute top-4 left-4 w-10 h-10 bg-white/90 hover:bg-white border border-[#E5E7EB] rounded-2xl flex items-center justify-center text-[#111827] hover:text-[#16A34A] transition-all shadow-md z-20 cursor-pointer"
           title="Back"
         >
           <ArrowLeft className="w-4.5 h-4.5" />
@@ -479,9 +479,9 @@ export const RestaurantDetails: React.FC = () => {
       </div>
 
       {/* 2. Restaurant Basic Info Section */}
-      <div className="flex flex-col md:flex-row justify-between items-start gap-4 p-4 sm:p-6 bg-white border border-[#EEE7E1] rounded-3xl relative -mt-16 mx-2 sm:mx-4 z-10 shadow-sm">
+      <div className="flex flex-col md:flex-row justify-between items-start gap-4 p-4 sm:p-6 bg-white border border-[#E5E7EB] rounded-3xl relative -mt-16 mx-2 sm:mx-4 z-10 shadow-sm">
         <div className="flex items-start space-x-3.5 sm:space-x-4 min-w-0">
-          <div className="w-14 h-14 sm:w-16 sm:h-16 bg-[#FFF8F2] border border-[#EEE7E1] rounded-2xl overflow-hidden shrink-0 flex items-center justify-center text-[#E85D3F] font-display font-extrabold text-xl shadow-inner">
+          <div className="w-14 h-14 sm:w-16 sm:h-16 bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl overflow-hidden shrink-0 flex items-center justify-center text-[#16A34A] font-display font-extrabold text-xl shadow-inner">
             {restaurant.logoUrl ? (
               <img src={restaurant.logoUrl} alt={restaurant.name} className="h-full w-full object-cover" />
             ) : (
@@ -489,8 +489,8 @@ export const RestaurantDetails: React.FC = () => {
             )}
           </div>
           <div className="space-y-1 min-w-0">
-            <h2 className="text-lg sm:text-xl font-display font-extrabold text-[#242424] truncate" title={restaurant.name}>{restaurant.name}</h2>
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-[#6B6B6B] font-semibold">
+            <h2 className="text-lg sm:text-xl font-display font-extrabold text-[#111827] truncate" title={restaurant.name}>{restaurant.name}</h2>
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-[#6B7280] font-semibold">
               <span>{restaurant.cuisine}</span>
               {restaurant.priceRange && (
                 <>
@@ -504,7 +504,7 @@ export const RestaurantDetails: React.FC = () => {
                   <button 
                     type="button"
                     onClick={() => setActiveTab('reviews')}
-                    className="text-[#242424] hover:text-[#E85D3F] flex items-center gap-0.5 font-bold cursor-pointer transition-colors"
+                    className="text-[#111827] hover:text-[#16A34A] flex items-center gap-0.5 font-bold cursor-pointer transition-colors"
                     title="View reviews and ratings"
                   >
                     <Star className="w-3.5 h-3.5 text-[#F4B942] fill-current" /> {restaurant.rating}
@@ -514,7 +514,7 @@ export const RestaurantDetails: React.FC = () => {
               )}
             </div>
             <div className="flex items-center text-xs text-[#888888] font-medium pt-0.5 truncate">
-              <MapPin className="w-3.5 h-3.5 text-[#E85D3F] mr-1 shrink-0" />
+              <MapPin className="w-3.5 h-3.5 text-[#16A34A] mr-1 shrink-0" />
               <span className="truncate max-w-md">{restaurant.address}</span>
             </div>
           </div>
@@ -527,22 +527,22 @@ export const RestaurantDetails: React.FC = () => {
               href={restaurant.googleMapsUrl}
               target="_blank" 
               rel="noopener noreferrer"
-              className="min-h-[44px] px-4 py-2.5 bg-[#FFF8F2] border border-[#EEE7E1] hover:border-[#E85D3F]/40 active:scale-98 text-xs font-bold text-[#E85D3F] rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs"
+              className="min-h-[44px] px-4 py-2.5 bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#16A34A]/40 active:scale-98 text-xs font-bold text-[#16A34A] rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs"
             >
               <MapPin className="w-3.5 h-3.5" />
               <span>View on Maps</span>
-              <ExternalLink className="w-3 h-3 text-[#E85D3F]/70" />
+              <ExternalLink className="w-3 h-3 text-[#16A34A]/70" />
             </a>
           )}
           <Button 
             onClick={() => navigate(`/customer/booking?tenantId=${restaurant.id}`)}
-            className="min-h-[44px] px-4 py-2.5 bg-[#FFF8F2] border border-[#EEE7E1] hover:border-[#E85D3F]/40 active:scale-98 text-xs font-extrabold text-[#242424] rounded-xl flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
+            className="min-h-[44px] px-4 py-2.5 bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#16A34A]/40 active:scale-98 text-xs font-extrabold text-[#111827] rounded-xl flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
           >
-            <Calendar className="w-3.5 h-3.5 text-[#E85D3F]" /> Book Table
+            <Calendar className="w-3.5 h-3.5 text-[#16A34A]" /> Book Table
           </Button>
           <Button 
             onClick={handleOrderNow}
-            className="min-h-[44px] px-5 py-2.5 bg-[#E85D3F] hover:bg-[#D04B2F] active:scale-98 text-white font-extrabold rounded-xl flex items-center justify-center gap-1.5 transition-all text-xs shadow-xs cursor-pointer"
+            className="min-h-[44px] px-5 py-2.5 bg-[#16A34A] hover:bg-[#166534] active:scale-98 text-white font-extrabold rounded-xl flex items-center justify-center gap-1.5 transition-all text-xs shadow-xs cursor-pointer"
           >
             <Coffee className="w-3.5 h-3.5" /> Order Now
           </Button>
@@ -600,7 +600,7 @@ export const RestaurantDetails: React.FC = () => {
       )}
 
       {/* 3. Section Tabs */}
-      <div className="flex space-x-2 border-b border-[#EEE7E1] px-4 overflow-x-auto scrollbar-none">
+      <div className="flex space-x-2 border-b border-[#E5E7EB] px-4 overflow-x-auto scrollbar-none">
         {[
           { key: 'menu', label: `Menu (${menuItems.length})`, icon: Utensils },
           { key: 'reviews', label: `Reviews & Ratings (${reviews.length})`, icon: Star },
@@ -611,8 +611,8 @@ export const RestaurantDetails: React.FC = () => {
             onClick={() => setActiveTab(tab.key as any)}
             className={`px-4 py-3 text-xs font-extrabold flex items-center gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === tab.key 
-                ? 'border-[#E85D3F] text-[#E85D3F]' 
-                : 'border-transparent text-[#6B6B6B] hover:text-[#242424]'
+                ? 'border-[#16A34A] text-[#16A34A]' 
+                : 'border-transparent text-[#6B7280] hover:text-[#111827]'
             }`}
           >
             <tab.icon className="w-4 h-4" />
@@ -632,18 +632,18 @@ export const RestaurantDetails: React.FC = () => {
             <div className="flex flex-col md:flex-row gap-3 items-center justify-between">
               {/* Search Bar */}
               <div className="relative w-full md:w-80">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6B6B6B]" />
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6B7280]" />
                 <input 
                   type="text" 
                   placeholder="Search dishes..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#EEE7E1] rounded-xl text-xs text-[#242424] placeholder:text-[#888888] focus:outline-none focus:border-[#E85D3F]/50 transition-all shadow-xs"
+                  className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#E5E7EB] rounded-xl text-xs text-[#111827] placeholder:text-[#888888] focus:outline-none focus:border-[#16A34A]/50 transition-all shadow-xs"
                 />
                 {searchQuery && (
                   <button 
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#888888] hover:text-[#242424]"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#888888] hover:text-[#111827]"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -657,7 +657,7 @@ export const RestaurantDetails: React.FC = () => {
                   className={`px-3 py-1.5 rounded-full border text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                     vegOnly 
                       ? 'bg-[#22A06B] border-[#22A06B] text-white' 
-                      : 'bg-white border-[#EEE7E1] text-[#6B6B6B] hover:border-[#22A06B]/50'
+                      : 'bg-white border-[#E5E7EB] text-[#6B7280] hover:border-[#22A06B]/50'
                   }`}
                 >
                   <span className="w-2 h-2 rounded-full bg-[#22A06B]" />
@@ -667,11 +667,11 @@ export const RestaurantDetails: React.FC = () => {
                   onClick={() => { setNonVegOnly(v => !v); setVegOnly(false); }}
                   className={`px-3 py-1.5 rounded-full border text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                     nonVegOnly 
-                      ? 'bg-[#E85D3F] border-[#E85D3F] text-white' 
-                      : 'bg-white border-[#EEE7E1] text-[#6B6B6B] hover:border-[#E85D3F]/50'
+                      ? 'bg-[#16A34A] border-[#16A34A] text-white' 
+                      : 'bg-white border-[#E5E7EB] text-[#6B7280] hover:border-[#16A34A]/50'
                   }`}
                 >
-                  <span className="w-2 h-2 rounded-full bg-[#E85D3F]" />
+                  <span className="w-2 h-2 rounded-full bg-[#16A34A]" />
                   <span>Non-Veg Only</span>
                 </button>
               </div>
@@ -686,8 +686,8 @@ export const RestaurantDetails: React.FC = () => {
                     onClick={() => setSelectedCategory(catName)}
                     className={`px-4 py-2 rounded-full border text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer shadow-xs ${
                       selectedCategory === catName 
-                        ? 'bg-[#E85D3F] border-[#E85D3F] text-white' 
-                        : 'bg-white border-[#EEE7E1] text-[#242424] hover:border-[#E85D3F]/40'
+                        ? 'bg-[#16A34A] border-[#16A34A] text-white' 
+                        : 'bg-white border-[#E5E7EB] text-[#111827] hover:border-[#16A34A]/40'
                     }`}
                   >
                     {catName}
@@ -698,17 +698,17 @@ export const RestaurantDetails: React.FC = () => {
 
             {/* Menu Items Grid */}
             {filteredMenuItems.length === 0 ? (
-              <div className="py-16 text-center border-2 border-dashed border-[#EEE7E1] rounded-3xl bg-white p-8 space-y-3 shadow-xs">
-                <div className="w-12 h-12 bg-[#FFF8F2] border border-[#EEE7E1] rounded-2xl flex items-center justify-center text-[#E85D3F] mx-auto">
+              <div className="py-16 text-center border-2 border-dashed border-[#E5E7EB] rounded-3xl bg-white p-8 space-y-3 shadow-xs">
+                <div className="w-12 h-12 bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl flex items-center justify-center text-[#16A34A] mx-auto">
                   <Utensils className="w-6 h-6" />
                 </div>
                 <div className="space-y-1">
-                  <h4 className="text-sm font-extrabold text-[#242424]">
+                  <h4 className="text-sm font-extrabold text-[#111827]">
                     {menuItems.length === 0 
                       ? "This restaurant hasn't published its menu yet." 
                       : "No dishes match your selected filter."}
                   </h4>
-                  <p className="text-xs text-[#6B6B6B] max-w-sm mx-auto">
+                  <p className="text-xs text-[#6B7280] max-w-sm mx-auto">
                     {menuItems.length === 0 
                       ? "Please check back soon or explore our other verified dining venues." 
                       : "Try clearing search or selecting 'All' categories to see more options."}
@@ -717,7 +717,7 @@ export const RestaurantDetails: React.FC = () => {
                 {(selectedCategory !== 'All' || searchQuery || vegOnly || nonVegOnly) && (
                   <button 
                     onClick={() => { setSelectedCategory('All'); setSearchQuery(''); setVegOnly(false); setNonVegOnly(false); }}
-                    className="px-4 py-2 bg-[#FFF8F2] border border-[#EEE7E1] text-xs font-bold text-[#E85D3F] rounded-xl transition-all cursor-pointer"
+                    className="px-4 py-2 bg-[#FFFFFF] border border-[#E5E7EB] text-xs font-bold text-[#16A34A] rounded-xl transition-all cursor-pointer"
                   >
                     Reset Filter
                   </button>
@@ -729,7 +729,7 @@ export const RestaurantDetails: React.FC = () => {
                   <Card 
                     key={item.id}
                     onClick={() => setSelectedItem(item)}
-                    className={`bg-white border border-[#EEE7E1] hover:border-[#E85D3F]/40 rounded-2xl overflow-hidden flex flex-col justify-between shadow-xs hover:shadow-md transition-all cursor-pointer relative ${
+                    className={`bg-white border border-[#E5E7EB] hover:border-[#16A34A]/40 rounded-2xl overflow-hidden flex flex-col justify-between shadow-xs hover:shadow-md transition-all cursor-pointer relative ${
                       !item.isAvailable ? 'opacity-60' : ''
                     }`}
                   >
@@ -744,7 +744,7 @@ export const RestaurantDetails: React.FC = () => {
                         />
                       ) : (
                         <div className="flex flex-col items-center justify-center text-center p-3 select-none text-white">
-                          <div className="w-10 h-10 rounded-xl bg-[#E85D3F]/20 border border-[#E85D3F]/30 flex items-center justify-center text-[#E85D3F] mb-1">
+                          <div className="w-10 h-10 rounded-xl bg-[#16A34A]/20 border border-[#16A34A]/30 flex items-center justify-center text-[#16A34A] mb-1">
                             <Utensils className="w-5 h-5" />
                           </div>
                           <span className="text-[10px] text-slate-300 font-bold truncate max-w-[140px]">{item.category || 'Specialty'}</span>
@@ -752,16 +752,16 @@ export const RestaurantDetails: React.FC = () => {
                       )}
 
                       {/* Dietary indicator badge */}
-                      <div className="absolute top-2.5 left-2.5 bg-white/90 backdrop-blur-md px-2 py-0.5 rounded-full border border-[#EEE7E1] text-[9px] font-extrabold flex items-center gap-1 shadow-xs">
-                        <span className={`w-1.5 h-1.5 rounded-full ${item.isVeg ? 'bg-[#22A06B]' : 'bg-[#E85D3F]'}`} />
-                        <span className={item.isVeg ? 'text-[#22A06B]' : 'text-[#E85D3F]'}>
+                      <div className="absolute top-2.5 left-2.5 bg-white/90 backdrop-blur-md px-2 py-0.5 rounded-full border border-[#E5E7EB] text-[9px] font-extrabold flex items-center gap-1 shadow-xs">
+                        <span className={`w-1.5 h-1.5 rounded-full ${item.isVeg ? 'bg-[#22A06B]' : 'bg-[#16A34A]'}`} />
+                        <span className={item.isVeg ? 'text-[#22A06B]' : 'text-[#16A34A]'}>
                           {item.isVeg ? 'Veg' : 'Non-Veg'}
                         </span>
                       </div>
 
                       {/* Availability status badge if unavailable */}
                       {!item.isAvailable && (
-                        <span className="absolute bottom-2.5 left-2.5 bg-[#242424]/90 backdrop-blur-md text-white px-2 py-0.5 rounded-lg text-[9px] font-extrabold">
+                        <span className="absolute bottom-2.5 left-2.5 bg-[#111827]/90 backdrop-blur-md text-white px-2 py-0.5 rounded-lg text-[9px] font-extrabold">
                           Currently Unavailable
                         </span>
                       )}
@@ -771,19 +771,19 @@ export const RestaurantDetails: React.FC = () => {
                     <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
                       <div className="space-y-1 text-left">
                         <div className="flex justify-between items-start gap-2">
-                          <h4 className="text-sm font-extrabold text-[#242424] line-clamp-1">{item.name}</h4>
-                          <span className="text-xs font-extrabold text-[#E85D3F] shrink-0">
+                          <h4 className="text-sm font-extrabold text-[#111827] line-clamp-1">{item.name}</h4>
+                          <span className="text-xs font-extrabold text-[#16A34A] shrink-0">
                             {formatPrice(item.price, restaurant.currency || 'INR')}
                           </span>
                         </div>
                         {item.description && (
-                          <p className="text-[11px] text-[#6B6B6B] line-clamp-2 font-medium leading-relaxed">
+                          <p className="text-[11px] text-[#6B7280] line-clamp-2 font-medium leading-relaxed">
                             {item.description}
                           </p>
                         )}
                       </div>
 
-                      <div className="flex items-center justify-between pt-2 border-t border-[#EEE7E1] text-xs">
+                      <div className="flex items-center justify-between pt-2 border-t border-[#E5E7EB] text-xs">
                         <span className="text-[10px] text-[#888888] font-semibold">
                           {item.preparationTime ? `${item.preparationTime} mins prep` : 'Freshly prepared'}
                         </span>
@@ -797,7 +797,7 @@ export const RestaurantDetails: React.FC = () => {
                           disabled={!item.isAvailable}
                           className={`text-xs font-extrabold px-3 py-1 rounded-lg transition-all ${
                             item.isAvailable 
-                              ? 'text-[#E85D3F] hover:bg-[#FFF8F2]' 
+                              ? 'text-[#16A34A] hover:bg-[#FFFFFF]' 
                               : 'text-[#888888] cursor-not-allowed'
                           }`}
                         >
@@ -815,31 +815,31 @@ export const RestaurantDetails: React.FC = () => {
 
         {/* TAB 2: INFO & FACILITIES */}
         {activeTab === 'info' && (
-          <div className="space-y-6 bg-white border border-[#EEE7E1] rounded-3xl p-6 shadow-xs text-left">
+          <div className="space-y-6 bg-white border border-[#E5E7EB] rounded-3xl p-6 shadow-xs text-left">
             {restaurant.description && (
               <div className="space-y-2">
-                <h4 className="text-xs font-extrabold uppercase text-[#242424] tracking-wider">About the Restaurant</h4>
-                <p className="text-xs text-[#6B6B6B] leading-relaxed font-medium">{restaurant.description}</p>
+                <h4 className="text-xs font-extrabold uppercase text-[#111827] tracking-wider">About the Restaurant</h4>
+                <p className="text-xs text-[#6B7280] leading-relaxed font-medium">{restaurant.description}</p>
               </div>
             )}
             
-            <hr className="border-[#EEE7E1]" />
+            <hr className="border-[#E5E7EB]" />
             
             {/* Contact & Hours Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-semibold text-[#242424]">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-semibold text-[#111827]">
               {restaurant.hours && (
                 <div className="flex items-center space-x-3">
-                  <Clock className="w-4.5 h-4.5 text-[#E85D3F] shrink-0" />
+                  <Clock className="w-4.5 h-4.5 text-[#16A34A] shrink-0" />
                   <span>Operating Hours: {restaurant.hours}</span>
                 </div>
               )}
               <div className="flex items-center space-x-3">
-                <MapPin className="w-4.5 h-4.5 text-[#E85D3F] shrink-0" />
+                <MapPin className="w-4.5 h-4.5 text-[#16A34A] shrink-0" />
                 <span>{restaurant.address}</span>
               </div>
               {restaurant.phone && (
                 <div className="flex items-center space-x-3">
-                  <Phone className="w-4.5 h-4.5 text-[#E85D3F] shrink-0" />
+                  <Phone className="w-4.5 h-4.5 text-[#16A34A] shrink-0" />
                   <span>Contact: {restaurant.phone}</span>
                 </div>
               )}
@@ -848,13 +848,13 @@ export const RestaurantDetails: React.FC = () => {
             {/* Facilities / Amenities */}
             {restaurant.facilities.length > 0 && (
               <>
-                <hr className="border-[#EEE7E1]" />
+                <hr className="border-[#E5E7EB]" />
                 <div className="space-y-3">
-                  <h4 className="text-xs font-extrabold uppercase text-[#242424] tracking-wider">Amenities & Features</h4>
+                  <h4 className="text-xs font-extrabold uppercase text-[#111827] tracking-wider">Amenities & Features</h4>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                     {restaurant.facilities.map((fac, i) => (
-                      <div key={i} className="flex items-center space-x-2 text-xs text-[#242424] font-semibold bg-[#FFF8F2] border border-[#EEE7E1] p-2.5 rounded-xl">
-                        <Check className="w-3.5 h-3.5 text-[#E85D3F] shrink-0" />
+                      <div key={i} className="flex items-center space-x-2 text-xs text-[#111827] font-semibold bg-[#FFFFFF] border border-[#E5E7EB] p-2.5 rounded-xl">
+                        <Check className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
                         <span>{fac}</span>
                       </div>
                     ))}
@@ -866,22 +866,22 @@ export const RestaurantDetails: React.FC = () => {
             {/* Location & Directions */}
             {restaurant.googleMapsUrl && (
               <>
-                <hr className="border-[#EEE7E1]" />
+                <hr className="border-[#E5E7EB]" />
                 <div className="space-y-3">
-                  <h4 className="text-xs font-extrabold uppercase text-[#242424] tracking-wider">Location & Navigation</h4>
-                  <div className="p-4 bg-[#FFF8F2] border border-[#EEE7E1] rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4">
+                  <h4 className="text-xs font-extrabold uppercase text-[#111827] tracking-wider">Location & Navigation</h4>
+                  <div className="p-4 bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4">
                     <div className="flex items-center space-x-3">
-                      <MapPin className="w-6 h-6 text-[#E85D3F] shrink-0" />
+                      <MapPin className="w-6 h-6 text-[#16A34A] shrink-0" />
                       <div>
-                        <span className="text-xs font-extrabold text-[#242424] block">{restaurant.name}</span>
-                        <span className="text-[11px] text-[#6B6B6B] block mt-0.5">{restaurant.address}</span>
+                        <span className="text-xs font-extrabold text-[#111827] block">{restaurant.name}</span>
+                        <span className="text-[11px] text-[#6B7280] block mt-0.5">{restaurant.address}</span>
                       </div>
                     </div>
                     <a
                       href={restaurant.googleMapsUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-4 py-2 bg-[#E85D3F] hover:bg-[#D04B2F] text-xs font-extrabold text-white rounded-xl flex items-center gap-1.5 transition-all shadow-xs"
+                      className="px-4 py-2 bg-[#16A34A] hover:bg-[#166534] text-xs font-extrabold text-white rounded-xl flex items-center gap-1.5 transition-all shadow-xs"
                     >
                       <span>Open in Google Maps</span>
                       <ExternalLink className="w-3 h-3" />
@@ -924,7 +924,7 @@ export const RestaurantDetails: React.FC = () => {
           <div className="space-y-4 text-left text-xs">
             {/* Dish Image */}
             {(selectedItem.imageUrl || selectedItem.image) ? (
-              <div className="w-full h-48 rounded-2xl overflow-hidden bg-slate-900 border border-[#EEE7E1]">
+              <div className="w-full h-48 rounded-2xl overflow-hidden bg-slate-900 border border-[#E5E7EB]">
                 <img 
                   src={selectedItem.imageUrl || selectedItem.image} 
                   alt={selectedItem.name} 
@@ -932,27 +932,27 @@ export const RestaurantDetails: React.FC = () => {
                 />
               </div>
             ) : (
-              <div className="w-full h-32 rounded-2xl bg-[#FFF8F2] border border-[#EEE7E1] flex flex-col items-center justify-center text-[#E85D3F]">
+              <div className="w-full h-32 rounded-2xl bg-[#FFFFFF] border border-[#E5E7EB] flex flex-col items-center justify-center text-[#16A34A]">
                 <Utensils className="w-8 h-8 mb-1" />
-                <span className="text-[11px] font-bold text-[#242424]">{selectedItem.category || 'Specialty Dish'}</span>
+                <span className="text-[11px] font-bold text-[#111827]">{selectedItem.category || 'Specialty Dish'}</span>
               </div>
             )}
 
             {/* Dish Title & Price */}
             <div className="flex justify-between items-start gap-3">
               <div className="space-y-1">
-                <h3 className="text-base font-extrabold text-[#242424]">{selectedItem.name}</h3>
+                <h3 className="text-base font-extrabold text-[#111827]">{selectedItem.name}</h3>
                 <div className="flex items-center space-x-2 text-[11px] font-bold">
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] ${selectedItem.isVeg ? 'bg-[#22A06B]/15 text-[#22A06B]' : 'bg-[#E85D3F]/15 text-[#E85D3F]'}`}>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] ${selectedItem.isVeg ? 'bg-[#22A06B]/15 text-[#22A06B]' : 'bg-[#16A34A]/15 text-[#16A34A]'}`}>
                     {selectedItem.isVeg ? 'Vegetarian' : 'Non-Vegetarian'}
                   </span>
                   {selectedItem.category && (
-                    <span className="text-[#6B6B6B]">{selectedItem.category}</span>
+                    <span className="text-[#6B7280]">{selectedItem.category}</span>
                   )}
                 </div>
               </div>
               <div className="text-right shrink-0">
-                <span className="text-base font-extrabold text-[#E85D3F]">
+                <span className="text-base font-extrabold text-[#16A34A]">
                   {formatPrice(selectedItem.price, restaurant.currency || 'INR')}
                 </span>
               </div>
@@ -960,20 +960,20 @@ export const RestaurantDetails: React.FC = () => {
 
             {/* Description */}
             {selectedItem.description && (
-              <p className="text-xs text-[#6B6B6B] leading-relaxed font-medium">
+              <p className="text-xs text-[#6B7280] leading-relaxed font-medium">
                 {selectedItem.description}
               </p>
             )}
 
             {/* Preparation Details */}
-            <div className="flex items-center gap-4 py-2 border-y border-[#EEE7E1] text-[11px] text-[#6B6B6B]">
+            <div className="flex items-center gap-4 py-2 border-y border-[#E5E7EB] text-[11px] text-[#6B7280]">
               <span className="flex items-center gap-1 font-semibold">
-                <Clock className="w-3.5 h-3.5 text-[#E85D3F]" />
+                <Clock className="w-3.5 h-3.5 text-[#16A34A]" />
                 {selectedItem.preparationTime ? `${selectedItem.preparationTime} mins preparation` : 'Freshly made'}
               </span>
               {selectedItem.spiceLevel && (
                 <span className="flex items-center gap-1 font-semibold">
-                  <Flame className="w-3.5 h-3.5 text-[#E85D3F]" />
+                  <Flame className="w-3.5 h-3.5 text-[#16A34A]" />
                   Spice: {selectedItem.spiceLevel}
                 </span>
               )}
@@ -987,7 +987,7 @@ export const RestaurantDetails: React.FC = () => {
                     setSelectedItem(null);
                     handleOrderNow();
                   }}
-                  className="w-full py-3 bg-[#E85D3F] hover:bg-[#D04B2F] text-white font-extrabold rounded-xl transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-3 bg-[#16A34A] hover:bg-[#166534] text-white font-extrabold rounded-xl transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Coffee className="w-4 h-4" />
                   <span>Order in Full Menu</span>

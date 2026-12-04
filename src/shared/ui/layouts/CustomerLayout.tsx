@@ -249,14 +249,15 @@ export const CustomerLayout: React.FC = () => {
         {/* RIGHT: Cart access, Notifications bell, Profile Avatar, and Desktop QR trigger */}
         <div className="flex items-center gap-1 min-[340px]:gap-1.5 sm:gap-2 md:gap-3 shrink-0">
           
-          {/* Desktop QR Scan button */}
+          {/* Tablet & Desktop QR Scan button */}
           <button
             type="button"
             onClick={() => setIsQrScannerOpen(true)}
-            className="hidden xl:flex px-4 py-2 bg-[#16A34A] hover:bg-[#166534] text-white font-poppins font-extrabold text-xs rounded-full transition-all shadow-md shadow-[#16A34A]/20 items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="hidden md:flex px-3 lg:px-4 py-2 bg-[#16A34A] hover:bg-[#166534] text-white font-poppins font-extrabold text-xs rounded-full transition-all shadow-md shadow-[#16A34A]/20 items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            title="Scan Table QR Code"
           >
             <QrCode className="w-3.5 h-3.5" />
-            <span>QR Scan</span>
+            <span className="hidden lg:inline">QR Scan</span>
           </button>
 
           {/* Cart Access Button */}

@@ -8,7 +8,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -96,27 +99,25 @@ class MainActivity : ComponentActivity() {
         val notificationOrderId = intent?.getStringExtra(com.spiralworld.spiraldine.data.repository.SpiralDineMessagingService.EXTRA_ORDER_ID)
 
         setContent {
-            SpiralDineTheme {
-                MainAppContent(
-                    authRepository = authRepository,
-                    diningSessionRepository = diningSessionRepository,
-                    restaurantRepository = restaurantRepository,
-                    menuRepository = menuRepository,
-                    cartRepository = cartRepository,
-                    orderRepository = orderRepository,
-                    paymentRepository = paymentRepository,
-                    fcmTokenManager = fcmTokenManager,
-                    serviceAssistanceRepository = serviceAssistanceRepository,
-                    reviewRepository = reviewRepository,
-                    reservationRepository = reservationRepository,
-                    favouritesRepository = favouritesRepository,
-                    customerNotificationRepository = customerNotificationRepository,
-                    supportTicketRepository = supportTicketRepository,
-                    initialDeepLink = parsedDeepLink,
-                    notificationOrderId = notificationOrderId,
-                    showToast = { msg -> Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show() }
-                )
-            }
+            MainAppContent(
+                authRepository = authRepository,
+                diningSessionRepository = diningSessionRepository,
+                restaurantRepository = restaurantRepository,
+                menuRepository = menuRepository,
+                cartRepository = cartRepository,
+                orderRepository = orderRepository,
+                paymentRepository = paymentRepository,
+                fcmTokenManager = fcmTokenManager,
+                serviceAssistanceRepository = serviceAssistanceRepository,
+                reviewRepository = reviewRepository,
+                reservationRepository = reservationRepository,
+                favouritesRepository = favouritesRepository,
+                customerNotificationRepository = customerNotificationRepository,
+                supportTicketRepository = supportTicketRepository,
+                initialDeepLink = parsedDeepLink,
+                notificationOrderId = notificationOrderId,
+                showToast = { msg -> Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show() }
+            )
         }
     }
 }
@@ -432,7 +433,27 @@ fun MainAppContent(
     val appliedPromotion by cartRepository.appliedPromotion.collectAsState()
     val cartPricing = remember(cartItems, appliedPromotion, benefitRefreshTick) { cartRepository.getPricing() }
 
-    Box(modifier = Modifier.fillMaxSize().background(WarmBackground)) {
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val resolvedDarkTheme = when (userProfile?.theme?.lowercase()) {
+        "dark" -> true
+        "light" -> false
+        else -> systemDark
+    }
+    val fontScaleMultiplier = when (userProfile?.textSize?.lowercase()) {
+        "small" -> 0.92f
+        "large" -> 1.15f
+        else -> 1.0f
+    }
+    val currentDensity = androidx.compose.ui.platform.LocalDensity.current
+
+    SpiralDineTheme(darkTheme = resolvedDarkTheme) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+                density = currentDensity.density,
+                fontScale = currentDensity.fontScale * fontScaleMultiplier
+            )
+        ) {
+    Box(modifier = Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
         if (showSplashScreen) {
             SplashScreen(onSplashFinished = { showSplashScreen = false })
         } else {
@@ -998,6 +1019,58 @@ fun MainAppContent(
                         }
                     )
                 }
+
+                // 9. Persistent Global Floating Cart Bar (visible across Home, Explore, Orders & Profile when basket has items)
+                val showGlobalCartBar = cartItems.isNotEmpty() &&
+                    !isViewingCart &&
+                    activeRestaurant == null &&
+                    selectedOrderForReceipt == null &&
+                    !isBookingScreenOpen &&
+                    !isFavouritesOpen &&
+                    !isNotificationsOpen
+
+                if (showGlobalCartBar) {
+                    val totalCount = cartItems.sumOf { it.count }
+                    androidx.compose.material3.Surface(
+                        onClick = { isViewingCart = true },
+                        color = com.spiralworld.spiraldine.theme.PrimaryGreen,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                        shadowElevation = 8.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(androidx.compose.ui.Alignment.BottomCenter)
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        androidx.compose.foundation.layout.Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
+                        ) {
+                            androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
+                                androidx.compose.material3.Text(
+                                    text = "$totalCount ${if (totalCount == 1) "item" else "items"} in basket",
+                                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f),
+                                    fontSize = 11.sp,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium
+                                )
+                                androidx.compose.material3.Text(
+                                    text = com.spiralworld.spiraldine.data.repository.CurrencyFormatter.formatPrice(cartPricing.total),
+                                    color = androidx.compose.ui.graphics.Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold
+                                )
+                            }
+                            androidx.compose.material3.Text(
+                                text = "View Cart →",
+                                color = androidx.compose.ui.graphics.Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -1137,5 +1210,7 @@ fun MainAppContent(
             )
         }
         }
+    }
+    }
     }
 }

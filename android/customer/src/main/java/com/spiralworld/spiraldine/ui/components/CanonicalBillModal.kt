@@ -507,7 +507,7 @@ fun CanonicalBillModal(
                                                 clipboardManager.setText(AnnotatedString(merchantVpa))
                                                 copiedVpa = true
                                             },
-                                            modifier = Modifier.size(28.dp)
+                                            modifier = Modifier.size(40.dp)
                                         ) {
                                             Icon(
                                                 imageVector = if (copiedVpa) Icons.Default.Check else Icons.Default.ContentCopy,

@@ -54,8 +54,8 @@ const ItemThumbnail: React.FC<{ src?: string; alt: string }> = ({ src, alt }) =>
 
   if (!src || hasError) {
     return (
-      <div className="w-12 h-12 md:w-14 md:h-14 rounded-xl bg-[#F3E8DF] border border-[#E5DCD5] flex items-center justify-center shrink-0 text-[#C85A3F]/70">
-        <Utensils className="w-5 h-5 text-[#C85A3F]" />
+      <div className="w-12 h-12 md:w-14 md:h-14 rounded-xl bg-[#F0FDF4] border border-[#E5E7EB] flex items-center justify-center shrink-0 text-[#16A34A]/70">
+        <Utensils className="w-5 h-5 text-[#16A34A]" />
       </div>
     );
   }
@@ -65,7 +65,7 @@ const ItemThumbnail: React.FC<{ src?: string; alt: string }> = ({ src, alt }) =>
       src={src}
       alt={alt}
       onError={() => setHasError(true)}
-      className="w-12 h-12 md:w-14 md:h-14 rounded-xl object-cover shrink-0 border border-[#E5DCD5]"
+      className="w-12 h-12 md:w-14 md:h-14 rounded-xl object-cover shrink-0 border border-[#E5E7EB]"
     />
   );
 };
@@ -196,8 +196,8 @@ export const OrderTracking: React.FC = () => {
         return {
           label: 'Preparing',
           desc: 'The chefs are actively cooking and preparing your dishes.',
-          badgeBg: 'bg-[#F3E8DF] text-[#C85A3F] border-[#E5DCD5]',
-          dotBg: 'bg-[#C85A3F]',
+          badgeBg: 'bg-[#F0FDF4] text-[#16A34A] border-[#E5E7EB]',
+          dotBg: 'bg-[#16A34A]',
           pulse: true,
           icon: Utensils
         };
@@ -244,8 +244,8 @@ export const OrderTracking: React.FC = () => {
         return {
           label: status || 'In Progress',
           desc: 'Your table order is in progress.',
-          badgeBg: 'bg-[#F3E8DF] text-[#756B64] border-[#E5DCD5]',
-          dotBg: 'bg-[#756B64]',
+          badgeBg: 'bg-[#F0FDF4] text-[#6B7280] border-[#E5E7EB]',
+          dotBg: 'bg-[#6B7280]',
           pulse: false,
           icon: Clock
         };
@@ -1030,25 +1030,25 @@ export const OrderTracking: React.FC = () => {
   // Loading skeleton state
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#FCFAF7] text-left">
+      <div className="min-h-screen bg-[#FFFFFF] text-left">
         <CustomerHeader />
         <div className="max-w-[1240px] mx-auto px-4 md:px-8 py-8 space-y-8 animate-pulse">
-          <div className="h-5 w-36 bg-[#F3E8DF] rounded-md" />
+          <div className="h-5 w-36 bg-[#F0FDF4] rounded-md" />
           <div className="flex items-center space-x-4">
-            <div className="w-16 h-16 rounded-2xl bg-[#F3E8DF]" />
+            <div className="w-16 h-16 rounded-2xl bg-[#F0FDF4]" />
             <div className="space-y-2">
-              <div className="h-8 w-64 bg-[#F3E8DF] rounded-lg" />
-              <div className="h-4 w-48 bg-[#F3E8DF] rounded-md" />
+              <div className="h-8 w-64 bg-[#F0FDF4] rounded-lg" />
+              <div className="h-4 w-48 bg-[#F0FDF4] rounded-md" />
             </div>
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            <div className="lg:col-span-8 bg-white border border-[#E5DCD5] rounded-2xl p-6 space-y-4">
-              <div className="h-6 w-48 bg-[#F3E8DF] rounded-md" />
-              <div className="h-64 bg-[#FCFAF7] rounded-xl border border-[#E5DCD5]" />
+            <div className="lg:col-span-8 bg-white border border-[#E5E7EB] rounded-2xl p-6 space-y-4">
+              <div className="h-6 w-48 bg-[#F0FDF4] rounded-md" />
+              <div className="h-64 bg-[#FFFFFF] rounded-xl border border-[#E5E7EB]" />
             </div>
-            <div className="lg:col-span-4 bg-white border border-[#E5DCD5] rounded-2xl p-6 space-y-4">
-              <div className="h-6 w-40 bg-[#F3E8DF] rounded-md" />
-              <div className="h-48 bg-[#FCFAF7] rounded-xl border border-[#E5DCD5]" />
+            <div className="lg:col-span-4 bg-white border border-[#E5E7EB] rounded-2xl p-6 space-y-4">
+              <div className="h-6 w-40 bg-[#F0FDF4] rounded-md" />
+              <div className="h-48 bg-[#FFFFFF] rounded-xl border border-[#E5E7EB]" />
             </div>
           </div>
         </div>
@@ -1059,15 +1059,15 @@ export const OrderTracking: React.FC = () => {
   // Error state with retry and navigation
   if (loadError) {
     return (
-      <div className="min-h-screen bg-[#FCFAF7] text-left">
+      <div className="min-h-screen bg-[#FFFFFF] text-left">
         <CustomerHeader />
         <div className="max-w-[1240px] mx-auto px-4 py-16 text-center">
-          <div className="max-w-md mx-auto bg-white border border-[#E5DCD5] rounded-3xl p-8 space-y-4 shadow-sm">
+          <div className="max-w-md mx-auto bg-white border border-[#E5E7EB] rounded-3xl p-8 space-y-4 shadow-sm">
             <div className="w-14 h-14 rounded-full bg-rose-50 text-[#A94332] flex items-center justify-center mx-auto">
               <AlertCircle className="w-7 h-7" />
             </div>
-            <h2 className="text-lg font-extrabold text-[#202124]">Unable to load your order</h2>
-            <p className="text-xs text-[#756B64]">{loadError}</p>
+            <h2 className="text-lg font-extrabold text-[#111827]">Unable to load your order</h2>
+            <p className="text-xs text-[#6B7280]">{loadError}</p>
             <div className="flex items-center justify-center gap-2 pt-2">
               <button
                 onClick={() => {
@@ -1075,14 +1075,14 @@ export const OrderTracking: React.FC = () => {
                   setIsLoading(true);
                   setRetryCount(c => c + 1);
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white border border-[#E5DCD5] hover:border-[#C85A3F] text-[#202124] text-xs font-bold rounded-xl shadow-2xs transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white border border-[#E5E7EB] hover:border-[#16A34A] text-[#111827] text-xs font-bold rounded-xl shadow-2xs transition-all cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Retry</span>
               </button>
               <button
                 onClick={() => navigate('/customer/orders')}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#C85A3F] hover:bg-[#A94332] text-white text-xs font-bold rounded-xl shadow-sm transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#16A34A] hover:bg-[#166534] text-white text-xs font-bold rounded-xl shadow-sm transition-all cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Back to My Orders</span>
@@ -1097,17 +1097,17 @@ export const OrderTracking: React.FC = () => {
   // Order Not Found state
   if (!order) {
     return (
-      <div className="min-h-screen bg-[#FCFAF7] text-left">
+      <div className="min-h-screen bg-[#FFFFFF] text-left">
         <CustomerHeader />
         <div className="max-w-[1240px] mx-auto px-4 py-16 text-center">
-          <div className="max-w-md mx-auto bg-white border border-[#E5DCD5] rounded-3xl p-8 space-y-5 shadow-sm">
-            <div className="w-14 h-14 rounded-full bg-[#F3E8DF] text-[#C85A3F] flex items-center justify-center mx-auto">
+          <div className="max-w-md mx-auto bg-white border border-[#E5E7EB] rounded-3xl p-8 space-y-5 shadow-sm">
+            <div className="w-14 h-14 rounded-full bg-[#F0FDF4] text-[#16A34A] flex items-center justify-center mx-auto">
               <Package className="w-7 h-7" />
             </div>
             <div className="space-y-1.5">
-              <h2 className="text-xl font-extrabold text-[#202124]">Order Not Found</h2>
-              <p className="text-xs text-[#756B64] leading-relaxed">
-                We could not locate order <span className="font-mono font-bold text-[#202124]">#{orderId}</span>.
+              <h2 className="text-xl font-extrabold text-[#111827]">Order Not Found</h2>
+              <p className="text-xs text-[#6B7280] leading-relaxed">
+                We could not locate order <span className="font-mono font-bold text-[#111827]">#{orderId}</span>.
                 It may have expired or been removed.
               </p>
             </div>
@@ -1118,14 +1118,14 @@ export const OrderTracking: React.FC = () => {
                   setIsLoading(true);
                   setRetryCount(c => c + 1);
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white border border-[#E5DCD5] hover:border-[#C85A3F] text-[#202124] text-xs font-bold rounded-xl shadow-2xs transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white border border-[#E5E7EB] hover:border-[#16A34A] text-[#111827] text-xs font-bold rounded-xl shadow-2xs transition-all cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Retry</span>
               </button>
               <button
                 onClick={() => navigate('/customer/orders')}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#C85A3F] hover:bg-[#A94332] text-white text-xs font-bold rounded-xl shadow-sm transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#16A34A] hover:bg-[#166534] text-white text-xs font-bold rounded-xl shadow-sm transition-all cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Back to My Orders</span>
@@ -1133,9 +1133,9 @@ export const OrderTracking: React.FC = () => {
               {tenantId && (
                 <button
                   onClick={() => navigate(`/customer/restaurant/${tenantId}`)}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-white border border-[#E5DCD5] hover:border-[#C85A3F] text-[#202124] text-xs font-bold rounded-xl shadow-2xs transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-white border border-[#E5E7EB] hover:border-[#16A34A] text-[#111827] text-xs font-bold rounded-xl shadow-2xs transition-all cursor-pointer"
                 >
-                  <Store className="w-4 h-4 text-[#C85A3F]" />
+                  <Store className="w-4 h-4 text-[#16A34A]" />
                   <span>Restaurant Page</span>
                 </button>
               )}
@@ -1148,22 +1148,22 @@ export const OrderTracking: React.FC = () => {
 
   if (!isAuthorized) {
     return (
-      <div className="min-h-screen bg-[#FCFAF7] text-left">
+      <div className="min-h-screen bg-[#FFFFFF] text-left">
         <CustomerHeader />
         <div className="max-w-[1240px] mx-auto px-4 py-16 text-center">
-          <div className="max-w-md mx-auto bg-white border border-[#E5DCD5] rounded-3xl p-8 space-y-5 shadow-sm">
+          <div className="max-w-md mx-auto bg-white border border-[#E5E7EB] rounded-3xl p-8 space-y-5 shadow-sm">
             <div className="w-14 h-14 rounded-full bg-rose-50 text-[#A94332] flex items-center justify-center mx-auto">
               <ShieldAlert className="w-7 h-7" />
             </div>
             <div className="space-y-1.5">
-              <h2 className="text-xl font-extrabold text-[#202124]">Access Denied</h2>
-              <p className="text-xs text-[#756B64] leading-relaxed">
+              <h2 className="text-xl font-extrabold text-[#111827]">Access Denied</h2>
+              <p className="text-xs text-[#6B7280] leading-relaxed">
                 You don't have access to this order.
               </p>
             </div>
             <button
               onClick={() => navigate('/customer/orders')}
-              className="inline-flex items-center gap-1.5 px-6 py-3 bg-[#C85A3F] hover:bg-[#A94332] text-white text-xs font-bold rounded-xl shadow-sm transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-6 py-3 bg-[#16A34A] hover:bg-[#166534] text-white text-xs font-bold rounded-xl shadow-sm transition-all cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Back to My Orders</span>
@@ -1192,29 +1192,29 @@ export const OrderTracking: React.FC = () => {
   // 2. Thank You Exit Screen after Feedback Submission
   if (feedbackSubmitted) {
     return (
-      <div className="min-h-screen bg-[#FCFAF7] text-left">
+      <div className="min-h-screen bg-[#FFFFFF] text-left">
         <CustomerHeader />
         <div className="max-w-md mx-auto px-4 py-16 text-center">
-          <div className="bg-white border border-[#E5DCD5] rounded-3xl p-8 space-y-6 shadow-sm">
+          <div className="bg-white border border-[#E5E7EB] rounded-3xl p-8 space-y-6 shadow-sm">
             <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 text-[#2E8B57] flex items-center justify-center mx-auto">
               <Heart className="w-8 h-8 fill-current animate-pulse" />
             </div>
             <div className="space-y-2">
-              <h2 className="text-2xl font-display font-extrabold text-[#202124]">Thank You for Dining!</h2>
-              <p className="text-xs text-[#756B64] leading-relaxed">
+              <h2 className="text-2xl font-display font-extrabold text-[#111827]">Thank You for Dining!</h2>
+              <p className="text-xs text-[#6B7280] leading-relaxed">
                 Your feedback helps us continually refine our recipes and dining experience. Have a wonderful rest of your day!
               </p>
             </div>
             <div className="space-y-2.5 pt-2">
               <button
                 onClick={() => navigate('?view=receipt')}
-                className="w-full text-xs font-bold py-3 bg-[#FCFAF7] border border-[#E5DCD5] hover:bg-[#F3E8DF] text-[#202124] rounded-xl transition-all cursor-pointer"
+                className="w-full text-xs font-bold py-3 bg-[#FFFFFF] border border-[#E5E7EB] hover:bg-[#F0FDF4] text-[#111827] rounded-xl transition-all cursor-pointer"
               >
                 View Final Receipt
               </button>
               <button
                 onClick={() => navigate('/customer/home')}
-                className="w-full text-xs font-bold py-3 bg-[#C85A3F] hover:bg-[#A94332] text-white rounded-xl shadow-md transition-all cursor-pointer"
+                className="w-full text-xs font-bold py-3 bg-[#16A34A] hover:bg-[#166534] text-white rounded-xl shadow-md transition-all cursor-pointer"
               >
                 Finish & Return Home
               </button>
@@ -1255,7 +1255,7 @@ export const OrderTracking: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#FCFAF7] text-left select-none pb-36 sm:pb-24 pb-[calc(7rem+env(safe-area-inset-bottom,0px))]">
+    <div className="min-h-screen bg-[#FFFFFF] text-left select-none pb-36 sm:pb-24 pb-[calc(7rem+env(safe-area-inset-bottom,0px))]">
       
       {/* 1. TOP CUSTOMER NAVIGATION */}
       <CustomerHeader />
@@ -1267,7 +1267,7 @@ export const OrderTracking: React.FC = () => {
           <div className="flex items-center gap-2">
             <button
               onClick={() => navigate(tenantId ? `/customer/restaurant/${tenantId}/menu` : -1 as any)}
-              className="inline-flex items-center space-x-2 text-xs font-bold text-[#756B64] hover:text-[#C85A3F] transition-colors cursor-pointer group py-2 px-2.5 -ml-2 rounded-xl hover:bg-[#F3E8DF]/60 active:scale-95"
+              className="inline-flex items-center space-x-2 text-xs font-bold text-[#6B7280] hover:text-[#16A34A] transition-colors cursor-pointer group py-2 px-2.5 -ml-2 rounded-xl hover:bg-[#F0FDF4]/60 active:scale-95"
             >
               <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" />
               <span>Back to Menu</span>
@@ -1286,40 +1286,40 @@ export const OrderTracking: React.FC = () => {
             )}
           </div>
 
-          <span className="hidden sm:block text-xs font-serif italic text-[#C85A3F]/80">
+          <span className="hidden sm:block text-xs font-serif italic text-[#16A34A]/80">
             Real-Time Dining Updates
           </span>
         </div>
 
         {/* 2. RESTAURANT CONTEXT HEADER */}
-        <div className="bg-white border border-[#E5DCD5] rounded-2xl p-5 md:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 md:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center space-x-4">
             {/* Restaurant Cover / Logo image */}
             {restaurantImage ? (
               <img
                 src={restaurantImage}
                 alt={restaurantName}
-                className="w-14 h-14 md:w-16 md:h-16 rounded-2xl object-cover border border-[#E5DCD5] shadow-xs shrink-0"
+                className="w-14 h-14 md:w-16 md:h-16 rounded-2xl object-cover border border-[#E5E7EB] shadow-xs shrink-0"
               />
             ) : (
-              <div className="w-14 h-14 md:w-16 md:h-16 rounded-2xl bg-[#F3E8DF] border border-[#E5DCD5] flex items-center justify-center shrink-0 text-[#C85A3F]">
+              <div className="w-14 h-14 md:w-16 md:h-16 rounded-2xl bg-[#F0FDF4] border border-[#E5E7EB] flex items-center justify-center shrink-0 text-[#16A34A]">
                 <Store className="w-7 h-7" />
               </div>
             )}
 
             <div className="space-y-1">
-              <h1 className="text-2xl md:text-3xl font-display font-extrabold text-[#202124] tracking-tight">
+              <h1 className="text-2xl md:text-3xl font-display font-extrabold text-[#111827] tracking-tight">
                 {restaurantName}
               </h1>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#756B64]">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#6B7280]">
                 <span className="flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-[#C85A3F]" />
+                  <MapPin className="w-3.5 h-3.5 text-[#16A34A]" />
                   <span>{restaurantLocality}</span>
                 </span>
                 {(order.tableNumber || order.tableId) && (
                   <>
-                    <span className="text-[#E5DCD5]">•</span>
-                    <span className="font-bold text-[#202124]">
+                    <span className="text-[#E5E7EB]">•</span>
+                    <span className="font-bold text-[#111827]">
                       {(() => {
                         const raw = String(order.tableNumber || order.tableId?.replace(/^TBL-/i, '') || '');
                         return raw.toLowerCase().includes('walk') ? 'Walk-in' : `Table #${raw}`;
@@ -1338,10 +1338,10 @@ export const OrderTracking: React.FC = () => {
                 ? 'bg-rose-50 text-[#A94332] border-rose-200' 
                 : activeIndex >= 4 
                   ? 'bg-emerald-50 text-[#2E8B57] border-emerald-200' 
-                  : 'bg-[#F3E8DF] text-[#C85A3F] border-[#E5DCD5]'
+                  : 'bg-[#F0FDF4] text-[#16A34A] border-[#E5E7EB]'
             }`}>
               <span className={`w-2 h-2 rounded-full ${
-                isCancelled ? 'bg-[#A94332]' : activeIndex >= 4 ? 'bg-[#2E8B57]' : 'bg-[#C85A3F] animate-pulse'
+                isCancelled ? 'bg-[#A94332]' : activeIndex >= 4 ? 'bg-[#2E8B57]' : 'bg-[#16A34A] animate-pulse'
               }`} />
               <span>
                 {isCancelled ? 'Cancelled' : activeIndex === 5 ? 'Completed' : activeIndex === 4 ? 'Delivered' : 'In Preparation'}
@@ -1359,30 +1359,30 @@ export const OrderTracking: React.FC = () => {
           <div className="lg:col-span-8 space-y-6">
             
             {/* Card 1: Compact Order Status & Session Card (Replaces the large 6-stage vertical timeline) */}
-            <div className="bg-white border border-[#E5DCD5] rounded-2xl p-6 md:p-8 shadow-xs space-y-6">
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-6 md:p-8 shadow-xs space-y-6">
               
               {/* Header Title & Context */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E5DCD5]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E5E7EB]">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-xl font-display font-extrabold text-[#202124]">
+                    <h2 className="text-xl font-display font-extrabold text-[#111827]">
                       {restaurantName}
                     </h2>
-                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#F3E8DF] text-[#C85A3F] border border-[#E5DCD5]">
+                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#F0FDF4] text-[#16A34A] border border-[#E5E7EB]">
                       {(() => {
                         const raw = String(order.tableNumber || order.tableId?.replace(/^TBL-/i, '') || '');
                         return raw.toLowerCase().includes('walk') ? 'Walk-in' : `Table #${raw}`;
                       })()}
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#756B64]">
-                    <span className="font-mono font-bold text-[#202124]">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#6B7280]">
+                    <span className="font-mono font-bold text-[#111827]">
                       Order #{orderId}
                     </span>
                     {(session?.sessionId || order?.sessionId) && (
                       <>
                         <span>•</span>
-                        <span className="font-mono text-[11px] text-[#756B64] bg-[#FCFAF7] px-2 py-0.5 rounded-md border border-[#E5DCD5]">
+                        <span className="font-mono text-[11px] text-[#6B7280] bg-[#FFFFFF] px-2 py-0.5 rounded-md border border-[#E5E7EB]">
                           Session {session?.sessionId || order?.sessionId}
                         </span>
                       </>
@@ -1422,19 +1422,19 @@ export const OrderTracking: React.FC = () => {
               </div>
 
               {/* Order Meta Strip */}
-              <div className="bg-[#FCFAF7] border border-[#E5DCD5] rounded-xl p-3 sm:p-3.5 grid grid-cols-3 gap-2 text-xs">
+              <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3 sm:p-3.5 grid grid-cols-3 gap-2 text-xs">
                 <div className="min-w-0">
-                  <span className="text-[10px] font-extrabold text-[#756B64] uppercase tracking-wider block truncate">
+                  <span className="text-[10px] font-extrabold text-[#6B7280] uppercase tracking-wider block truncate">
                     Order ID
                   </span>
                   <div className="flex items-center space-x-1 mt-0.5 min-w-0">
-                    <strong className="font-mono font-bold text-[#202124] text-xs md:text-sm uppercase truncate">
+                    <strong className="font-mono font-bold text-[#111827] text-xs md:text-sm uppercase truncate">
                       {orderId}
                     </strong>
                     <button
                       type="button"
                       onClick={handleCopyOrderId}
-                      className="text-[#756B64] hover:text-[#C85A3F] p-1 rounded transition-colors cursor-pointer shrink-0"
+                      className="text-[#6B7280] hover:text-[#16A34A] p-1 rounded transition-colors cursor-pointer shrink-0"
                       title="Copy Order ID"
                       aria-label="Copy Order ID"
                     >
@@ -1448,19 +1448,19 @@ export const OrderTracking: React.FC = () => {
                 </div>
 
                 <div className="min-w-0">
-                  <span className="text-[10px] font-extrabold text-[#756B64] uppercase tracking-wider block truncate">
+                  <span className="text-[10px] font-extrabold text-[#6B7280] uppercase tracking-wider block truncate">
                     Placed At
                   </span>
-                  <strong className="font-bold text-[#202124] text-xs md:text-sm block mt-0.5 truncate">
+                  <strong className="font-bold text-[#111827] text-xs md:text-sm block mt-0.5 truncate">
                     {placedAtFormatted}
                   </strong>
                 </div>
 
                 <div className="min-w-0">
-                  <span className="text-[10px] font-extrabold text-[#756B64] uppercase tracking-wider block truncate">
+                  <span className="text-[10px] font-extrabold text-[#6B7280] uppercase tracking-wider block truncate">
                     Elapsed
                   </span>
-                  <div className="flex items-center space-x-1 text-[#C85A3F] font-bold text-xs md:text-sm mt-0.5 truncate">
+                  <div className="flex items-center space-x-1 text-[#16A34A] font-bold text-xs md:text-sm mt-0.5 truncate">
                     <Clock className="w-3.5 h-3.5 shrink-0" />
                     <span>{elapsedMinutes}m</span>
                   </div>
@@ -1482,13 +1482,13 @@ export const OrderTracking: React.FC = () => {
                               isStepDone 
                                 ? 'bg-[#2E8B57]' 
                                 : isStepCurrent 
-                                ? 'bg-[#C85A3F] animate-pulse' 
-                                : 'bg-[#E5DCD5]'
+                                ? 'bg-[#16A34A] animate-pulse' 
+                                : 'bg-[#E5E7EB]'
                             }`}
                             title={`${step.label}: ${isStepDone ? 'Completed' : isStepCurrent ? 'In Progress' : 'Pending'}`}
                           />
                           <span className={`text-[10px] font-bold block truncate text-center hidden sm:block ${
-                            isStepDone ? 'text-[#2E8B57]' : isStepCurrent ? 'text-[#C85A3F]' : 'text-[#756B64]/70'
+                            isStepDone ? 'text-[#2E8B57]' : isStepCurrent ? 'text-[#16A34A]' : 'text-[#6B7280]/70'
                           }`}>
                             {step.label}
                           </span>
@@ -1498,12 +1498,12 @@ export const OrderTracking: React.FC = () => {
                   </div>
 
                   {/* Active Step Indicator Pill for Mobile Viewports */}
-                  <div className="flex items-center justify-between text-[11px] text-[#756B64] sm:hidden pt-0.5">
-                    <span className="font-extrabold text-[#C85A3F] flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-[#C85A3F] animate-ping" />
+                  <div className="flex items-center justify-between text-[11px] text-[#6B7280] sm:hidden pt-0.5">
+                    <span className="font-extrabold text-[#16A34A] flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-[#16A34A] animate-ping" />
                       <span>Step {Math.min(activeIndex + 1, 5)} of 5: {trackingSteps[Math.min(activeIndex, 4)]?.label}</span>
                     </span>
-                    <span className="text-[#756B64] font-medium font-mono">
+                    <span className="text-[#6B7280] font-medium font-mono">
                       {elapsedMinutes}m elapsed
                     </span>
                   </div>
@@ -1518,7 +1518,7 @@ export const OrderTracking: React.FC = () => {
                 </div>
               ) : (
                 /* Compact Status Card */
-                <div className="bg-[#FCFAF7] border border-[#E5DCD5] rounded-xl p-4 flex items-start gap-3.5">
+                <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-4 flex items-start gap-3.5">
                   {(() => {
                     const sm = getStatusMeta(order.status);
                     const StatusIcon = sm.icon;
@@ -1529,15 +1529,15 @@ export const OrderTracking: React.FC = () => {
                         </div>
                         <div className="space-y-0.5 flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-2">
-                            <h3 className="text-sm font-extrabold text-[#202124]">
+                            <h3 className="text-sm font-extrabold text-[#111827]">
                               Current Status: {sm.label}
                             </h3>
-                            <span className="text-xs text-[#756B64] font-medium flex items-center gap-1">
-                              <Clock className="w-3.5 h-3.5 text-[#C85A3F]" />
+                            <span className="text-xs text-[#6B7280] font-medium flex items-center gap-1">
+                              <Clock className="w-3.5 h-3.5 text-[#16A34A]" />
                               <span>{elapsedMinutes} mins elapsed</span>
                             </span>
                           </div>
-                          <p className="text-xs text-[#756B64] leading-relaxed">
+                          <p className="text-xs text-[#6B7280] leading-relaxed">
                             {sm.desc}
                           </p>
                         </div>
@@ -1550,19 +1550,19 @@ export const OrderTracking: React.FC = () => {
               {/* Itemized Session Order Section */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#756B64] flex items-center gap-1.5">
-                    <Utensils className="w-3.5 h-3.5 text-[#C85A3F]" />
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#6B7280] flex items-center gap-1.5">
+                    <Utensils className="w-3.5 h-3.5 text-[#16A34A]" />
                     <span>Itemized Dining Order ({effectiveDisplayOrder.items?.length || 0} items)</span>
                   </h3>
                   {sessionOrders.length > 1 && (
-                    <span className="text-[11px] font-bold text-[#C85A3F] bg-[#F3E8DF] px-2 py-0.5 rounded-full border border-[#E5DCD5]">
+                    <span className="text-[11px] font-bold text-[#16A34A] bg-[#F0FDF4] px-2 py-0.5 rounded-full border border-[#E5E7EB]">
                       {sessionOrders.length} Submissions Consolidated
                     </span>
                   )}
                 </div>
 
                 {/* Items list */}
-                <div className="space-y-2 border border-[#E5DCD5] rounded-xl p-3 bg-white divide-y divide-[#E5DCD5]/60 max-h-72 overflow-y-auto">
+                <div className="space-y-2 border border-[#E5E7EB] rounded-xl p-3 bg-white divide-y divide-[#E5E7EB]/60 max-h-72 overflow-y-auto">
                   {effectiveDisplayOrder.items && effectiveDisplayOrder.items.length > 0 ? (
                     effectiveDisplayOrder.items.map((item: any, idx: number) => {
                       const lookup = menuLookup[item.itemId] || {};
@@ -1577,21 +1577,21 @@ export const OrderTracking: React.FC = () => {
                               <DietaryBadge isVeg={isVegItem} />
                             </span>
                             <div className="min-w-0 flex-1">
-                              <p className="font-extrabold text-[#202124] break-words">
+                              <p className="font-extrabold text-[#111827] break-words">
                                 {item.name || 'Dish'}
                               </p>
                               {item.notes && (
-                                <p className="text-[11px] text-[#756B64] break-words mt-0.5">
+                                <p className="text-[11px] text-[#6B7280] break-words mt-0.5">
                                   Note: {item.notes}
                                 </p>
                               )}
                             </div>
                           </div>
                           <div className="flex items-center space-x-2.5 shrink-0 ml-2">
-                            <span className="px-2 py-0.5 bg-[#F3E8DF]/60 text-[#202124] font-bold rounded-md text-[11px]">
+                            <span className="px-2 py-0.5 bg-[#F0FDF4]/60 text-[#111827] font-bold rounded-md text-[11px]">
                               ×{qty}
                             </span>
-                            <span className="font-mono font-bold text-[#202124] text-xs min-w-[55px] text-right">
+                            <span className="font-mono font-bold text-[#111827] text-xs min-w-[55px] text-right">
                               {formatPrice(unitPrice * qty)}
                             </span>
                           </div>
@@ -1599,14 +1599,14 @@ export const OrderTracking: React.FC = () => {
                       );
                     })
                   ) : (
-                    <p className="text-xs text-[#756B64] py-2 text-center">No order items recorded</p>
+                    <p className="text-xs text-[#6B7280] py-2 text-center">No order items recorded</p>
                   )}
                 </div>
               </div>
 
               {/* Consolidated Bill Amount Summary */}
-              <div className="bg-[#FCFAF7] border border-[#E5DCD5] rounded-xl p-4 space-y-2.5">
-                <div className="flex items-center justify-between text-xs text-[#756B64]">
+              <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-4 space-y-2.5">
+                <div className="flex items-center justify-between text-xs text-[#6B7280]">
                   <span>Session Subtotal</span>
                   <span className="font-mono font-medium">{formatPrice(orderSubtotal)}</span>
                 </div>
@@ -1617,30 +1617,30 @@ export const OrderTracking: React.FC = () => {
                   </div>
                 )}
                 {orderTax > 0 && (
-                  <div className="flex items-center justify-between text-xs text-[#756B64]">
+                  <div className="flex items-center justify-between text-xs text-[#6B7280]">
                     <span>Taxes & GST</span>
                     <span className="font-mono font-medium">{formatPrice(orderTax)}</span>
                   </div>
                 )}
                 {orderServiceCharge > 0 && (
-                  <div className="flex items-center justify-between text-xs text-[#756B64]">
+                  <div className="flex items-center justify-between text-xs text-[#6B7280]">
                     <span>Service Charge</span>
                     <span className="font-mono font-medium">{formatPrice(orderServiceCharge)}</span>
                   </div>
                 )}
                 {orderTip > 0 && (
-                  <div className="flex items-center justify-between text-xs text-[#756B64]">
+                  <div className="flex items-center justify-between text-xs text-[#6B7280]">
                     <span>Staff Tip</span>
                     <span className="font-mono font-medium">{formatCurrency(orderTip / 100)}</span>
                   </div>
                 )}
-                <div className="flex items-center justify-between pt-2.5 border-t border-[#E5DCD5]">
+                <div className="flex items-center justify-between pt-2.5 border-t border-[#E5E7EB]">
                   <div>
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#756B64] block">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6B7280] block">
                       Consolidated Bill Total
                     </span>
                     <div className="flex items-center gap-2 mt-0.5">
-                      <span className="text-lg md:text-xl font-extrabold text-[#202124]">
+                      <span className="text-lg md:text-xl font-extrabold text-[#111827]">
                         {formatPrice(orderTotal)}
                       </span>
                     </div>
@@ -1658,15 +1658,15 @@ export const OrderTracking: React.FC = () => {
             </div>
 
             {/* Card 2: Contextual "While You Wait" Card */}
-            <div className="bg-white border border-[#E5DCD5] rounded-2xl p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex items-center space-x-2">
-                  <Sparkles className="w-4 h-4 text-[#C85A3F]" />
-                  <h3 className="text-sm md:text-base font-extrabold text-[#202124]">
+                  <Sparkles className="w-4 h-4 text-[#16A34A]" />
+                  <h3 className="text-sm md:text-base font-extrabold text-[#111827]">
                     {activeIndex >= 5 ? 'Enjoyed your meal?' : 'While you wait...'}
                   </h3>
                 </div>
-                <p className="text-xs text-[#756B64] leading-relaxed max-w-md">
+                <p className="text-xs text-[#6B7280] leading-relaxed max-w-md">
                   {activeIndex >= 5 
                     ? `Thank you for dining at ${restaurantName}. We hope to serve you again soon!`
                     : `Explore more delicious appetizers, beverages or desserts from ${restaurantName}.`
@@ -1684,7 +1684,7 @@ export const OrderTracking: React.FC = () => {
                 </button>
                 <button
                   onClick={() => navigate(`/customer/restaurant/${tenantId}/menu`)}
-                  className="inline-flex items-center justify-center space-x-1.5 px-4 py-2.5 bg-[#F3E8DF] hover:bg-[#E5DCD5] text-[#C85A3F] hover:text-[#A94332] font-bold text-xs rounded-xl transition-all cursor-pointer"
+                  className="inline-flex items-center justify-center space-x-1.5 px-4 py-2.5 bg-[#F0FDF4] hover:bg-[#E5E7EB] text-[#16A34A] hover:text-[#A94332] font-bold text-xs rounded-xl transition-all cursor-pointer"
                 >
                   <span>Order More Food</span>
                   <ArrowRight className="w-4 h-4" />
@@ -1700,17 +1700,17 @@ export const OrderTracking: React.FC = () => {
           <div className="lg:col-span-4 space-y-6 lg:sticky lg:top-20">
             
             {/* Card 1: Order Summary */}
-            <div className="bg-white border border-[#E5DCD5] rounded-2xl p-6 shadow-sm space-y-5">
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-6 shadow-sm space-y-5">
               
-              <div className="flex items-center space-x-2 pb-3 border-b border-[#E5DCD5]">
-                <FileText className="w-4 h-4 text-[#C85A3F]" />
-                <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#202124]">
+              <div className="flex items-center space-x-2 pb-3 border-b border-[#E5E7EB]">
+                <FileText className="w-4 h-4 text-[#16A34A]" />
+                <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#111827]">
                   Order Summary
                 </h2>
               </div>
 
               {/* Items List */}
-              <div className="space-y-3 divide-y divide-[#E5DCD5]/60 max-h-64 overflow-y-auto pr-1">
+              <div className="space-y-3 divide-y divide-[#E5E7EB]/60 max-h-64 overflow-y-auto pr-1">
                 {effectiveDisplayOrder.items && effectiveDisplayOrder.items.length > 0 ? (
                   effectiveDisplayOrder.items.map((item: any, idx: number) => {
                     const lookup = menuLookup[item.itemId] || {};
@@ -1726,39 +1726,39 @@ export const OrderTracking: React.FC = () => {
                           <div className="min-w-0 space-y-0.5">
                             <div className="flex items-center space-x-1.5">
                               <DietaryBadge isVeg={isVegItem} />
-                              <h4 className="text-xs font-bold text-[#202124] truncate">
+                              <h4 className="text-xs font-bold text-[#111827] truncate">
                                 {item.name || item.itemName || 'Dish'}
                               </h4>
                             </div>
-                            <span className="text-[11px] font-semibold text-[#756B64] block">
+                            <span className="text-[11px] font-semibold text-[#6B7280] block">
                               Qty: ×{qty}
                             </span>
                             {item.notes && (
-                              <span className="text-[10px] text-[#C85A3F] font-medium block truncate max-w-[150px]">
+                              <span className="text-[10px] text-[#16A34A] font-medium block truncate max-w-[150px]">
                                 "{item.notes}"
                               </span>
                             )}
                           </div>
                         </div>
 
-                        <span className="text-xs font-extrabold text-[#202124] shrink-0 font-mono">
+                        <span className="text-xs font-extrabold text-[#111827] shrink-0 font-mono">
                           {formatPrice(unitPrice * qty)}
                         </span>
                       </div>
                     );
                   })
                 ) : (
-                  <div className="py-4 text-center text-xs text-[#756B64]">
+                  <div className="py-4 text-center text-xs text-[#6B7280]">
                     No items recorded for this order.
                   </div>
                 )}
               </div>
 
               {/* Price Calculations Breakdown (from historical order snapshot) */}
-              <div className="bg-[#FCFAF7] border border-[#E5DCD5] p-4 rounded-xl text-xs text-[#756B64] space-y-2">
+              <div className="bg-[#FFFFFF] border border-[#E5E7EB] p-4 rounded-xl text-xs text-[#6B7280] space-y-2">
                 <div className="flex justify-between">
                   <span>Subtotal</span>
-                  <span className="font-bold text-[#202124]">{formatPrice(orderSubtotal)}</span>
+                  <span className="font-bold text-[#111827]">{formatPrice(orderSubtotal)}</span>
                 </div>
 
                 {orderDiscount > 0 && (
@@ -1778,29 +1778,29 @@ export const OrderTracking: React.FC = () => {
                 {orderTax > 0 && (
                   <div className="flex justify-between">
                     <span>VAT / Tax</span>
-                    <span className="font-bold text-[#202124]">{formatPrice(orderTax)}</span>
+                    <span className="font-bold text-[#111827]">{formatPrice(orderTax)}</span>
                   </div>
                 )}
 
                 {orderServiceCharge > 0 && (
                   <div className="flex justify-between">
                     <span>Service Fee</span>
-                    <span className="font-bold text-[#202124]">{formatPrice(orderServiceCharge)}</span>
+                    <span className="font-bold text-[#111827]">{formatPrice(orderServiceCharge)}</span>
                   </div>
                 )}
 
                 {orderTip > 0 && (
-                  <div className="flex justify-between text-[#C85A3F] font-semibold">
+                  <div className="flex justify-between text-[#16A34A] font-semibold">
                     <span>Staff Tip</span>
                     <span>{formatCurrency(orderTip / 100)}</span>
                   </div>
                 )}
 
-                <div className="border-t border-[#E5DCD5] pt-2.5 flex justify-between items-baseline">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#202124]">
+                <div className="border-t border-[#E5E7EB] pt-2.5 flex justify-between items-baseline">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#111827]">
                     Grand Total
                   </span>
-                  <span className="text-2xl font-black text-[#C85A3F]">
+                  <span className="text-2xl font-black text-[#16A34A]">
                     {formatPrice(orderTotal)}
                   </span>
                 </div>
@@ -1826,9 +1826,9 @@ export const OrderTracking: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => navigate(`?view=receipt`)}
-                      className="w-full py-2.5 bg-white hover:bg-[#FCFAF7] border border-[#E5DCD5] text-[#202124] rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
+                      className="w-full py-2.5 bg-white hover:bg-[#FFFFFF] border border-[#E5E7EB] text-[#111827] rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
                     >
-                      <Receipt className="w-3.5 h-3.5 text-[#C85A3F]" />
+                      <Receipt className="w-3.5 h-3.5 text-[#16A34A]" />
                       <span>View Official Tax Receipt</span>
                     </button>
                   </div>
@@ -1836,19 +1836,19 @@ export const OrderTracking: React.FC = () => {
                   <>
                     {/* Prompt to mark dining completed when food has been served */}
                     {(order.status === 'SERVED' || order.status === 'DELIVERED') && (
-                      <div className="bg-[#FFF8F2] border border-[#C85A3F]/30 rounded-xl p-3.5 space-y-2 text-left">
-                        <div className="flex items-center gap-2 text-xs font-bold text-[#202124]">
-                          <Sparkles className="w-4 h-4 text-[#C85A3F]" />
+                      <div className="bg-[#FFFFFF] border border-[#16A34A]/30 rounded-xl p-3.5 space-y-2 text-left">
+                        <div className="flex items-center gap-2 text-xs font-bold text-[#111827]">
+                          <Sparkles className="w-4 h-4 text-[#16A34A]" />
                           <span>Finished your meal?</span>
                         </div>
-                        <p className="text-[11px] text-[#756B64]">
+                        <p className="text-[11px] text-[#6B7280]">
                           Click below to wrap up your dining experience and generate your final bill.
                         </p>
                         <button
                           type="button"
                           disabled={isMarkingDiningCompleted}
                           onClick={handleCompleteDining}
-                          className="w-full min-h-[44px] py-2.5 bg-[#C85A3F] hover:bg-[#A94332] active:scale-98 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          className="w-full min-h-[44px] py-2.5 bg-[#16A34A] hover:bg-[#166534] active:scale-98 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >
                           <Utensils className="w-3.5 h-3.5" />
                           <span>{isMarkingDiningCompleted ? 'Finalizing Bill...' : 'Done Eating — Get Bill'}</span>
@@ -1858,15 +1858,15 @@ export const OrderTracking: React.FC = () => {
 
                     {/* Canonical Authoritative Bill Card */}
                     {canonicalBill ? (
-                      <div className="bg-white border-2 border-[#C85A3F]/30 rounded-xl p-4 space-y-3 text-left shadow-xs">
+                      <div className="bg-white border-2 border-[#16A34A]/30 rounded-xl p-4 space-y-3 text-left shadow-xs">
                         <div className="flex items-start justify-between">
                           <div className="flex items-center space-x-2.5">
-                            <div className="w-8 h-8 rounded-xl bg-[#F3E8DF] flex items-center justify-center text-[#C85A3F] shrink-0">
+                            <div className="w-8 h-8 rounded-xl bg-[#F0FDF4] flex items-center justify-center text-[#16A34A] shrink-0">
                               <Receipt className="w-4 h-4" />
                             </div>
                             <div>
-                              <h4 className="text-xs font-bold text-[#202124]">Canonical Bill Ready</h4>
-                              <p className="text-[10.5px] text-[#756B64] font-mono">#{canonicalBill.billId}</p>
+                              <h4 className="text-xs font-bold text-[#111827]">Canonical Bill Ready</h4>
+                              <p className="text-[10.5px] text-[#6B7280] font-mono">#{canonicalBill.billId}</p>
                             </div>
                           </div>
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
@@ -1876,7 +1876,7 @@ export const OrderTracking: React.FC = () => {
                         <button
                           type="button"
                           onClick={handleOpenCanonicalBill}
-                          className="w-full min-h-[44px] bg-[#C85A3F] hover:bg-[#A94332] active:scale-98 text-white font-extrabold py-3 px-4 rounded-xl text-xs shadow-md shadow-[#C85A3F]/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                          className="w-full min-h-[44px] bg-[#16A34A] hover:bg-[#166534] active:scale-98 text-white font-extrabold py-3 px-4 rounded-xl text-xs shadow-md shadow-[#16A34A]/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
                         >
                           <DollarSign className="w-4 h-4" />
                           <span>View & Settle Bill</span>
@@ -1912,7 +1912,7 @@ export const OrderTracking: React.FC = () => {
                           <button
                             type="button"
                             onClick={handleOpenCanonicalBill}
-                            className="w-full min-h-[44px] bg-[#C85A3F] hover:bg-[#A94332] active:scale-98 text-white font-extrabold py-2.5 px-4 rounded-xl text-xs shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                            className="w-full min-h-[44px] bg-[#16A34A] hover:bg-[#166534] active:scale-98 text-white font-extrabold py-2.5 px-4 rounded-xl text-xs shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
                           >
                             <DollarSign className="w-3.5 h-3.5" />
                             <span>Open Bill & Settle</span>
@@ -1937,7 +1937,7 @@ export const OrderTracking: React.FC = () => {
                           <button
                             type="button"
                             onClick={handleOpenCanonicalBill}
-                            className="w-full min-h-[44px] bg-[#C85A3F] hover:bg-[#A94332] active:scale-98 text-white font-extrabold py-3 px-4 rounded-xl text-xs shadow-md shadow-[#C85A3F]/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                            className="w-full min-h-[44px] bg-[#16A34A] hover:bg-[#166534] active:scale-98 text-white font-extrabold py-3 px-4 rounded-xl text-xs shadow-md shadow-[#16A34A]/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
                           >
                             <DollarSign className="w-4 h-4" />
                             <span>View & Settle Bill</span>
@@ -1949,7 +1949,7 @@ export const OrderTracking: React.FC = () => {
                         type="button"
                         disabled={isSubmittingRequest}
                         onClick={handleRequestBill}
-                        className="w-full min-h-[44px] bg-white hover:bg-[#F3E8DF] active:scale-98 border-2 border-[#C85A3F] text-[#C85A3F] hover:text-[#A94332] font-extrabold py-3.5 px-4 rounded-xl text-xs transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                        className="w-full min-h-[44px] bg-white hover:bg-[#F0FDF4] active:scale-98 border-2 border-[#16A34A] text-[#16A34A] hover:text-[#A94332] font-extrabold py-3.5 px-4 rounded-xl text-xs transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                       >
                         <Receipt className="w-4 h-4" />
                         <span>{isSubmittingRequest ? 'Requesting Bill...' : 'Request Bill & Pay'}</span>
@@ -1962,39 +1962,39 @@ export const OrderTracking: React.FC = () => {
             </div>
 
             {/* Card 2: Service Assistance */}
-            <div className="bg-white border border-[#E5DCD5] rounded-2xl p-6 shadow-sm space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-[#E5DCD5]">
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-6 shadow-sm space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB]">
                 <div className="flex items-center space-x-2">
-                  <LifeBuoy className="w-4 h-4 text-[#C85A3F]" />
-                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#202124]">
+                  <LifeBuoy className="w-4 h-4 text-[#16A34A]" />
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#111827]">
                     Service Assistance
                   </h3>
                 </div>
                 <button
                   onClick={() => setIsRequestAlertOpen(true)}
-                  className="inline-flex items-center space-x-1 text-xs font-bold text-[#C85A3F] hover:underline cursor-pointer"
+                  className="inline-flex items-center space-x-1 text-xs font-bold text-[#16A34A] hover:underline cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>+ New Request</span>
                 </button>
               </div>
 
-              <p className="text-xs text-[#756B64] leading-relaxed">
+              <p className="text-xs text-[#6B7280] leading-relaxed">
                 Need extra water, plates, or a server? Our staff is here to help.
               </p>
 
               {/* Table requests status stream */}
               {activeServiceRequests.length === 0 ? (
-                <div className="bg-[#FCFAF7] border border-[#E5DCD5] rounded-xl p-3 text-center text-[11px] font-semibold text-[#756B64]">
+                <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3 text-center text-[11px] font-semibold text-[#6B7280]">
                   No active assistance requests.
                 </div>
               ) : (
                 <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                   {activeServiceRequests.map((req) => (
-                    <div key={req.id} className="bg-[#FCFAF7] p-2.5 border border-[#E5DCD5] rounded-xl flex justify-between items-center text-xs">
+                    <div key={req.id} className="bg-[#FFFFFF] p-2.5 border border-[#E5E7EB] rounded-xl flex justify-between items-center text-xs">
                       <div className="space-y-0.5">
-                        <span className="font-bold text-[#202124] block">{req.requestType}</span>
-                        <span className="text-[9.5px] text-[#756B64] block">
+                        <span className="font-bold text-[#111827] block">{req.requestType}</span>
+                        <span className="text-[9.5px] text-[#6B7280] block">
                           {formatOrderTime(req.createdAt)}
                         </span>
                       </div>
@@ -2029,17 +2029,17 @@ export const OrderTracking: React.FC = () => {
         </div>
 
         {/* 4. BOTTOM TRUST STRIP */}
-        <div className="border-t border-[#E5DCD5] pt-8 mt-12 grid grid-cols-1 sm:grid-cols-3 gap-6 text-center">
-          <div className="flex items-center justify-center gap-2.5 text-xs text-[#756B64] font-semibold">
-            <Sparkles className="w-4 h-4 text-[#C85A3F]" />
+        <div className="border-t border-[#E5E7EB] pt-8 mt-12 grid grid-cols-1 sm:grid-cols-3 gap-6 text-center">
+          <div className="flex items-center justify-center gap-2.5 text-xs text-[#6B7280] font-semibold">
+            <Sparkles className="w-4 h-4 text-[#16A34A]" />
             <span>Freshly Prepared to Order</span>
           </div>
-          <div className="flex items-center justify-center gap-2.5 text-xs text-[#756B64] font-semibold">
+          <div className="flex items-center justify-center gap-2.5 text-xs text-[#6B7280] font-semibold">
             <ShieldCheck className="w-4 h-4 text-[#2E8B57]" />
             <span>Secure & Contactless Ordering</span>
           </div>
-          <div className="flex items-center justify-center gap-2.5 text-xs text-[#756B64] font-semibold">
-            <Heart className="w-4 h-4 text-[#C85A3F]" />
+          <div className="flex items-center justify-center gap-2.5 text-xs text-[#6B7280] font-semibold">
+            <Heart className="w-4 h-4 text-[#16A34A]" />
             <span>Support Local Dining</span>
           </div>
         </div>
@@ -2049,21 +2049,21 @@ export const OrderTracking: React.FC = () => {
       {/* 5. NEW ASSISTANCE ALERT SELECTOR MODAL */}
       {isRequestAlertOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white border border-[#E5DCD5] rounded-3xl p-6 max-w-md w-full shadow-xl space-y-4 text-left">
-            <div className="flex items-center justify-between pb-2 border-b border-[#E5DCD5]">
+          <div className="bg-white border border-[#E5E7EB] rounded-3xl p-6 max-w-md w-full shadow-xl space-y-4 text-left">
+            <div className="flex items-center justify-between pb-2 border-b border-[#E5E7EB]">
               <div className="flex items-center space-x-2">
-                <Bell className="w-4 h-4 text-[#C85A3F]" />
-                <h3 className="text-base font-extrabold text-[#202124]">Request Service Staff</h3>
+                <Bell className="w-4 h-4 text-[#16A34A]" />
+                <h3 className="text-base font-extrabold text-[#111827]">Request Service Staff</h3>
               </div>
               <button
                 onClick={() => setIsRequestAlertOpen(false)}
-                className="text-[#756B64] hover:text-[#202124] font-bold text-xs p-1"
+                className="text-[#6B7280] hover:text-[#111827] font-bold text-xs p-1"
               >
                 ✕
               </button>
             </div>
 
-            <p className="text-xs text-[#756B64] leading-relaxed">
+            <p className="text-xs text-[#6B7280] leading-relaxed">
               Select an alert below. A notification will route to the server commands desk.
             </p>
 
@@ -2091,12 +2091,12 @@ export const OrderTracking: React.FC = () => {
                       handleCallWaiter(opt.label);
                     }
                   }}
-                  className="p-3 min-h-[54px] bg-[#FCFAF7] hover:bg-[#F3E8DF] active:scale-95 border border-[#E5DCD5] hover:border-[#C85A3F]/50 rounded-xl flex flex-col items-center justify-center text-center gap-1.5 transition-all cursor-pointer group"
+                  className="p-3 min-h-[54px] bg-[#FFFFFF] hover:bg-[#F0FDF4] active:scale-95 border border-[#E5E7EB] hover:border-[#16A34A]/50 rounded-xl flex flex-col items-center justify-center text-center gap-1.5 transition-all cursor-pointer group"
                 >
-                  <span className="font-bold text-xs text-[#202124] group-hover:text-[#C85A3F]">
+                  <span className="font-bold text-xs text-[#111827] group-hover:text-[#16A34A]">
                     {opt.label}
                   </span>
-                  <span className="text-[10px] text-[#756B64]">
+                  <span className="text-[10px] text-[#6B7280]">
                     {opt.desc}
                   </span>
                 </button>
@@ -2131,16 +2131,16 @@ export const OrderTracking: React.FC = () => {
       {/* 7. CANCEL REQUEST CONFIRMATION MODAL */}
       {cancelDialogRequest && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white border border-[#E5DCD5] rounded-3xl p-6 max-w-sm w-full shadow-2xl space-y-4 text-left">
+          <div className="bg-white border border-[#E5E7EB] rounded-3xl p-6 max-w-sm w-full shadow-2xl space-y-4 text-left">
             <div className="flex items-start space-x-3.5">
               <div className="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700 shrink-0">
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div className="space-y-1">
-                <h3 className="text-sm font-extrabold text-[#202124]">
+                <h3 className="text-sm font-extrabold text-[#111827]">
                   {cancelDialogRequest.requestType === 'Bill Request' ? 'Cancel bill request?' : 'Cancel service request?'}
                 </h3>
-                <p className="text-xs text-[#756B64] leading-relaxed">
+                <p className="text-xs text-[#6B7280] leading-relaxed">
                   {cancelDialogRequest.requestType === 'Bill Request'
                     ? 'Are you sure you want to cancel your bill request? You can request it again later.'
                     : `Are you sure you want to cancel your request for "${cancelDialogRequest.requestType}"?`}
@@ -2148,12 +2148,12 @@ export const OrderTracking: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center justify-end space-x-2 pt-3 border-t border-[#E5DCD5]">
+            <div className="flex items-center justify-end space-x-2 pt-3 border-t border-[#E5E7EB]">
               <button
                 type="button"
                 disabled={isCancellingRequest}
                 onClick={() => setCancelDialogRequest(null)}
-                className="px-4 py-2 text-xs font-bold text-[#756B64] hover:bg-[#F3E8DF] rounded-xl transition-all cursor-pointer"
+                className="px-4 py-2 text-xs font-bold text-[#6B7280] hover:bg-[#F0FDF4] rounded-xl transition-all cursor-pointer"
               >
                 Keep Request
               </button>

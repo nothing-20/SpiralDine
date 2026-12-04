@@ -30,7 +30,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -230,7 +232,10 @@ fun RestaurantMenuScreen(
             ) {
                 if (restaurant.imageUrl.isNotBlank()) {
                     AsyncImage(
-                        model = restaurant.imageUrl,
+                        model = ImageRequest.Builder(LocalContext.current)
+                            .data(restaurant.imageUrl)
+                            .crossfade(true)
+                            .build(),
                         contentDescription = restaurant.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -389,7 +394,7 @@ fun RestaurantMenuScreen(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = if (ratingSummary.hasReviews) String.format(Locale.US, "%.1f", ratingSummary.averageRating) else "4.5",
+                                text = if (ratingSummary.hasReviews) String.format(Locale.US, "%.1f", ratingSummary.averageRating) else "New",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = TextPrimary

@@ -454,19 +454,19 @@ const DiscoverPageInner: React.FC = () => {
     <div className="w-full min-h-[60vh] space-y-6 text-left max-w-6xl mx-auto pb-24 select-none">
       
       {/* 1. Header Bar: Title, Contextual Location Badge & Search Bar */}
-      <div className="bg-white border border-[#F3E8DF] rounded-3xl p-6 md:p-8 shadow-xs space-y-6">
+      <div className="bg-white border border-[#F0FDF4] rounded-3xl p-6 md:p-8 shadow-xs space-y-6">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <span className="p-2 rounded-2xl bg-[#F3E8DF] text-[#C85A3F]">
+              <span className="p-2 rounded-2xl bg-[#F0FDF4] text-[#16A34A]">
                 <Compass className="w-5 h-5" />
               </span>
-              <h1 className="text-2xl md:text-3xl font-extrabold text-[#202124] tracking-tight font-display">
+              <h1 className="text-2xl md:text-3xl font-extrabold text-[#111827] tracking-tight font-display">
                 Explore Restaurants
               </h1>
             </div>
-            <p className="text-xs md:text-sm text-[#756B64] font-medium pl-0.5">
-              Discover verified dining venues and gourmet cuisines across <span className="font-bold text-[#202124]">{currentCityName}</span>.
+            <p className="text-xs md:text-sm text-[#6B7280] font-medium pl-0.5">
+              Discover verified dining venues and gourmet cuisines across <span className="font-bold text-[#111827]">{currentCityName}</span>.
             </p>
           </div>
 
@@ -474,21 +474,21 @@ const DiscoverPageInner: React.FC = () => {
           <button
             type="button"
             onClick={openLocationModal}
-            className="flex items-center gap-2 px-3.5 py-2 bg-[#FCFAF7] border border-[#F3E8DF] hover:border-[#C85A3F]/50 rounded-2xl transition-all group shadow-2xs cursor-pointer"
+            className="flex items-center gap-2 px-3.5 py-2 bg-[#FFFFFF] border border-[#F0FDF4] hover:border-[#16A34A]/50 rounded-2xl transition-all group shadow-2xs cursor-pointer"
             title="Change Dining City or Area"
           >
-            <MapPin className="w-4 h-4 text-[#C85A3F] shrink-0" />
-            <span className="text-xs font-bold text-[#202124] group-hover:text-[#C85A3F] transition-colors">
+            <MapPin className="w-4 h-4 text-[#16A34A] shrink-0" />
+            <span className="text-xs font-bold text-[#111827] group-hover:text-[#16A34A] transition-colors">
               {currentLocation?.label || currentCityName}
             </span>
-            <ChevronDown className="w-3.5 h-3.5 text-[#756B64] group-hover:text-[#C85A3F] transition-colors" />
+            <ChevronDown className="w-3.5 h-3.5 text-[#6B7280] group-hover:text-[#16A34A] transition-colors" />
           </button>
         </div>
 
         {/* Search Bar & Filter Controls */}
         <div className="flex flex-col sm:flex-row items-center gap-3">
           <div className="relative flex-1 w-full">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#C85A3F]" />
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#16A34A]" />
             <input 
               type="text" 
               placeholder="Search by restaurant name, cuisine, dish or area..."
@@ -503,7 +503,7 @@ const DiscoverPageInner: React.FC = () => {
                   setSearchParams(p);
                 }
               }}
-              className="w-full pl-11 pr-10 py-3 bg-[#FCFAF7] border border-[#F3E8DF] focus:border-[#C85A3F] focus:bg-white rounded-2xl text-xs md:text-sm text-[#202124] placeholder-[#756B64] transition-all outline-none shadow-2xs"
+              className="w-full pl-11 pr-10 py-3 bg-[#FFFFFF] border border-[#F0FDF4] focus:border-[#16A34A] focus:bg-white rounded-2xl text-xs md:text-sm text-[#111827] placeholder-[#6B7280] transition-all outline-none shadow-2xs"
             />
             {searchQuery && (
               <button
@@ -514,7 +514,7 @@ const DiscoverPageInner: React.FC = () => {
                   p.delete('search');
                   setSearchParams(p);
                 }}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-[#756B64] hover:text-[#202124] cursor-pointer"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-[#6B7280] hover:text-[#111827] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -528,13 +528,13 @@ const DiscoverPageInner: React.FC = () => {
                 <select
                   value={selectedArea}
                   onChange={(e) => setSelectedArea(e.target.value)}
-                  className="w-full sm:w-44 px-3.5 py-3 bg-[#FCFAF7] border border-[#F3E8DF] hover:border-[#C85A3F]/50 rounded-2xl text-xs font-bold text-[#202124] outline-none cursor-pointer appearance-none pr-8 transition-colors shadow-2xs"
+                  className="w-full sm:w-44 px-3.5 py-3 bg-[#FFFFFF] border border-[#F0FDF4] hover:border-[#16A34A]/50 rounded-2xl text-xs font-bold text-[#111827] outline-none cursor-pointer appearance-none pr-8 transition-colors shadow-2xs"
                 >
                   {availableAreas.map(area => (
                     <option key={area} value={area}>{area}</option>
                   ))}
                 </select>
-                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#756B64] pointer-events-none" />
+                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#6B7280] pointer-events-none" />
               </div>
             )}
 
@@ -542,12 +542,12 @@ const DiscoverPageInner: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsFilterModalOpen(true)}
-              className="px-4 py-3 bg-[#FCFAF7] border border-[#F3E8DF] hover:border-[#C85A3F]/50 text-xs font-bold text-[#202124] rounded-2xl transition-all flex items-center gap-2 shadow-2xs cursor-pointer relative shrink-0"
+              className="px-4 py-3 bg-[#FFFFFF] border border-[#F0FDF4] hover:border-[#16A34A]/50 text-xs font-bold text-[#111827] rounded-2xl transition-all flex items-center gap-2 shadow-2xs cursor-pointer relative shrink-0"
             >
-              <SlidersHorizontal className="w-4 h-4 text-[#C85A3F]" />
+              <SlidersHorizontal className="w-4 h-4 text-[#16A34A]" />
               <span>Filters</span>
               {totalActiveFilterCount > 0 && (
-                <span className="w-5 h-5 bg-[#C85A3F] text-white text-[10px] font-extrabold rounded-full flex items-center justify-center">
+                <span className="w-5 h-5 bg-[#16A34A] text-white text-[10px] font-extrabold rounded-full flex items-center justify-center">
                   {totalActiveFilterCount}
                 </span>
               )}
@@ -556,16 +556,16 @@ const DiscoverPageInner: React.FC = () => {
         </div>
 
         {/* 2. Horizontal Cuisine Chips */}
-        <div className="space-y-2 pt-2 border-t border-[#F3E8DF]">
+        <div className="space-y-2 pt-2 border-t border-[#F0FDF4]">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-extrabold uppercase tracking-wider text-[#756B64] text-[11px]">
+            <span className="font-extrabold uppercase tracking-wider text-[#6B7280] text-[11px]">
               Cuisines
             </span>
             {filters.cuisines.length > 0 && (
               <button 
                 type="button"
                 onClick={() => setFilters(prev => ({ ...prev, cuisines: [] }))}
-                className="text-[#C85A3F] font-bold hover:underline cursor-pointer text-[11px]"
+                className="text-[#16A34A] font-bold hover:underline cursor-pointer text-[11px]"
               >
                 Clear Cuisines ({filters.cuisines.length})
               </button>
@@ -596,8 +596,8 @@ const DiscoverPageInner: React.FC = () => {
                   }}
                   className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all border shrink-0 cursor-pointer ${
                     isSelected
-                      ? 'bg-[#C85A3F] border-[#C85A3F] text-white shadow-xs'
-                      : 'bg-[#F3E8DF] border-[#F3E8DF] text-[#202124] hover:bg-[#EBDDD2]'
+                      ? 'bg-[#16A34A] border-[#16A34A] text-white shadow-xs'
+                      : 'bg-[#F0FDF4] border-[#F0FDF4] text-[#111827] hover:bg-[#EBDDD2]'
                   }`}
                 >
                   {c}
@@ -624,10 +624,10 @@ const DiscoverPageInner: React.FC = () => {
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5 cursor-pointer ${
               filters.operatingHours.includes('open_now')
                 ? 'bg-[#2E8B57]/10 border-[#2E8B57] text-[#2E8B57]' 
-                : 'bg-[#FCFAF7] border-[#F3E8DF] text-[#756B64] hover:border-[#C85A3F]/40 hover:text-[#202124]'
+                : 'bg-[#FFFFFF] border-[#F0FDF4] text-[#6B7280] hover:border-[#16A34A]/40 hover:text-[#111827]'
             }`}
           >
-            <span className={`w-2 h-2 rounded-full ${filters.operatingHours.includes('open_now') ? 'bg-[#2E8B57]' : 'bg-[#756B64]'}`} />
+            <span className={`w-2 h-2 rounded-full ${filters.operatingHours.includes('open_now') ? 'bg-[#2E8B57]' : 'bg-[#6B7280]'}`} />
             Open Now
           </button>
 
@@ -642,11 +642,11 @@ const DiscoverPageInner: React.FC = () => {
             }}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5 cursor-pointer ${
               filters.minRating === 4.0 
-                ? 'bg-[#C85A3F]/10 border-[#C85A3F] text-[#C85A3F]' 
-                : 'bg-[#FCFAF7] border-[#F3E8DF] text-[#756B64] hover:border-[#C85A3F]/40 hover:text-[#202124]'
+                ? 'bg-[#16A34A]/10 border-[#16A34A] text-[#16A34A]' 
+                : 'bg-[#FFFFFF] border-[#F0FDF4] text-[#6B7280] hover:border-[#16A34A]/40 hover:text-[#111827]'
             }`}
           >
-            <Star className={`w-3.5 h-3.5 ${filters.minRating === 4.0 ? 'text-[#C85A3F] fill-current' : 'text-[#756B64]'}`} />
+            <Star className={`w-3.5 h-3.5 ${filters.minRating === 4.0 ? 'text-[#16A34A] fill-current' : 'text-[#6B7280]'}`} />
             Top Rated (4.0+)
           </button>
 
@@ -663,7 +663,7 @@ const DiscoverPageInner: React.FC = () => {
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5 cursor-pointer ${
               filters.dietary.includes('pure_veg')
                 ? 'bg-[#2E8B57]/10 border-[#2E8B57] text-[#2E8B57]' 
-                : 'bg-[#FCFAF7] border-[#F3E8DF] text-[#756B64] hover:border-[#C85A3F]/40 hover:text-[#202124]'
+                : 'bg-[#FFFFFF] border-[#F0FDF4] text-[#6B7280] hover:border-[#16A34A]/40 hover:text-[#111827]'
             }`}
           >
             🌱 Vegetarian
@@ -681,8 +681,8 @@ const DiscoverPageInner: React.FC = () => {
             }}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5 cursor-pointer ${
               filters.offers.length > 0
-                ? 'bg-[#C85A3F]/10 border-[#C85A3F] text-[#C85A3F]' 
-                : 'bg-[#FCFAF7] border-[#F3E8DF] text-[#756B64] hover:border-[#C85A3F]/40 hover:text-[#202124]'
+                ? 'bg-[#16A34A]/10 border-[#16A34A] text-[#16A34A]' 
+                : 'bg-[#FFFFFF] border-[#F0FDF4] text-[#6B7280] hover:border-[#16A34A]/40 hover:text-[#111827]'
             }`}
           >
             <Tag className="w-3.5 h-3.5" />
@@ -693,7 +693,7 @@ const DiscoverPageInner: React.FC = () => {
             <button
               type="button"
               onClick={clearAllFilters}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold text-[#C85A3F] hover:bg-[#F3E8DF] transition-all flex items-center gap-1 cursor-pointer ml-auto"
+              className="px-3 py-1.5 rounded-xl text-xs font-bold text-[#16A34A] hover:bg-[#F0FDF4] transition-all flex items-center gap-1 cursor-pointer ml-auto"
             >
               <RotateCcw className="w-3 h-3" /> Clear Filters
             </button>
@@ -702,15 +702,15 @@ const DiscoverPageInner: React.FC = () => {
 
         {/* 4. Active Filter Tags Pill Bar (Clickable Removals) */}
         {activeTags.length > 0 && (
-          <div className="pt-2 border-t border-[#F3E8DF] space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-[#756B64]">
+          <div className="pt-2 border-t border-[#F0FDF4] space-y-1.5">
+            <div className="flex items-center justify-between text-xs text-[#6B7280]">
               <span className="font-extrabold uppercase text-[10px] tracking-wider">
                 Applied Filters ({activeTags.length})
               </span>
               <button
                 type="button"
                 onClick={clearAllFilters}
-                className="text-[11px] font-bold text-[#C85A3F] hover:underline cursor-pointer"
+                className="text-[11px] font-bold text-[#16A34A] hover:underline cursor-pointer"
               >
                 Clear All
               </button>
@@ -721,11 +721,11 @@ const DiscoverPageInner: React.FC = () => {
                   type="button"
                   key={tag.id}
                   onClick={tag.onRemove}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FCFAF7] border border-[#E5DCD5] hover:border-[#C85A3F] text-[#202124] text-xs font-bold transition-all group shadow-2xs cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#16A34A] text-[#111827] text-xs font-bold transition-all group shadow-2xs cursor-pointer"
                   title="Remove this filter"
                 >
                   <span>{tag.label}</span>
-                  <X className="w-3 h-3 text-[#756B64] group-hover:text-[#C85A3F] transition-colors" />
+                  <X className="w-3 h-3 text-[#6B7280] group-hover:text-[#16A34A] transition-colors" />
                 </button>
               ))}
             </div>
@@ -736,10 +736,10 @@ const DiscoverPageInner: React.FC = () => {
       {/* 5. Results Header: Count & Sort */}
       <div className="flex justify-between items-center px-1">
         <div>
-          <h2 className="text-sm md:text-base font-extrabold text-[#202124] tracking-tight">
+          <h2 className="text-sm md:text-base font-extrabold text-[#111827] tracking-tight">
             Restaurants in {currentCityName}
           </h2>
-          <p className="text-xs text-[#756B64] font-medium">
+          <p className="text-xs text-[#6B7280] font-medium">
             {isLoading && restaurantsList.length === 0
               ? 'Loading restaurants...' 
               : `Showing ${filteredRestaurants.length} dining venue${filteredRestaurants.length === 1 ? '' : 's'}`
@@ -749,11 +749,11 @@ const DiscoverPageInner: React.FC = () => {
 
         {/* Sort Selector */}
         <div className="flex items-center gap-1.5">
-          <ArrowUpDown className="w-3.5 h-3.5 text-[#756B64]" />
+          <ArrowUpDown className="w-3.5 h-3.5 text-[#6B7280]" />
           <select
             value={filters.sortBy}
             onChange={(e) => setFilters(prev => ({ ...prev, sortBy: e.target.value as SortOption }))}
-            className="bg-white border border-[#F3E8DF] text-xs font-bold text-[#202124] rounded-xl px-2.5 py-1.5 outline-none cursor-pointer hover:border-[#C85A3F]/50 transition-colors shadow-2xs"
+            className="bg-white border border-[#F0FDF4] text-xs font-bold text-[#111827] rounded-xl px-2.5 py-1.5 outline-none cursor-pointer hover:border-[#16A34A]/50 transition-colors shadow-2xs"
           >
             <option value="relevance">Relevance / Featured</option>
             <option value="rating_desc">Rating: High to Low</option>
@@ -771,41 +771,41 @@ const DiscoverPageInner: React.FC = () => {
       {isLoading && restaurantsList.length === 0 ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
           {[1, 2, 3, 4, 5, 6].map((n) => (
-            <div key={n} className="bg-white border border-[#E5DCD5] rounded-3xl overflow-hidden p-4 space-y-4 animate-pulse">
-              <div className="h-44 bg-[#F3E8DF] rounded-2xl w-full" />
+            <div key={n} className="bg-white border border-[#E5E7EB] rounded-3xl overflow-hidden p-4 space-y-4 animate-pulse">
+              <div className="h-44 bg-[#F0FDF4] rounded-2xl w-full" />
               <div className="space-y-2">
-                <div className="h-4 bg-[#F3E8DF] rounded-md w-3/4" />
-                <div className="h-3 bg-[#F3E8DF] rounded-md w-1/2" />
+                <div className="h-4 bg-[#F0FDF4] rounded-md w-3/4" />
+                <div className="h-3 bg-[#F0FDF4] rounded-md w-1/2" />
               </div>
-              <div className="h-8 bg-[#F3E8DF] rounded-xl w-full" />
+              <div className="h-8 bg-[#F0FDF4] rounded-xl w-full" />
             </div>
           ))}
         </div>
       ) : loadError ? (
-        <div className="bg-white border border-[#F3E8DF] rounded-3xl p-12 text-center space-y-4 shadow-xs">
+        <div className="bg-white border border-[#F0FDF4] rounded-3xl p-12 text-center space-y-4 shadow-xs">
           <div className="w-12 h-12 rounded-full bg-[#A94332]/10 text-[#A94332] flex items-center justify-center mx-auto">
             <AlertCircle className="w-6 h-6" />
           </div>
           <div className="space-y-1">
-            <h3 className="text-base font-extrabold text-[#202124]">Unable to load restaurants</h3>
-            <p className="text-xs text-[#756B64] max-w-md mx-auto">{loadError}</p>
+            <h3 className="text-base font-extrabold text-[#111827]">Unable to load restaurants</h3>
+            <p className="text-xs text-[#6B7280] max-w-md mx-auto">{loadError}</p>
           </div>
           <button
             type="button"
             onClick={() => loadTenants()}
-            className="px-6 py-2.5 bg-[#C85A3F] hover:bg-[#A94332] text-white rounded-xl text-xs font-extrabold transition-all cursor-pointer shadow-xs"
+            className="px-6 py-2.5 bg-[#16A34A] hover:bg-[#166534] text-white rounded-xl text-xs font-extrabold transition-all cursor-pointer shadow-xs"
           >
             Retry Connection
           </button>
         </div>
       ) : filteredRestaurants.length === 0 ? (
-        <div className="bg-white border border-[#F3E8DF] rounded-3xl p-12 text-center space-y-4 shadow-xs">
-          <div className="w-14 h-14 rounded-full bg-[#F3E8DF] text-[#C85A3F] flex items-center justify-center mx-auto">
+        <div className="bg-white border border-[#F0FDF4] rounded-3xl p-12 text-center space-y-4 shadow-xs">
+          <div className="w-14 h-14 rounded-full bg-[#F0FDF4] text-[#16A34A] flex items-center justify-center mx-auto">
             <Utensils className="w-7 h-7" />
           </div>
           <div className="space-y-1">
-            <h3 className="text-base font-extrabold text-[#202124]">No restaurants found</h3>
-            <p className="text-xs text-[#756B64] max-w-md mx-auto">
+            <h3 className="text-base font-extrabold text-[#111827]">No restaurants found</h3>
+            <p className="text-xs text-[#6B7280] max-w-md mx-auto">
               No dining venues match your current combination of filters. Try broadening your cuisine selection, adjusting your price range, or resetting filters.
             </p>
           </div>
@@ -813,14 +813,14 @@ const DiscoverPageInner: React.FC = () => {
             <button
               type="button"
               onClick={clearAllFilters}
-              className="px-5 py-2.5 bg-[#C85A3F] hover:bg-[#A94332] text-white rounded-xl text-xs font-extrabold transition-all cursor-pointer shadow-xs"
+              className="px-5 py-2.5 bg-[#16A34A] hover:bg-[#166534] text-white rounded-xl text-xs font-extrabold transition-all cursor-pointer shadow-xs"
             >
               Clear All Filters
             </button>
             <button
               type="button"
               onClick={openLocationModal}
-              className="px-5 py-2.5 bg-[#FCFAF7] border border-[#F3E8DF] hover:border-[#C85A3F]/50 text-[#202124] rounded-xl text-xs font-extrabold transition-all cursor-pointer shadow-2xs"
+              className="px-5 py-2.5 bg-[#FFFFFF] border border-[#F0FDF4] hover:border-[#16A34A]/50 text-[#111827] rounded-xl text-xs font-extrabold transition-all cursor-pointer shadow-2xs"
             >
               Change Location
             </button>
@@ -850,10 +850,10 @@ const DiscoverPageInner: React.FC = () => {
               <div
                 key={r.id}
                 onClick={() => navigate(`/customer/restaurant/${r.id}`)}
-                className="group bg-white border border-[#E5DCD5] hover:border-[#C85A3F]/60 rounded-3xl overflow-hidden cursor-pointer transition-all duration-200 flex flex-col justify-between shadow-2xs hover:shadow-md hover:-translate-y-0.5"
+                className="group bg-white border border-[#E5E7EB] hover:border-[#16A34A]/60 rounded-3xl overflow-hidden cursor-pointer transition-all duration-200 flex flex-col justify-between shadow-2xs hover:shadow-md hover:-translate-y-0.5"
               >
                 {/* Visual Cover / Fallback Initial Badge */}
-                <div className="h-44 w-full overflow-hidden relative bg-[#F3E8DF] flex items-center justify-center">
+                <div className="h-44 w-full overflow-hidden relative bg-[#F0FDF4] flex items-center justify-center">
                   {r.image ? (
                     <img 
                       src={r.image} 
@@ -865,10 +865,10 @@ const DiscoverPageInner: React.FC = () => {
                     />
                   ) : (
                     <div className="flex flex-col items-center justify-center text-center p-4 select-none">
-                      <div className="w-12 h-12 rounded-2xl bg-white border border-[#E5DCD5] flex items-center justify-center text-[#C85A3F] font-extrabold text-base mb-1 shadow-inner">
+                      <div className="w-12 h-12 rounded-2xl bg-white border border-[#E5E7EB] flex items-center justify-center text-[#16A34A] font-extrabold text-base mb-1 shadow-inner">
                         {(r.name || 'R').charAt(0).toUpperCase()}
                       </div>
-                      <span className="text-xs font-extrabold text-[#202124] truncate max-w-[180px]">
+                      <span className="text-xs font-extrabold text-[#111827] truncate max-w-[180px]">
                         {r.name}
                       </span>
                     </div>
@@ -877,11 +877,11 @@ const DiscoverPageInner: React.FC = () => {
                   {/* Top Badges: Rating & Favorite */}
                   <div className="absolute top-3 left-3 right-3 flex justify-between items-center pointer-events-none">
                     {hasValidRating ? (
-                      <div className="bg-white/95 backdrop-blur-xs px-2.5 py-1 rounded-full border border-[#E5DCD5] text-[10.5px] text-[#202124] flex items-center gap-1 font-extrabold shadow-xs pointer-events-auto">
+                      <div className="bg-white/95 backdrop-blur-xs px-2.5 py-1 rounded-full border border-[#E5E7EB] text-[10.5px] text-[#111827] flex items-center gap-1 font-extrabold shadow-xs pointer-events-auto">
                         <Star className="w-3.5 h-3.5 text-[#F4B942] fill-current" />
                         <span>{r.rating!.toFixed(1)}</span>
                         {hasValidReviews && (
-                          <span className="text-[#756B64] font-medium text-[9.5px]">({r.reviewsCount})</span>
+                          <span className="text-[#6B7280] font-medium text-[9.5px]">({r.reviewsCount})</span>
                         )}
                       </div>
                     ) : (
@@ -891,10 +891,10 @@ const DiscoverPageInner: React.FC = () => {
                     <button
                       type="button"
                       onClick={(e) => toggleFavourite(r.id, e)}
-                      className="w-8 h-8 rounded-full bg-white/95 backdrop-blur-xs border border-[#E5DCD5] flex items-center justify-center text-[#756B64] hover:text-[#C85A3F] transition-colors shadow-xs cursor-pointer pointer-events-auto"
+                      className="w-8 h-8 rounded-full bg-white/95 backdrop-blur-xs border border-[#E5E7EB] flex items-center justify-center text-[#6B7280] hover:text-[#16A34A] transition-colors shadow-xs cursor-pointer pointer-events-auto"
                       title={isFav ? 'Remove from favorites' : 'Add to favorites'}
                     >
-                      <Heart className={`w-4 h-4 ${isFav ? 'text-[#C85A3F] fill-current' : ''}`} />
+                      <Heart className={`w-4 h-4 ${isFav ? 'text-[#16A34A] fill-current' : ''}`} />
                     </button>
                   </div>
 
@@ -905,13 +905,13 @@ const DiscoverPageInner: React.FC = () => {
                         Open Now
                       </Badge>
                     ) : (
-                      <Badge className="bg-[#756B64] text-white border-0 text-[9.5px] font-extrabold px-2 py-0.5 shadow-xs">
+                      <Badge className="bg-[#6B7280] text-white border-0 text-[9.5px] font-extrabold px-2 py-0.5 shadow-xs">
                         Closed
                       </Badge>
                     )}
 
                     {r.hasOffer && (
-                      <Badge className="bg-[#C85A3F] text-white border-0 text-[9.5px] font-extrabold px-2 py-0.5 shadow-xs flex items-center gap-1">
+                      <Badge className="bg-[#16A34A] text-white border-0 text-[9.5px] font-extrabold px-2 py-0.5 shadow-xs flex items-center gap-1">
                         <Tag className="w-2.5 h-2.5" />
                         Offer
                       </Badge>
@@ -922,18 +922,18 @@ const DiscoverPageInner: React.FC = () => {
                 {/* Card Information */}
                 <div className="p-5 space-y-3">
                   <div>
-                    <h3 className="text-base font-extrabold text-[#202124] group-hover:text-[#C85A3F] transition-colors truncate">
+                    <h3 className="text-base font-extrabold text-[#111827] group-hover:text-[#16A34A] transition-colors truncate">
                       {r.name}
                     </h3>
-                    <p className="text-xs text-[#756B64] font-semibold mt-0.5 truncate">
+                    <p className="text-xs text-[#6B7280] font-semibold mt-0.5 truncate">
                       {r.cuisine}
                     </p>
                   </div>
 
                   {/* Locality, Pricing & Distance */}
-                  <div className="flex items-center justify-between text-xs text-[#756B64] pt-2 border-t border-[#F3E8DF]">
+                  <div className="flex items-center justify-between text-xs text-[#6B7280] pt-2 border-t border-[#F0FDF4]">
                     <div className="flex items-center gap-1 truncate max-w-[170px]" title={`${r.area || ''}, ${r.city}`}>
-                      <MapPin className="w-3.5 h-3.5 text-[#C85A3F] shrink-0" />
+                      <MapPin className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
                       <span className="truncate font-medium">{r.area || r.city}</span>
                     </div>
 
@@ -943,7 +943,7 @@ const DiscoverPageInner: React.FC = () => {
                           {distanceFormatted}
                         </span>
                       )}
-                      <span className="text-[10px] font-extrabold bg-[#F3E8DF] text-[#202124] px-2 py-0.5 rounded-md">
+                      <span className="text-[10px] font-extrabold bg-[#F0FDF4] text-[#111827] px-2 py-0.5 rounded-md">
                         ₹{costAmount} for two
                       </span>
                     </div>
@@ -957,7 +957,7 @@ const DiscoverPageInner: React.FC = () => {
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(e) => e.stopPropagation()}
-                        className="inline-flex items-center text-[10.5px] text-[#C85A3F] hover:underline font-bold"
+                        className="inline-flex items-center text-[10.5px] text-[#16A34A] hover:underline font-bold"
                       >
                         <ExternalLink className="w-3 h-3 mr-1" /> View on Maps
                       </a>
@@ -969,7 +969,7 @@ const DiscoverPageInner: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => navigate(`/customer/restaurant/${r.id}`)}
-                      className="w-full py-2.5 bg-[#C85A3F] hover:bg-[#A94332] text-white font-extrabold text-xs rounded-2xl transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="w-full py-2.5 bg-[#16A34A] hover:bg-[#166534] text-white font-extrabold text-xs rounded-2xl transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       View Restaurant
                     </button>

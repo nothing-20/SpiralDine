@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -26,12 +27,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.spiralworld.spiraldine.data.model.MenuItem
 import com.spiralworld.spiraldine.data.repository.CurrencyFormatter
 import com.spiralworld.spiraldine.theme.CardBorder
@@ -71,11 +74,21 @@ fun FoodItemCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(110.dp)
-                    .background(SurfaceMuted)
+                    .background(SurfaceMuted),
+                contentAlignment = Alignment.Center
             ) {
+                Icon(
+                    imageVector = Icons.Default.Restaurant,
+                    contentDescription = null,
+                    tint = SpiralDineOrange.copy(alpha = 0.35f),
+                    modifier = Modifier.size(28.dp)
+                )
                 if (item.imageUrl.isNotBlank()) {
                     AsyncImage(
-                        model = item.imageUrl,
+                        model = ImageRequest.Builder(LocalContext.current)
+                            .data(item.imageUrl)
+                            .crossfade(true)
+                            .build(),
                         contentDescription = item.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -87,6 +100,7 @@ fun FoodItemCard(
                 // Veg / Non-Veg Indicator Top-Left
                 Box(
                     modifier = Modifier
+                        .align(Alignment.TopStart)
                         .padding(6.dp)
                         .size(16.dp)
                         .background(SurfaceWhite, RoundedCornerShape(4.dp))
@@ -247,7 +261,7 @@ fun FoodItemCard(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(28.dp)
+                                    .size(34.dp)
                                     .clickable { onRemove() },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -267,7 +281,7 @@ fun FoodItemCard(
                             )
                             Box(
                                 modifier = Modifier
-                                    .size(28.dp)
+                                    .size(34.dp)
                                     .clickable { onAdd() },
                                 contentAlignment = Alignment.Center
                             ) {

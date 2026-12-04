@@ -891,25 +891,25 @@ export const TableBooking: React.FC = () => {
   if (isLoading) {
     return (
       <div className="max-w-5xl mx-auto space-y-6 text-left select-none pb-12 px-4 sm:px-6">
-        <div className="h-4 bg-[#F3E8DF] rounded w-32 animate-pulse" />
+        <div className="h-4 bg-[#F0FDF4] rounded w-32 animate-pulse" />
         <div className="space-y-2">
-          <div className="h-8 bg-[#F3E8DF] rounded w-64 animate-pulse" />
-          <div className="h-4 bg-[#F3E8DF]/60 rounded w-96 max-w-full animate-pulse" />
+          <div className="h-8 bg-[#F0FDF4] rounded w-64 animate-pulse" />
+          <div className="h-4 bg-[#F0FDF4]/60 rounded w-96 max-w-full animate-pulse" />
         </div>
-        <div className="bg-white border border-[#E5DCD5] rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row gap-4 animate-pulse">
-          <div className="w-full sm:w-56 aspect-[16/9] bg-[#F3E8DF] rounded-xl" />
+        <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row gap-4 animate-pulse">
+          <div className="w-full sm:w-56 aspect-[16/9] bg-[#F0FDF4] rounded-xl" />
           <div className="flex-1 space-y-3">
-            <div className="h-3 bg-[#F3E8DF] rounded w-28" />
-            <div className="h-6 bg-[#F3E8DF] rounded w-48" />
-            <div className="h-3 bg-[#F3E8DF]/70 rounded w-36" />
-            <div className="h-3 bg-[#F3E8DF]/50 rounded w-44" />
+            <div className="h-3 bg-[#F0FDF4] rounded w-28" />
+            <div className="h-6 bg-[#F0FDF4] rounded w-48" />
+            <div className="h-3 bg-[#F0FDF4]/70 rounded w-36" />
+            <div className="h-3 bg-[#F0FDF4]/50 rounded w-44" />
           </div>
         </div>
-        <div className="bg-white border border-[#E5DCD5] rounded-2xl p-6 space-y-6 animate-pulse">
-          <div className="h-16 bg-[#F3E8DF]/40 rounded-xl" />
-          <div className="h-16 bg-[#F3E8DF]/40 rounded-xl" />
-          <div className="h-24 bg-[#F3E8DF]/40 rounded-xl" />
-          <div className="h-14 bg-[#C85A3F]/30 rounded-xl" />
+        <div className="bg-white border border-[#E5E7EB] rounded-2xl p-6 space-y-6 animate-pulse">
+          <div className="h-16 bg-[#F0FDF4]/40 rounded-xl" />
+          <div className="h-16 bg-[#F0FDF4]/40 rounded-xl" />
+          <div className="h-24 bg-[#F0FDF4]/40 rounded-xl" />
+          <div className="h-14 bg-[#16A34A]/30 rounded-xl" />
         </div>
       </div>
     );
@@ -919,16 +919,16 @@ export const TableBooking: React.FC = () => {
   if (loadError) {
     return (
       <div className="max-w-md mx-auto py-16 px-4 text-center space-y-4 select-none">
-        <div className="w-14 h-14 bg-[#F3E8DF] rounded-full flex items-center justify-center mx-auto text-[#C85A3F]">
+        <div className="w-14 h-14 bg-[#F0FDF4] rounded-full flex items-center justify-center mx-auto text-[#16A34A]">
           <AlertCircle className="w-7 h-7" />
         </div>
         <div className="space-y-1">
-          <h3 className="text-lg font-extrabold text-[#202124]">Unable to load restaurants</h3>
-          <p className="text-xs text-[#756B64]">Please check your connection and try again.</p>
+          <h3 className="text-lg font-extrabold text-[#111827]">Unable to load restaurants</h3>
+          <p className="text-xs text-[#6B7280]">Please check your connection and try again.</p>
         </div>
         <button
           onClick={fetchRestaurants}
-          className="px-6 py-2.5 bg-[#C85A3F] hover:bg-[#A94332] text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
+          className="px-6 py-2.5 bg-[#16A34A] hover:bg-[#166534] text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
         >
           Retry
         </button>
@@ -939,7 +939,7 @@ export const TableBooking: React.FC = () => {
   // Booking Confirmation View (Customer Palette)
   if (bookingConfirmed) {
     return (
-      <div className="max-w-lg mx-auto p-6 sm:p-8 space-y-6 text-center select-none bg-white border border-[#E5DCD5] rounded-3xl mt-4 sm:mt-8 shadow-sm">
+      <div className="max-w-lg mx-auto p-6 sm:p-8 space-y-6 text-center select-none bg-white border border-[#E5E7EB] rounded-3xl mt-4 sm:mt-8 shadow-sm">
         {/* Success Icon */}
         <div className="w-16 h-16 bg-[#2E8B57]/10 border border-[#2E8B57]/20 rounded-full flex items-center justify-center mx-auto shadow-xs text-[#2E8B57]">
           <CheckCircle2 className="w-8 h-8" />
@@ -947,69 +947,69 @@ export const TableBooking: React.FC = () => {
         
         {/* Title */}
         <div className="space-y-1">
-          <h2 className="text-2xl font-display font-extrabold text-[#202124]">Booking Confirmed!</h2>
-          <p className="text-xs sm:text-sm text-[#756B64] leading-relaxed max-w-sm mx-auto">
+          <h2 className="text-2xl font-display font-extrabold text-[#111827]">Booking Confirmed!</h2>
+          <p className="text-xs sm:text-sm text-[#6B7280] leading-relaxed max-w-sm mx-auto">
             Your dining table reservation has been requested and sent to the restaurant dashboard.
           </p>
         </div>
 
         {/* Details Card */}
-        <div className="p-5 bg-[#FCFAF7] border border-[#E5DCD5] rounded-2xl space-y-3.5 text-left text-xs text-[#756B64]">
-          <div className="flex justify-between items-center font-bold border-b border-[#E5DCD5] pb-2.5 text-[#202124]">
+        <div className="p-5 bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl space-y-3.5 text-left text-xs text-[#6B7280]">
+          <div className="flex justify-between items-center font-bold border-b border-[#E5E7EB] pb-2.5 text-[#111827]">
             <span>Reservation ID</span>
-            <span className="text-[#C85A3F] font-mono font-extrabold text-sm">{bookingConfirmed.id}</span>
+            <span className="text-[#16A34A] font-mono font-extrabold text-sm">{bookingConfirmed.id}</span>
           </div>
           <div className="flex justify-between items-center">
             <span>Restaurant Name</span>
-            <span className="font-extrabold text-[#202124]">{bookingConfirmed.restaurantName}</span>
+            <span className="font-extrabold text-[#111827]">{bookingConfirmed.restaurantName}</span>
           </div>
           <div className="flex justify-between items-center">
             <span>Diners Count</span>
-            <span className="font-extrabold text-[#202124]">{bookingConfirmed.guests} Guests</span>
+            <span className="font-extrabold text-[#111827]">{bookingConfirmed.guests} Guests</span>
           </div>
           <div className="flex justify-between items-center">
             <span>Booking Date</span>
-            <span className="font-extrabold text-[#202124]">{formatDisplayDate(bookingConfirmed.date)}</span>
+            <span className="font-extrabold text-[#111827]">{formatDisplayDate(bookingConfirmed.date)}</span>
           </div>
           <div className="flex justify-between items-center">
             <span>Selected Time</span>
-            <span className="font-extrabold text-[#202124]">{bookingConfirmed.time}</span>
+            <span className="font-extrabold text-[#111827]">{bookingConfirmed.time}</span>
           </div>
           {bookingConfirmed.tableNumber && (
             <div className="flex justify-between items-center">
               <span>Reserved Table</span>
-              <span className="font-extrabold text-[#202124]">Table #{bookingConfirmed.tableNumber}</span>
+              <span className="font-extrabold text-[#111827]">Table #{bookingConfirmed.tableNumber}</span>
             </div>
           )}
           {bookingConfirmed.seatingPreference && (
             <div className="flex justify-between items-center">
               <span>Seating Preference</span>
-              <span className="font-extrabold text-[#202124]">{bookingConfirmed.seatingPreference}</span>
+              <span className="font-extrabold text-[#111827]">{bookingConfirmed.seatingPreference}</span>
             </div>
           )}
           <div className="flex justify-between items-center">
             <span>Booking Status</span>
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wide bg-[#F3E8DF] text-[#C85A3F] border border-[#E5DCD5]">
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wide bg-[#F0FDF4] text-[#16A34A] border border-[#E5E7EB]">
               {bookingConfirmed.status}
             </span>
           </div>
 
           {/* Directions / Address section */}
           {bookingConfirmed.directions && (
-            <div className="flex flex-col gap-1 border-t border-[#E5DCD5] pt-2.5 text-[11px]">
-              <span className="text-[#756B64] font-extrabold uppercase tracking-wider block text-[9.5px]">Directions & Address</span>
-              <div className="flex items-start gap-1.5 text-[#202124]">
-                <MapPin className="w-4 h-4 text-[#C85A3F] shrink-0 mt-0.5" />
+            <div className="flex flex-col gap-1 border-t border-[#E5E7EB] pt-2.5 text-[11px]">
+              <span className="text-[#6B7280] font-extrabold uppercase tracking-wider block text-[9.5px]">Directions & Address</span>
+              <div className="flex items-start gap-1.5 text-[#111827]">
+                <MapPin className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" />
                 <div className="flex-1 space-y-1">
-                  <p className="font-medium text-[#756B64]">{bookingConfirmed.directions}</p>
+                  <p className="font-medium text-[#6B7280]">{bookingConfirmed.directions}</p>
                   {bookingConfirmed.lat && bookingConfirmed.lng && (
                     <a 
                       href={`https://www.google.com/maps/search/?api=1&query=${bookingConfirmed.lat},${bookingConfirmed.lng}`}
                       target="_blank" 
                       rel="noopener noreferrer"
-                      className="text-[#C85A3F] hover:underline text-[10px] font-bold inline-flex items-center gap-1 mt-1 bg-[#F3E8DF]/80 border border-[#E5DCD5] py-1 px-2.5 rounded-lg w-fit transition-colors"
+                      className="text-[#16A34A] hover:underline text-[10px] font-bold inline-flex items-center gap-1 mt-1 bg-[#F0FDF4]/80 border border-[#E5E7EB] py-1 px-2.5 rounded-lg w-fit transition-colors"
                     >
-                      <Navigation className="w-3 h-3 text-[#C85A3F]" />
+                      <Navigation className="w-3 h-3 text-[#16A34A]" />
                       <span>Open in Google Maps</span>
                     </a>
                   )}
@@ -1024,9 +1024,9 @@ export const TableBooking: React.FC = () => {
           <div className="grid grid-cols-2 gap-2.5">
             <button 
               onClick={handleModifyBooking}
-              className="py-3 bg-[#FCFAF7] hover:bg-white border border-[#E5DCD5] hover:border-[#C85A3F]/50 text-[#202124] font-extrabold rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
+              className="py-3 bg-[#FFFFFF] hover:bg-white border border-[#E5E7EB] hover:border-[#16A34A]/50 text-[#111827] font-extrabold rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
             >
-              <Edit2 className="w-3.5 h-3.5 text-[#C85A3F]" />
+              <Edit2 className="w-3.5 h-3.5 text-[#16A34A]" />
               <span>Modify</span>
             </button>
             <button 
@@ -1042,7 +1042,7 @@ export const TableBooking: React.FC = () => {
               setBookingConfirmed(null);
               setSelectedRest(null);
             }}
-            className="w-full bg-[#C85A3F] hover:bg-[#A94332] text-white font-extrabold py-3.5 rounded-xl text-xs transition-colors shadow-xs cursor-pointer"
+            className="w-full bg-[#16A34A] hover:bg-[#166534] text-white font-extrabold py-3.5 rounded-xl text-xs transition-colors shadow-xs cursor-pointer"
           >
             Find Another Restaurant
           </button>
@@ -1073,24 +1073,24 @@ export const TableBooking: React.FC = () => {
               navigate('/customer/home');
             }
           }}
-          className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#756B64] hover:text-[#C85A3F] transition-colors cursor-pointer group"
+          className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#6B7280] hover:text-[#16A34A] transition-colors cursor-pointer group"
         >
           <ArrowLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />
           <span>{selectedRest ? 'Back to Restaurant' : 'Back to Home'}</span>
         </button>
 
         {/* Decorative subtle script phrase */}
-        <span className="hidden sm:inline-block text-xs font-serif italic text-[#C85A3F]/80">
+        <span className="hidden sm:inline-block text-xs font-serif italic text-[#16A34A]/80">
           Good Food Brings People Together
         </span>
       </div>
 
       {/* MAIN TITLE & SUBTITLE */}
       <div className="space-y-1">
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-display font-extrabold text-[#202124] tracking-tight">
-          Reserve Your Table {isModifying && <span className="ml-2 text-xs font-bold text-[#C85A3F] bg-[#F3E8DF] px-2.5 py-0.5 rounded-full">Modifying</span>}
+        <h1 className="text-2xl sm:text-3xl md:text-4xl font-display font-extrabold text-[#111827] tracking-tight">
+          Reserve Your Table {isModifying && <span className="ml-2 text-xs font-bold text-[#16A34A] bg-[#F0FDF4] px-2.5 py-0.5 rounded-full">Modifying</span>}
         </h1>
-        <p className="text-xs sm:text-sm text-[#756B64] font-medium leading-relaxed">
+        <p className="text-xs sm:text-sm text-[#6B7280] font-medium leading-relaxed">
           Choose your preferred date, time and party size. We'll keep your table ready.
         </p>
       </div>
@@ -1108,14 +1108,14 @@ export const TableBooking: React.FC = () => {
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#2E8B57] opacity-75"></span>
                     <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#2E8B57]"></span>
                   </span>
-                  <h2 className="text-base sm:text-lg font-display font-extrabold text-[#202124]">
+                  <h2 className="text-base sm:text-lg font-display font-extrabold text-[#111827]">
                     Your Active Reservations
                   </h2>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-[#F3E8DF] text-[#C85A3F] border border-[#E5DCD5]">
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-[#F0FDF4] text-[#16A34A] border border-[#E5E7EB]">
                     {activeReservations.length} {activeReservations.length === 1 ? 'Booking' : 'Bookings'}
                   </span>
                 </div>
-                <span className="text-[11px] font-bold text-[#756B64] hidden sm:inline-block">
+                <span className="text-[11px] font-bold text-[#6B7280] hidden sm:inline-block">
                   Live synced with Restaurant Host
                 </span>
               </div>
@@ -1131,22 +1131,22 @@ export const TableBooking: React.FC = () => {
                   return (
                     <div 
                       key={res.id} 
-                      className="bg-white border-2 border-[#E5DCD5] hover:border-[#C85A3F]/50 rounded-3xl p-5 sm:p-6 shadow-xs hover:shadow-md transition-all space-y-4 text-left"
+                      className="bg-white border-2 border-[#E5E7EB] hover:border-[#16A34A]/50 rounded-3xl p-5 sm:p-6 shadow-xs hover:shadow-md transition-all space-y-4 text-left"
                     >
                       {/* Top Bar: Restaurant Name, Booking Ref, Status Pill */}
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#F3E8DF]">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#F0FDF4]">
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-base sm:text-lg font-extrabold text-[#202124] tracking-tight">
+                            <h3 className="text-base sm:text-lg font-extrabold text-[#111827] tracking-tight">
                               {res.restaurantName || 'Restaurant'}
                             </h3>
-                            <span className="text-xs font-mono font-extrabold text-[#C85A3F] bg-[#F3E8DF] px-2.5 py-0.5 rounded-lg border border-[#E5DCD5]">
+                            <span className="text-xs font-mono font-extrabold text-[#16A34A] bg-[#F0FDF4] px-2.5 py-0.5 rounded-lg border border-[#E5E7EB]">
                               Ref: {res.bookingId || res.id}
                             </span>
                           </div>
                           {res.directions && (
-                            <p className="text-xs text-[#756B64] font-medium flex items-center gap-1.5 mt-1">
-                              <MapPin className="w-3.5 h-3.5 text-[#C85A3F] shrink-0" />
+                            <p className="text-xs text-[#6B7280] font-medium flex items-center gap-1.5 mt-1">
+                              <MapPin className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
                               <span className="truncate max-w-md">{res.directions}</span>
                             </p>
                           )}
@@ -1187,57 +1187,57 @@ export const TableBooking: React.FC = () => {
                       {/* 4 Detail Badges */}
                       <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
                         {/* 1. Date & Time */}
-                        <div className="bg-[#FCFAF7] border border-[#E5DCD5] rounded-2xl p-2.5 sm:p-3 space-y-1 min-w-0">
-                          <span className="text-[10px] font-extrabold text-[#756B64] uppercase tracking-wider flex items-center gap-1">
-                            <Calendar className="w-3 h-3 text-[#C85A3F]" />
+                        <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl p-2.5 sm:p-3 space-y-1 min-w-0">
+                          <span className="text-[10px] font-extrabold text-[#6B7280] uppercase tracking-wider flex items-center gap-1">
+                            <Calendar className="w-3 h-3 text-[#16A34A]" />
                             <span>Date & Time</span>
                           </span>
-                          <p className="text-xs font-extrabold text-[#202124] truncate">
+                          <p className="text-xs font-extrabold text-[#111827] truncate">
                             {formatDisplayDate(res.date)}
                           </p>
-                          <p className="text-[11px] font-bold text-[#C85A3F] truncate">
+                          <p className="text-[11px] font-bold text-[#16A34A] truncate">
                             {res.time}
                           </p>
                         </div>
 
                         {/* 2. Party Size */}
-                        <div className="bg-[#FCFAF7] border border-[#E5DCD5] rounded-2xl p-2.5 sm:p-3 space-y-1 min-w-0">
-                          <span className="text-[10px] font-extrabold text-[#756B64] uppercase tracking-wider flex items-center gap-1">
-                            <Users className="w-3 h-3 text-[#C85A3F]" />
+                        <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl p-2.5 sm:p-3 space-y-1 min-w-0">
+                          <span className="text-[10px] font-extrabold text-[#6B7280] uppercase tracking-wider flex items-center gap-1">
+                            <Users className="w-3 h-3 text-[#16A34A]" />
                             <span>Party Size</span>
                           </span>
-                          <p className="text-xs font-extrabold text-[#202124] truncate">
+                          <p className="text-xs font-extrabold text-[#111827] truncate">
                             {res.guests || 2} {Number(res.guests) === 1 ? 'Guest' : 'Guests'}
                           </p>
-                          <p className="text-[11px] text-[#756B64] font-medium truncate">
+                          <p className="text-[11px] text-[#6B7280] font-medium truncate">
                             {res.seatingPreference ? `${res.seatingPreference} Seating` : 'Reserved Table'}
                           </p>
                         </div>
 
                         {/* 3. Table Assigned */}
-                        <div className="bg-[#FCFAF7] border border-[#E5DCD5] rounded-2xl p-2.5 sm:p-3 space-y-1 min-w-0">
-                          <span className="text-[10px] font-extrabold text-[#756B64] uppercase tracking-wider flex items-center gap-1">
-                            <LayoutGrid className="w-3 h-3 text-[#C85A3F]" />
+                        <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl p-2.5 sm:p-3 space-y-1 min-w-0">
+                          <span className="text-[10px] font-extrabold text-[#6B7280] uppercase tracking-wider flex items-center gap-1">
+                            <LayoutGrid className="w-3 h-3 text-[#16A34A]" />
                             <span>Assigned Table</span>
                           </span>
-                          <p className="text-xs font-extrabold text-[#202124] truncate">
+                          <p className="text-xs font-extrabold text-[#111827] truncate">
                             {res.assignedTableNumber ? `Table ${res.assignedTableNumber}` : (res.assignedTableId || 'Allocated on arrival')}
                           </p>
-                          <p className="text-[11px] text-[#756B64] font-medium truncate">
+                          <p className="text-[11px] text-[#6B7280] font-medium truncate">
                             {res.assignedTableNumber ? 'Table Assigned' : 'Host allocates upon arrival'}
                           </p>
                         </div>
 
                         {/* 4. Staff Waiter */}
-                        <div className="bg-[#FCFAF7] border border-[#E5DCD5] rounded-2xl p-2.5 sm:p-3 space-y-1 min-w-0">
-                          <span className="text-[10px] font-extrabold text-[#756B64] uppercase tracking-wider flex items-center gap-1">
-                            <UserCheck className="w-3 h-3 text-[#C85A3F]" />
+                        <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl p-2.5 sm:p-3 space-y-1 min-w-0">
+                          <span className="text-[10px] font-extrabold text-[#6B7280] uppercase tracking-wider flex items-center gap-1">
+                            <UserCheck className="w-3 h-3 text-[#16A34A]" />
                             <span>Staff Waiter</span>
                           </span>
-                          <p className="text-xs font-extrabold text-[#202124] truncate">
+                          <p className="text-xs font-extrabold text-[#111827] truncate">
                             {res.assignedWaiterName || 'Unassigned'}
                           </p>
-                          <p className="text-[11px] text-[#756B64] font-medium truncate">
+                          <p className="text-[11px] text-[#6B7280] font-medium truncate">
                             {res.assignedWaiterName ? 'Dedicated Server' : 'Floor service team'}
                           </p>
                         </div>
@@ -1245,34 +1245,34 @@ export const TableBooking: React.FC = () => {
 
                       {/* Special Request */}
                       {res.specialNotes && (
-                        <div className="bg-[#FCFAF7] border border-[#E5DCD5] rounded-xl p-3 text-xs text-[#756B64] flex items-start gap-2">
-                          <FileText className="w-3.5 h-3.5 text-[#C85A3F] shrink-0 mt-0.5" />
+                        <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-3 text-xs text-[#6B7280] flex items-start gap-2">
+                          <FileText className="w-3.5 h-3.5 text-[#16A34A] shrink-0 mt-0.5" />
                           <p>
-                            <strong className="text-[#202124]">Special Note:</strong> {res.specialNotes}
+                            <strong className="text-[#111827]">Special Note:</strong> {res.specialNotes}
                           </p>
                         </div>
                       )}
 
                       {/* Card Footer Actions */}
-                      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[#F3E8DF]">
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[#F0FDF4]">
                         <div className="flex flex-wrap items-center gap-2">
                           {res.lat && res.lng && (
                             <a 
                               href={`https://www.google.com/maps/search/?api=1&query=${res.lat},${res.lng}`}
                               target="_blank" 
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-bold text-[#756B64] hover:text-[#C85A3F] bg-[#FCFAF7] hover:bg-white border border-[#E5DCD5] py-1.5 px-3 rounded-xl transition-colors"
+                              className="inline-flex items-center gap-1 text-xs font-bold text-[#6B7280] hover:text-[#16A34A] bg-[#FFFFFF] hover:bg-white border border-[#E5E7EB] py-1.5 px-3 rounded-xl transition-colors"
                             >
-                              <Navigation className="w-3.5 h-3.5 text-[#C85A3F]" />
+                              <Navigation className="w-3.5 h-3.5 text-[#16A34A]" />
                               <span>Get Directions</span>
                             </a>
                           )}
                           <button 
                             type="button"
                             onClick={() => navigate(`/customer/restaurant/${res.restaurantId}`)}
-                            className="inline-flex items-center gap-1 text-xs font-bold text-[#756B64] hover:text-[#202124] bg-[#FCFAF7] hover:bg-white border border-[#E5DCD5] py-1.5 px-3 rounded-xl transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 text-xs font-bold text-[#6B7280] hover:text-[#111827] bg-[#FFFFFF] hover:bg-white border border-[#E5E7EB] py-1.5 px-3 rounded-xl transition-colors cursor-pointer"
                           >
-                            <Utensils className="w-3.5 h-3.5 text-[#C85A3F]" />
+                            <Utensils className="w-3.5 h-3.5 text-[#16A34A]" />
                             <span>View Restaurant</span>
                           </button>
                         </div>
@@ -1291,9 +1291,9 @@ export const TableBooking: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => handleModifyActiveReservation(res)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#FCFAF7] hover:bg-white border border-[#E5DCD5] hover:border-[#C85A3F]/50 text-[#202124] font-bold text-xs rounded-xl shadow-2xs transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#FFFFFF] hover:bg-white border border-[#E5E7EB] hover:border-[#16A34A]/50 text-[#111827] font-bold text-xs rounded-xl shadow-2xs transition-colors cursor-pointer"
                           >
-                            <Edit2 className="w-3.5 h-3.5 text-[#C85A3F]" />
+                            <Edit2 className="w-3.5 h-3.5 text-[#16A34A]" />
                             <span>Modify</span>
                           </button>
                           <button
@@ -1312,12 +1312,12 @@ export const TableBooking: React.FC = () => {
               </div>
 
               {/* Sub-header for browsing more restaurants */}
-              <div className="pt-3 pb-1 border-t border-[#E5DCD5] flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <div className="pt-3 pb-1 border-t border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                 <div>
-                  <h3 className="text-sm font-extrabold text-[#202124]">
+                  <h3 className="text-sm font-extrabold text-[#111827]">
                     Reserve Another Table or Explore Restaurants
                   </h3>
-                  <p className="text-[11px] text-[#756B64]">
+                  <p className="text-[11px] text-[#6B7280]">
                     Browse all available dining places across Hyderabad
                   </p>
                 </div>
@@ -1326,14 +1326,14 @@ export const TableBooking: React.FC = () => {
           )}
 
           {/* SEARCH BAR */}
-          <div className="relative bg-white border border-[#E5DCD5] rounded-2xl shadow-xs focus-within:border-[#C85A3F]/60 transition-colors">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#756B64]" />
+          <div className="relative bg-white border border-[#E5E7EB] rounded-2xl shadow-xs focus-within:border-[#16A34A]/60 transition-colors">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6B7280]" />
             <input 
               type="text" 
               placeholder="Search restaurant by name, cuisine, area, city..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-3.5 bg-transparent text-xs text-[#202124] placeholder-[#756B64] focus:outline-none"
+              className="w-full pl-10 pr-4 py-3.5 bg-transparent text-xs text-[#111827] placeholder-[#6B7280] focus:outline-none"
             />
           </div>
 
@@ -1346,10 +1346,10 @@ export const TableBooking: React.FC = () => {
                 <div 
                   key={rest.id}
                   onClick={() => handleSelectRestaurant(rest)}
-                  className="bg-white border border-[#E5DCD5] hover:border-[#C85A3F]/50 rounded-2xl overflow-hidden shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between group"
+                  className="bg-white border border-[#E5E7EB] hover:border-[#16A34A]/50 rounded-2xl overflow-hidden shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between group"
                 >
                   <div className="space-y-3">
-                    <div className="w-full aspect-[16/9] overflow-hidden bg-gradient-to-br from-[#F3E8DF] to-[#E5DCD5] relative flex items-center justify-center">
+                    <div className="w-full aspect-[16/9] overflow-hidden bg-gradient-to-br from-[#F0FDF4] to-[#E5E7EB] relative flex items-center justify-center">
                       {rest.image ? (
                         <img 
                           src={rest.image} 
@@ -1359,10 +1359,10 @@ export const TableBooking: React.FC = () => {
                         />
                       ) : (
                         <div className="flex flex-col items-center justify-center text-center p-3">
-                          <div className="w-10 h-10 rounded-xl bg-white border border-[#E5DCD5] flex items-center justify-center text-[#C85A3F] font-extrabold text-sm mb-1 shadow-2xs">
-                            {rest.name ? rest.name.charAt(0).toUpperCase() : <Utensils className="w-4 h-4 text-[#C85A3F]" />}
+                          <div className="w-10 h-10 rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-center text-[#16A34A] font-extrabold text-sm mb-1 shadow-2xs">
+                            {rest.name ? rest.name.charAt(0).toUpperCase() : <Utensils className="w-4 h-4 text-[#16A34A]" />}
                           </div>
-                          <span className="text-xs font-extrabold text-[#202124] truncate max-w-[140px]">{rest.name}</span>
+                          <span className="text-xs font-extrabold text-[#111827] truncate max-w-[140px]">{rest.name}</span>
                         </div>
                       )}
 
@@ -1373,7 +1373,7 @@ export const TableBooking: React.FC = () => {
                             Open Now
                           </span>
                         ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wide bg-[#756B64] text-white shadow-2xs">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wide bg-[#6B7280] text-white shadow-2xs">
                             Closed
                           </span>
                         )}
@@ -1381,7 +1381,7 @@ export const TableBooking: React.FC = () => {
 
                       {/* Rating */}
                       {rest.rating !== null && rest.rating !== undefined && rest.rating > 0 && (
-                        <div className="absolute bottom-2.5 right-2.5 z-10 bg-white/95 backdrop-blur-xs px-2 py-0.5 rounded-md border border-[#E5DCD5] shadow-2xs flex items-center gap-1 text-[10px] font-extrabold text-[#202124]">
+                        <div className="absolute bottom-2.5 right-2.5 z-10 bg-white/95 backdrop-blur-xs px-2 py-0.5 rounded-md border border-[#E5E7EB] shadow-2xs flex items-center gap-1 text-[10px] font-extrabold text-[#111827]">
                           <Star className="w-3 h-3 text-[#E5A93C] fill-[#E5A93C]" />
                           <span>{rest.rating.toFixed(1)}</span>
                         </div>
@@ -1389,24 +1389,24 @@ export const TableBooking: React.FC = () => {
                     </div>
 
                     <div className="p-3.5 space-y-1">
-                      <h4 className="text-sm font-extrabold text-[#202124] group-hover:text-[#C85A3F] transition-colors truncate">
+                      <h4 className="text-sm font-extrabold text-[#111827] group-hover:text-[#16A34A] transition-colors truncate">
                         {rest.name}
                       </h4>
                       {cuisines && (
-                        <p className="text-xs text-[#756B64] font-medium truncate">
+                        <p className="text-xs text-[#6B7280] font-medium truncate">
                           {cuisines}
                         </p>
                       )}
-                      <div className="flex items-center text-xs text-[#756B64] font-medium truncate pt-0.5">
-                        <MapPin className="w-3.5 h-3.5 text-[#C85A3F] shrink-0 mr-1" />
+                      <div className="flex items-center text-xs text-[#6B7280] font-medium truncate pt-0.5">
+                        <MapPin className="w-3.5 h-3.5 text-[#16A34A] shrink-0 mr-1" />
                         <span className="truncate">{locality}</span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="p-3.5 pt-2 border-t border-[#F3E8DF] flex justify-between items-center text-xs">
-                    <span className="text-[#756B64] font-medium text-[11px]">Max: {rest.maxGuests} diners</span>
-                    <span className="text-[#C85A3F] font-extrabold flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                  <div className="p-3.5 pt-2 border-t border-[#F0FDF4] flex justify-between items-center text-xs">
+                    <span className="text-[#6B7280] font-medium text-[11px]">Max: {rest.maxGuests} diners</span>
+                    <span className="text-[#16A34A] font-extrabold flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
                       Select Restaurant →
                     </span>
                   </div>
@@ -1420,9 +1420,9 @@ export const TableBooking: React.FC = () => {
         <div className="space-y-6">
           
           {/* SELECTED RESTAURANT INFORMATION PANEL */}
-          <div className="bg-white border border-[#E5DCD5] rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center gap-4 sm:gap-5">
+          <div className="bg-white border border-[#E5E7EB] rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center gap-4 sm:gap-5">
             {/* Cover Image */}
-            <div className="relative w-full sm:w-52 md:w-60 aspect-[16/9] sm:aspect-[4/3] rounded-xl overflow-hidden bg-gradient-to-br from-[#F3E8DF] to-[#E5DCD5] border border-[#E5DCD5] shrink-0 flex items-center justify-center">
+            <div className="relative w-full sm:w-52 md:w-60 aspect-[16/9] sm:aspect-[4/3] rounded-xl overflow-hidden bg-gradient-to-br from-[#F0FDF4] to-[#E5E7EB] border border-[#E5E7EB] shrink-0 flex items-center justify-center">
               {selectedRest.image && !imgError ? (
                 <img 
                   src={selectedRest.image} 
@@ -1432,10 +1432,10 @@ export const TableBooking: React.FC = () => {
                 />
               ) : (
                 <div className="flex flex-col items-center justify-center p-3 text-center">
-                  <div className="w-10 h-10 rounded-xl bg-white border border-[#E5DCD5] flex items-center justify-center text-[#C85A3F] font-extrabold text-sm mb-1 shadow-2xs">
-                    {selectedRest.name ? selectedRest.name.charAt(0).toUpperCase() : <Utensils className="w-4 h-4 text-[#C85A3F]" />}
+                  <div className="w-10 h-10 rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-center text-[#16A34A] font-extrabold text-sm mb-1 shadow-2xs">
+                    {selectedRest.name ? selectedRest.name.charAt(0).toUpperCase() : <Utensils className="w-4 h-4 text-[#16A34A]" />}
                   </div>
-                  <span className="text-xs font-extrabold text-[#202124] truncate max-w-[140px]">{selectedRest.name}</span>
+                  <span className="text-xs font-extrabold text-[#111827] truncate max-w-[140px]">{selectedRest.name}</span>
                 </div>
               )}
             </div>
@@ -1443,7 +1443,7 @@ export const TableBooking: React.FC = () => {
             {/* Information & Change button */}
             <div className="flex-1 flex flex-col justify-between min-w-0 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-extrabold text-[#756B64] uppercase tracking-wider">
+                <span className="text-[10px] font-extrabold text-[#6B7280] uppercase tracking-wider">
                   Restaurant Selected
                 </span>
                 {selectedRest.openNow ? (
@@ -1452,25 +1452,25 @@ export const TableBooking: React.FC = () => {
                     <span>Open Now</span>
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-[#756B64]/10 text-[#756B64] border border-[#756B64]/20">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#756B64]"></span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-[#6B7280]/10 text-[#6B7280] border border-[#6B7280]/20">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#6B7280]"></span>
                     <span>Closed</span>
                   </span>
                 )}
               </div>
 
               <div>
-                <h3 className="text-lg sm:text-xl font-extrabold text-[#202124] truncate" title={selectedRest.name}>
+                <h3 className="text-lg sm:text-xl font-extrabold text-[#111827] truncate" title={selectedRest.name}>
                   {selectedRest.name}
                 </h3>
 
                 {/* Rating & Review Count */}
                 {selectedRest.rating !== null && selectedRest.rating !== undefined && selectedRest.rating > 0 && (
-                  <div className="flex items-center gap-1.5 text-xs text-[#202124] font-bold mt-0.5">
+                  <div className="flex items-center gap-1.5 text-xs text-[#111827] font-bold mt-0.5">
                     <span className="text-[#E5A93C]">⭐</span>
                     <span>{selectedRest.rating.toFixed(1)}</span>
                     {selectedRest.reviewsCount && typeof selectedRest.reviewsCount === 'number' && selectedRest.reviewsCount > 0 && (
-                      <span className="text-[#756B64] font-medium">
+                      <span className="text-[#6B7280] font-medium">
                         · {selectedRest.reviewsCount >= 1000 ? `${(selectedRest.reviewsCount / 1000).toFixed(1).replace(/\.0$/, '')}k` : selectedRest.reviewsCount} reviews
                       </span>
                     )}
@@ -1479,14 +1479,14 @@ export const TableBooking: React.FC = () => {
 
                 {/* Cuisines */}
                 {formatCuisines(selectedRest.cuisine) && (
-                  <p className="text-xs text-[#756B64] font-medium truncate mt-0.5">
+                  <p className="text-xs text-[#6B7280] font-medium truncate mt-0.5">
                     {formatCuisines(selectedRest.cuisine)}
                   </p>
                 )}
 
                 {/* Locality + City */}
-                <div className="flex items-center text-xs text-[#756B64] font-medium truncate mt-1">
-                  <MapPin className="w-3.5 h-3.5 text-[#C85A3F] shrink-0 mr-1" />
+                <div className="flex items-center text-xs text-[#6B7280] font-medium truncate mt-1">
+                  <MapPin className="w-3.5 h-3.5 text-[#16A34A] shrink-0 mr-1" />
                   <span className="truncate">{formatLocalityCity(selectedRest.area, selectedRest.city)}</span>
                 </div>
               </div>
@@ -1499,7 +1499,7 @@ export const TableBooking: React.FC = () => {
                     setSelectedRest(null);
                     setIsModifying(false);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-[#C85A3F] text-[#C85A3F] hover:bg-[#C85A3F] hover:text-white rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-[#16A34A] text-[#16A34A] hover:bg-[#16A34A] hover:text-white rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer"
                 >
                   <Repeat className="w-3.5 h-3.5" />
                   <span>Change Restaurant</span>
@@ -1509,19 +1509,19 @@ export const TableBooking: React.FC = () => {
           </div>
 
           {/* MAIN RESERVATION FORM */}
-          <form onSubmit={handleSubmitBooking} className="bg-white border border-[#E5DCD5] p-5 sm:p-7 rounded-2xl shadow-xs space-y-6">
+          <form onSubmit={handleSubmitBooking} className="bg-white border border-[#E5E7EB] p-5 sm:p-7 rounded-2xl shadow-xs space-y-6">
             
             {/* 1. PARTY SIZE */}
             <div className="space-y-2.5">
               <div className="flex justify-between items-baseline">
                 <div>
-                  <label className="text-xs font-extrabold uppercase tracking-wider text-[#202124] flex items-center gap-1.5">
-                    <Users className="w-4 h-4 text-[#C85A3F]" />
+                  <label className="text-xs font-extrabold uppercase tracking-wider text-[#111827] flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-[#16A34A]" />
                     <span>Party Size</span>
                   </label>
-                  <p className="text-[11px] text-[#756B64] font-medium mt-0.5">How many diners?</p>
+                  <p className="text-[11px] text-[#6B7280] font-medium mt-0.5">How many diners?</p>
                 </div>
-                <span className="text-[11px] font-bold text-[#756B64]">
+                <span className="text-[11px] font-bold text-[#6B7280]">
                   {selectedRest.maxGuests ? `Max ${selectedRest.maxGuests} guests` : ''}
                 </span>
               </div>
@@ -1536,8 +1536,8 @@ export const TableBooking: React.FC = () => {
                       onClick={() => setGuestsCount(num)}
                       className={`min-w-10 h-10 px-3.5 rounded-xl text-xs font-extrabold transition-all border cursor-pointer ${
                         isSelected
-                          ? 'bg-[#C85A3F] border-[#C85A3F] text-white shadow-xs'
-                          : 'bg-[#FCFAF7] hover:bg-white border-[#E5DCD5] hover:border-[#C85A3F]/50 text-[#202124]'
+                          ? 'bg-[#16A34A] border-[#16A34A] text-white shadow-xs'
+                          : 'bg-[#FFFFFF] hover:bg-white border-[#E5E7EB] hover:border-[#16A34A]/50 text-[#111827]'
                       }`}
                     >
                       {num >= 8 && selectedRest.maxGuests > 8 ? `${num}+` : num}
@@ -1546,24 +1546,24 @@ export const TableBooking: React.FC = () => {
                 })}
 
                 {/* Fine-tune +/- Stepper */}
-                <div className="flex items-center w-full xs:w-auto xs:ml-auto justify-between xs:justify-start bg-[#FCFAF7] border border-[#E5DCD5] rounded-xl p-1 gap-2 mt-1 xs:mt-0">
+                <div className="flex items-center w-full xs:w-auto xs:ml-auto justify-between xs:justify-start bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-1 gap-2 mt-1 xs:mt-0">
                   <button 
                     type="button" 
                     onClick={() => setGuestsCount(g => Math.max(1, g - 1))}
                     disabled={guestsCount <= 1}
-                    className="w-9 h-9 sm:w-8 sm:h-8 bg-white border border-[#E5DCD5] hover:border-[#C85A3F]/50 rounded-lg flex items-center justify-center text-[#202124] disabled:opacity-40 font-bold transition-all active:scale-95 cursor-pointer disabled:cursor-not-allowed"
+                    className="w-9 h-9 sm:w-8 sm:h-8 bg-white border border-[#E5E7EB] hover:border-[#16A34A]/50 rounded-lg flex items-center justify-center text-[#111827] disabled:opacity-40 font-bold transition-all active:scale-95 cursor-pointer disabled:cursor-not-allowed"
                     aria-label="Decrease party size"
                   >
                     -
                   </button>
-                  <span className="text-xs font-extrabold text-[#202124] min-w-[55px] text-center">
+                  <span className="text-xs font-extrabold text-[#111827] min-w-[55px] text-center">
                     {guestsCount} {guestsCount === 1 ? 'Diner' : 'Diners'}
                   </span>
                   <button 
                     type="button" 
                     onClick={() => setGuestsCount(g => Math.min(selectedRest.maxGuests || 12, g + 1))}
                     disabled={guestsCount >= (selectedRest.maxGuests || 12)}
-                    className="w-9 h-9 sm:w-8 sm:h-8 bg-white border border-[#E5DCD5] hover:border-[#C85A3F]/50 rounded-lg flex items-center justify-center text-[#202124] disabled:opacity-40 font-bold transition-all active:scale-95 cursor-pointer disabled:cursor-not-allowed"
+                    className="w-9 h-9 sm:w-8 sm:h-8 bg-white border border-[#E5E7EB] hover:border-[#16A34A]/50 rounded-lg flex items-center justify-center text-[#111827] disabled:opacity-40 font-bold transition-all active:scale-95 cursor-pointer disabled:cursor-not-allowed"
                     aria-label="Increase party size"
                   >
                     +
@@ -1576,14 +1576,14 @@ export const TableBooking: React.FC = () => {
             <div className="space-y-2">
               <div className="flex justify-between items-baseline">
                 <div>
-                  <label className="text-xs font-extrabold uppercase tracking-wider text-[#202124] flex items-center gap-1.5">
-                    <Calendar className="w-4 h-4 text-[#C85A3F]" />
+                  <label className="text-xs font-extrabold uppercase tracking-wider text-[#111827] flex items-center gap-1.5">
+                    <Calendar className="w-4 h-4 text-[#16A34A]" />
                     <span>Booking Date</span>
                   </label>
-                  <p className="text-[11px] text-[#756B64] font-medium mt-0.5">Select a date</p>
+                  <p className="text-[11px] text-[#6B7280] font-medium mt-0.5">Select a date</p>
                 </div>
                 {formattedDatePreview && (
-                  <span className="text-xs font-extrabold text-[#C85A3F] bg-[#F3E8DF] px-2.5 py-0.5 rounded-lg">
+                  <span className="text-xs font-extrabold text-[#16A34A] bg-[#F0FDF4] px-2.5 py-0.5 rounded-lg">
                     {formattedDatePreview}
                   </span>
                 )}
@@ -1595,7 +1595,7 @@ export const TableBooking: React.FC = () => {
                   min={todayStr}
                   value={bookDate}
                   onChange={(e) => setBookDate(e.target.value)}
-                  className="w-full p-3 bg-[#FCFAF7] border border-[#E5DCD5] focus:border-[#C85A3F] rounded-xl text-xs text-[#202124] font-bold focus:outline-none transition-colors cursor-pointer shadow-2xs"
+                  className="w-full p-3 bg-[#FFFFFF] border border-[#E5E7EB] focus:border-[#16A34A] rounded-xl text-xs text-[#111827] font-bold focus:outline-none transition-colors cursor-pointer shadow-2xs"
                 />
               </div>
             </div>
@@ -1604,14 +1604,14 @@ export const TableBooking: React.FC = () => {
             <div className="space-y-2.5">
               <div className="flex justify-between items-baseline">
                 <div>
-                  <label className="text-xs font-extrabold uppercase tracking-wider text-[#202124] flex items-center gap-1.5">
-                    <Clock className="w-4 h-4 text-[#C85A3F]" />
+                  <label className="text-xs font-extrabold uppercase tracking-wider text-[#111827] flex items-center gap-1.5">
+                    <Clock className="w-4 h-4 text-[#16A34A]" />
                     <span>Select Time Slot</span>
                   </label>
-                  <p className="text-[11px] text-[#756B64] font-medium mt-0.5">Choose an available slot or enter a custom time</p>
+                  <p className="text-[11px] text-[#6B7280] font-medium mt-0.5">Choose an available slot or enter a custom time</p>
                 </div>
                 {selectedTime && (
-                  <span className="text-xs font-extrabold text-[#C85A3F] bg-[#F3E8DF] px-2.5 py-0.5 rounded-lg">
+                  <span className="text-xs font-extrabold text-[#16A34A] bg-[#F0FDF4] px-2.5 py-0.5 rounded-lg">
                     {selectedTime}
                   </span>
                 )}
@@ -1627,8 +1627,8 @@ export const TableBooking: React.FC = () => {
                       onClick={() => handleSelectStandardSlot(slot)}
                       className={`py-3 px-3 text-xs font-extrabold rounded-xl border transition-all text-center cursor-pointer ${
                         isSelected
-                          ? 'bg-[#C85A3F] border-[#C85A3F] text-white shadow-xs'
-                          : 'bg-[#FCFAF7] hover:bg-white border-[#E5DCD5] hover:border-[#C85A3F]/50 text-[#202124]'
+                          ? 'bg-[#16A34A] border-[#16A34A] text-white shadow-xs'
+                          : 'bg-[#FFFFFF] hover:bg-white border-[#E5E7EB] hover:border-[#16A34A]/50 text-[#111827]'
                       }`}
                     >
                       {slot}
@@ -1646,8 +1646,8 @@ export const TableBooking: React.FC = () => {
                   }}
                   className={`py-3 px-3 text-xs font-extrabold rounded-xl border transition-all text-center cursor-pointer flex items-center justify-center gap-1.5 ${
                     isCustomTime
-                      ? 'bg-[#C85A3F] border-[#C85A3F] text-white shadow-xs'
-                      : 'bg-[#FCFAF7] hover:bg-white border-[#E5DCD5] hover:border-[#C85A3F]/50 text-[#C85A3F]'
+                      ? 'bg-[#16A34A] border-[#16A34A] text-white shadow-xs'
+                      : 'bg-[#FFFFFF] hover:bg-white border-[#E5E7EB] hover:border-[#16A34A]/50 text-[#16A34A]'
                   }`}
                 >
                   <Sparkles className="w-3.5 h-3.5" />
@@ -1657,11 +1657,11 @@ export const TableBooking: React.FC = () => {
 
               {/* Custom Time Input & Live Bounds Validation Box */}
               {isCustomTime && (
-                <div className="p-3.5 bg-[#FCFAF7] border border-[#E5DCD5] rounded-xl space-y-2 mt-2">
+                <div className="p-3.5 bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl space-y-2 mt-2">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
-                      <span className="text-xs font-extrabold text-[#202124] block">Set Preferred Dining Time</span>
-                      <span className="text-[10px] text-[#756B64]">
+                      <span className="text-xs font-extrabold text-[#111827] block">Set Preferred Dining Time</span>
+                      <span className="text-[10px] text-[#6B7280]">
                         Operating Hours: {selectedRest.openingTime || '09:00'} – {selectedRest.closingTime || '22:00'}
                       </span>
                     </div>
@@ -1669,7 +1669,7 @@ export const TableBooking: React.FC = () => {
                       type="time" 
                       value={customTimeInput}
                       onChange={(e) => handleCustomTimeChange(e.target.value)}
-                      className="px-3 py-1.5 bg-white border border-[#E5DCD5] rounded-lg text-xs font-bold text-[#202124] focus:outline-none focus:border-[#C85A3F]"
+                      className="px-3 py-1.5 bg-white border border-[#E5E7EB] rounded-lg text-xs font-bold text-[#111827] focus:outline-none focus:border-[#16A34A]"
                     />
                   </div>
                   {customTimeError ? (
@@ -1691,11 +1691,11 @@ export const TableBooking: React.FC = () => {
             {selectedRest.supportsSeatPreference && selectedRest.supportedSeatZones && selectedRest.supportedSeatZones.length > 0 && (
               <div className="space-y-2.5">
                 <div>
-                  <label className="text-xs font-extrabold uppercase tracking-wider text-[#202124] flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-[#C85A3F]" />
+                  <label className="text-xs font-extrabold uppercase tracking-wider text-[#111827] flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-[#16A34A]" />
                     <span>Preferred Seating Area</span>
                   </label>
-                  <p className="text-[11px] text-[#756B64] font-medium mt-0.5">Subject to table availability upon arrival</p>
+                  <p className="text-[11px] text-[#6B7280] font-medium mt-0.5">Subject to table availability upon arrival</p>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                   {selectedRest.supportedSeatZones.map((zone: string) => {
@@ -1707,8 +1707,8 @@ export const TableBooking: React.FC = () => {
                         onClick={() => setSeatingPreference(zone)}
                         className={`py-2.5 px-3 border rounded-xl font-bold text-center transition-all cursor-pointer ${
                           isSelected
-                            ? 'bg-[#C85A3F] border-[#C85A3F] text-white shadow-xs'
-                            : 'bg-[#FCFAF7] hover:bg-white border-[#E5DCD5] hover:border-[#C85A3F]/50 text-[#202124]'
+                            ? 'bg-[#16A34A] border-[#16A34A] text-white shadow-xs'
+                            : 'bg-[#FFFFFF] hover:bg-white border-[#E5E7EB] hover:border-[#16A34A]/50 text-[#111827]'
                         }`}
                       >
                         {zone}
@@ -1723,12 +1723,12 @@ export const TableBooking: React.FC = () => {
             <div className="space-y-2.5">
               <div className="flex justify-between items-baseline">
                 <div>
-                  <label className="text-xs font-extrabold uppercase tracking-wider text-[#202124] flex items-center gap-1.5">
-                    <LayoutGrid className="w-4 h-4 text-[#C85A3F]" />
+                  <label className="text-xs font-extrabold uppercase tracking-wider text-[#111827] flex items-center gap-1.5">
+                    <LayoutGrid className="w-4 h-4 text-[#16A34A]" />
                     <span>Select a Table</span>
                     <span className="text-[10px] text-red-500 font-extrabold">*</span>
                   </label>
-                  <p className="text-[11px] text-[#756B64] font-medium mt-0.5">
+                  <p className="text-[11px] text-[#6B7280] font-medium mt-0.5">
                     Choose an available dining table configured at this venue
                   </p>
                 </div>
@@ -1741,14 +1741,14 @@ export const TableBooking: React.FC = () => {
               </div>
 
               {isLoadingTables ? (
-                <div className="p-5 bg-[#FCFAF7] border border-[#E5DCD5] rounded-xl text-center flex items-center justify-center gap-2.5 text-xs text-[#756B64]">
-                  <div className="w-4 h-4 border-2 border-[#C85A3F] border-t-transparent rounded-full animate-spin" />
+                <div className="p-5 bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl text-center flex items-center justify-center gap-2.5 text-xs text-[#6B7280]">
+                  <div className="w-4 h-4 border-2 border-[#16A34A] border-t-transparent rounded-full animate-spin" />
                   <span>Loading venue table availability...</span>
                 </div>
               ) : restaurantTables.length === 0 ? (
-                <div className="p-4 bg-[#FCFAF7] border border-[#E5DCD5] rounded-xl text-center space-y-1">
-                  <p className="text-xs font-extrabold text-[#202124]">No tables configured for this restaurant.</p>
-                  <p className="text-[11px] text-[#756B64]">Please contact the venue host or select another restaurant.</p>
+                <div className="p-4 bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl text-center space-y-1">
+                  <p className="text-xs font-extrabold text-[#111827]">No tables configured for this restaurant.</p>
+                  <p className="text-[11px] text-[#6B7280]">Please contact the venue host or select another restaurant.</p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1779,9 +1779,9 @@ export const TableBooking: React.FC = () => {
                         }}
                         className={`p-3.5 rounded-xl border transition-all flex flex-col justify-between ${
                           isSelected
-                            ? 'bg-[#F3E8DF] border-[#C85A3F] ring-1 ring-[#C85A3F] shadow-xs cursor-pointer'
+                            ? 'bg-[#F0FDF4] border-[#16A34A] ring-1 ring-[#16A34A] shadow-xs cursor-pointer'
                             : isSelectable
-                            ? 'bg-[#FCFAF7] hover:bg-white border-[#E5DCD5] hover:border-[#C85A3F]/50 shadow-2xs cursor-pointer'
+                            ? 'bg-[#FFFFFF] hover:bg-white border-[#E5E7EB] hover:border-[#16A34A]/50 shadow-2xs cursor-pointer'
                             : 'bg-slate-50 border-slate-200 opacity-60 cursor-not-allowed'
                         }`}
                       >
@@ -1789,25 +1789,25 @@ export const TableBooking: React.FC = () => {
                           <div className="flex items-center gap-2">
                             <span className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black ${
                               isSelected
-                                ? 'bg-[#C85A3F] text-white'
+                                ? 'bg-[#16A34A] text-white'
                                 : isSelectable
-                                ? 'bg-white border border-[#E5DCD5] text-[#202124]'
+                                ? 'bg-white border border-[#E5E7EB] text-[#111827]'
                                 : 'bg-slate-200 text-slate-500'
                             }`}>
                               #{tbl.tableNumber}
                             </span>
                             <div>
-                              <h5 className="text-xs font-extrabold text-[#202124]">{tbl.tableName || `Table ${tbl.tableNumber}`}</h5>
-                              <span className="text-[10px] text-[#756B64] font-medium">{tbl.section || 'Dining Area'}</span>
+                              <h5 className="text-xs font-extrabold text-[#111827]">{tbl.tableName || `Table ${tbl.tableNumber}`}</h5>
+                              <span className="text-[10px] text-[#6B7280] font-medium">{tbl.section || 'Dining Area'}</span>
                             </div>
                           </div>
-                          <span className="text-[11px] font-extrabold text-[#756B64] flex items-center gap-1">
-                            <Users className="w-3 h-3 text-[#C85A3F]" />
+                          <span className="text-[11px] font-extrabold text-[#6B7280] flex items-center gap-1">
+                            <Users className="w-3 h-3 text-[#16A34A]" />
                             <span>{tbl.capacity} seats</span>
                           </span>
                         </div>
 
-                        <div className="pt-2.5 mt-2 border-t border-[#E5DCD5]/60 flex items-center justify-between text-[10px]">
+                        <div className="pt-2.5 mt-2 border-t border-[#E5E7EB]/60 flex items-center justify-between text-[10px]">
                           {isReserved ? (
                             <span className="text-red-600 font-extrabold flex items-center gap-1">
                               <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
@@ -1819,7 +1819,7 @@ export const TableBooking: React.FC = () => {
                               <span>Max {tbl.capacity} (Need {guestsCount})</span>
                             </span>
                           ) : isSelected ? (
-                            <span className="text-[#C85A3F] font-extrabold flex items-center gap-1">
+                            <span className="text-[#16A34A] font-extrabold flex items-center gap-1">
                               <CheckCircle2 className="w-3 h-3" />
                               <span>Selected Table</span>
                             </span>
@@ -1831,7 +1831,7 @@ export const TableBooking: React.FC = () => {
                           )}
 
                           {isSelectable && !isSelected && (
-                            <span className="text-[#C85A3F] font-bold group-hover:underline">
+                            <span className="text-[#16A34A] font-bold group-hover:underline">
                               Select Table →
                             </span>
                           )}
@@ -1847,14 +1847,14 @@ export const TableBooking: React.FC = () => {
             <div className="space-y-1.5">
               <div className="flex justify-between items-baseline">
                 <div>
-                  <label className="text-xs font-extrabold uppercase tracking-wider text-[#202124] flex items-center gap-1.5">
-                    <FileText className="w-4 h-4 text-[#C85A3F]" />
+                  <label className="text-xs font-extrabold uppercase tracking-wider text-[#111827] flex items-center gap-1.5">
+                    <FileText className="w-4 h-4 text-[#16A34A]" />
                     <span>Special Requests</span>
-                    <span className="text-[10px] font-normal text-[#756B64] lowercase">(optional)</span>
+                    <span className="text-[10px] font-normal text-[#6B7280] lowercase">(optional)</span>
                   </label>
-                  <p className="text-[11px] text-[#756B64] font-medium mt-0.5">Let us know if you have any special requirements</p>
+                  <p className="text-[11px] text-[#6B7280] font-medium mt-0.5">Let us know if you have any special requirements</p>
                 </div>
-                <span className="text-[10px] font-bold text-[#756B64]">
+                <span className="text-[10px] font-bold text-[#6B7280]">
                   {specialNotes.length} / 200
                 </span>
               </div>
@@ -1863,7 +1863,7 @@ export const TableBooking: React.FC = () => {
                 value={specialNotes}
                 maxLength={200}
                 onChange={(e) => setSpecialNotes(e.target.value)}
-                className="w-full p-3.5 bg-[#FCFAF7] border border-[#E5DCD5] focus:border-[#C85A3F] rounded-xl text-xs text-[#202124] placeholder-[#756B64] focus:outline-none h-24 resize-none transition-colors shadow-2xs"
+                className="w-full p-3.5 bg-[#FFFFFF] border border-[#E5E7EB] focus:border-[#16A34A] rounded-xl text-xs text-[#111827] placeholder-[#6B7280] focus:outline-none h-24 resize-none transition-colors shadow-2xs"
               />
             </div>
 
@@ -1874,7 +1874,7 @@ export const TableBooking: React.FC = () => {
                 id="confirm-booking-btn"
                 onClick={() => handleSubmitBooking()}
                 disabled={isSubmitting}
-                className="w-full h-14 bg-[#C85A3F] hover:bg-[#A94332] text-white font-extrabold rounded-xl flex items-center justify-center gap-2 text-sm sm:text-base shadow-sm hover:shadow transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed active:scale-[0.99]"
+                className="w-full h-14 bg-[#16A34A] hover:bg-[#166534] text-white font-extrabold rounded-xl flex items-center justify-center gap-2 text-sm sm:text-base shadow-sm hover:shadow transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed active:scale-[0.99]"
               >
                 {isSubmitting ? (
                   <>
@@ -1889,8 +1889,8 @@ export const TableBooking: React.FC = () => {
                 )}
               </button>
 
-              <p className="text-[11px] text-center text-[#756B64] font-medium flex items-center justify-center gap-1.5 pt-1">
-                <Lock className="w-3.5 h-3.5 text-[#C85A3F]" />
+              <p className="text-[11px] text-center text-[#6B7280] font-medium flex items-center justify-center gap-1.5 pt-1">
+                <Lock className="w-3.5 h-3.5 text-[#16A34A]" />
                 <span>Your reservation request is submitted directly to the restaurant host.</span>
               </p>
             </div>
@@ -1899,33 +1899,33 @@ export const TableBooking: React.FC = () => {
 
           {/* TRUST / REASSURANCE SECTION */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-            <div className="bg-white border border-[#E5DCD5] rounded-2xl p-4 flex items-center gap-3 shadow-2xs">
-              <div className="w-10 h-10 rounded-full bg-[#F3E8DF] flex items-center justify-center text-[#C85A3F] shrink-0">
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-4 flex items-center gap-3 shadow-2xs">
+              <div className="w-10 h-10 rounded-full bg-[#F0FDF4] flex items-center justify-center text-[#16A34A] shrink-0">
                 <Utensils className="w-5 h-5" />
               </div>
               <div>
-                <h5 className="text-xs font-extrabold text-[#202124]">Easy Reservations</h5>
-                <p className="text-[11px] text-[#756B64] font-medium">Quick & hassle-free</p>
+                <h5 className="text-xs font-extrabold text-[#111827]">Easy Reservations</h5>
+                <p className="text-[11px] text-[#6B7280] font-medium">Quick & hassle-free</p>
               </div>
             </div>
 
-            <div className="bg-white border border-[#E5DCD5] rounded-2xl p-4 flex items-center gap-3 shadow-2xs">
-              <div className="w-10 h-10 rounded-full bg-[#F3E8DF] flex items-center justify-center text-[#C85A3F] shrink-0">
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-4 flex items-center gap-3 shadow-2xs">
+              <div className="w-10 h-10 rounded-full bg-[#F0FDF4] flex items-center justify-center text-[#16A34A] shrink-0">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
-                <h5 className="text-xs font-extrabold text-[#202124]">Secure Booking</h5>
-                <p className="text-[11px] text-[#756B64] font-medium">Your data is safe</p>
+                <h5 className="text-xs font-extrabold text-[#111827]">Secure Booking</h5>
+                <p className="text-[11px] text-[#6B7280] font-medium">Your data is safe</p>
               </div>
             </div>
 
-            <div className="bg-white border border-[#E5DCD5] rounded-2xl p-4 flex items-center gap-3 shadow-2xs">
-              <div className="w-10 h-10 rounded-full bg-[#F3E8DF] flex items-center justify-center text-[#C85A3F] shrink-0">
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-4 flex items-center gap-3 shadow-2xs">
+              <div className="w-10 h-10 rounded-full bg-[#F0FDF4] flex items-center justify-center text-[#16A34A] shrink-0">
                 <Heart className="w-5 h-5" />
               </div>
               <div>
-                <h5 className="text-xs font-extrabold text-[#202124]">Great Dining</h5>
-                <p className="text-[11px] text-[#756B64] font-medium">We can't wait to serve you</p>
+                <h5 className="text-xs font-extrabold text-[#111827]">Great Dining</h5>
+                <p className="text-[11px] text-[#6B7280] font-medium">We can't wait to serve you</p>
               </div>
             </div>
           </div>

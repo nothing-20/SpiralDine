@@ -9,9 +9,8 @@ import androidx.compose.ui.unit.sp
 /**
  * SpiralDine Typography System
  *
- * Implements a modern typography hierarchy:
- * - Primary Font (Headings, Branding, Promos, Key CTAs): Poppins / Modern Geometric Sans
- * - Secondary Font (Body, Labels, Descriptions, Navigation): Inter / Clean Grotesque Sans
+ * Implements a clean typographic hierarchy across headings, cards, body copy, and navigation labels
+ * using the platform's crisp system SansSerif family coupled with user-adjustable text scaling.
  */
 val SpiralDineFontFamily = FontFamily.SansSerif
 

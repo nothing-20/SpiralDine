@@ -44,11 +44,11 @@ export const OverallExperienceSelector: React.FC<OverallExperienceSelectorProps>
       <div className="flex items-center justify-between">
         <label 
           htmlFor={id} 
-          className="text-xs font-extrabold uppercase tracking-wider text-[#6B6B6B] block"
+          className="text-xs font-extrabold uppercase tracking-wider text-[#6B7280] block"
         >
           How was your overall experience?
         </label>
-        <span className="text-xs font-bold text-[#E85D3F]">
+        <span className="text-xs font-bold text-[#16A34A]">
           {OPTIONS.find(o => o.key === value)?.label}
         </span>
       </div>
@@ -71,17 +71,17 @@ export const OverallExperienceSelector: React.FC<OverallExperienceSelectorProps>
               tabIndex={isSelected ? 0 : -1}
               onClick={() => onChange(opt.key)}
               onKeyDown={(e) => handleKeyDown(e, idx)}
-              className={`p-2.5 sm:p-3 rounded-2xl border-2 flex flex-col items-center justify-center transition-all duration-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#E85D3F]/40 ${
+              className={`p-2.5 sm:p-3 rounded-2xl border-2 flex flex-col items-center justify-center transition-all duration-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#16A34A]/40 ${
                 isSelected
-                  ? 'bg-[#FFF8F2] border-[#E85D3F] text-[#E85D3F] shadow-sm scale-[1.02]'
-                  : 'bg-white border-[#EEE7E1] text-[#6B6B6B] hover:border-[#E85D3F]/30 hover:bg-[#FFFCF9]'
+                  ? 'bg-[#FFFFFF] border-[#16A34A] text-[#16A34A] shadow-sm scale-[1.02]'
+                  : 'bg-white border-[#E5E7EB] text-[#6B7280] hover:border-[#16A34A]/30 hover:bg-[#FFFCF9]'
               }`}
             >
               <span className="text-2xl sm:text-3xl filter transition-transform duration-150 transform hover:scale-110 select-none">
                 {opt.emoji}
               </span>
               <span className={`text-[10px] sm:text-[11px] font-extrabold mt-1.5 block truncate w-full ${
-                isSelected ? 'text-[#E85D3F]' : 'text-[#242424]'
+                isSelected ? 'text-[#16A34A]' : 'text-[#111827]'
               }`}>
                 {opt.label}
               </span>

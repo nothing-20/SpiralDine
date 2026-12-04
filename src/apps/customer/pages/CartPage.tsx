@@ -36,8 +36,8 @@ const CartItemThumbnail: React.FC<{ src?: string; alt: string }> = ({ src, alt }
 
   if (!src || hasError) {
     return (
-      <div className="w-[72px] h-[72px] sm:w-[85px] sm:h-[85px] md:w-[115px] md:h-[95px] rounded-xl bg-[#F3E8DF] border border-[#E5DCD5] flex flex-col items-center justify-center shrink-0 text-[#C85A3F]/70">
-        <Utensils className="w-5 h-5 sm:w-6 sm:h-6 text-[#C85A3F]" />
+      <div className="w-[72px] h-[72px] sm:w-[85px] sm:h-[85px] md:w-[115px] md:h-[95px] rounded-xl bg-[#F0FDF4] border border-[#E5E7EB] flex flex-col items-center justify-center shrink-0 text-[#16A34A]/70">
+        <Utensils className="w-5 h-5 sm:w-6 sm:h-6 text-[#16A34A]" />
       </div>
     );
   }
@@ -47,7 +47,7 @@ const CartItemThumbnail: React.FC<{ src?: string; alt: string }> = ({ src, alt }
       src={src}
       alt={alt}
       onError={() => setHasError(true)}
-      className="w-[72px] h-[72px] sm:w-[85px] sm:h-[85px] md:w-[115px] md:h-[95px] rounded-xl object-cover shrink-0 border border-[#E5DCD5] shadow-xs"
+      className="w-[72px] h-[72px] sm:w-[85px] sm:h-[85px] md:w-[115px] md:h-[95px] rounded-xl object-cover shrink-0 border border-[#E5E7EB] shadow-xs"
     />
   );
 };
@@ -863,21 +863,21 @@ export const CartPage: React.FC = () => {
   if (isLoading && cartItems.length === 0) {
     return (
       <div className="max-w-[1240px] mx-auto py-4 space-y-6 animate-pulse">
-        <div className="h-6 w-32 bg-[#F3E8DF] rounded-md" />
+        <div className="h-6 w-32 bg-[#F0FDF4] rounded-md" />
         <div className="space-y-2">
-          <div className="h-9 w-48 bg-[#F3E8DF] rounded-lg" />
-          <div className="h-4 w-72 bg-[#F3E8DF] rounded-md" />
+          <div className="h-9 w-48 bg-[#F0FDF4] rounded-lg" />
+          <div className="h-4 w-72 bg-[#F0FDF4] rounded-md" />
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-8 bg-white border border-[#E5DCD5] rounded-2xl p-6 space-y-4">
-            <div className="h-6 w-40 bg-[#F3E8DF] rounded-md" />
-            <div className="h-24 bg-[#FCFAF7] rounded-xl border border-[#E5DCD5]" />
-            <div className="h-24 bg-[#FCFAF7] rounded-xl border border-[#E5DCD5]" />
+          <div className="lg:col-span-8 bg-white border border-[#E5E7EB] rounded-2xl p-6 space-y-4">
+            <div className="h-6 w-40 bg-[#F0FDF4] rounded-md" />
+            <div className="h-24 bg-[#FFFFFF] rounded-xl border border-[#E5E7EB]" />
+            <div className="h-24 bg-[#FFFFFF] rounded-xl border border-[#E5E7EB]" />
           </div>
-          <div className="lg:col-span-4 bg-white border border-[#E5DCD5] rounded-2xl p-6 space-y-4">
-            <div className="h-6 w-32 bg-[#F3E8DF] rounded-md" />
-            <div className="h-32 bg-[#FCFAF7] rounded-xl border border-[#E5DCD5]" />
-            <div className="h-12 bg-[#F3E8DF] rounded-xl" />
+          <div className="lg:col-span-4 bg-white border border-[#E5E7EB] rounded-2xl p-6 space-y-4">
+            <div className="h-6 w-32 bg-[#F0FDF4] rounded-md" />
+            <div className="h-32 bg-[#FFFFFF] rounded-xl border border-[#E5E7EB]" />
+            <div className="h-12 bg-[#F0FDF4] rounded-xl" />
           </div>
         </div>
       </div>
@@ -888,15 +888,15 @@ export const CartPage: React.FC = () => {
   if (loadError && cartItems.length === 0) {
     return (
       <div className="max-w-[1240px] mx-auto py-12 px-4 text-center">
-        <div className="max-w-md mx-auto bg-white border border-[#E5DCD5] rounded-3xl p-8 space-y-4 shadow-sm">
+        <div className="max-w-md mx-auto bg-white border border-[#E5E7EB] rounded-3xl p-8 space-y-4 shadow-sm">
           <div className="w-12 h-12 rounded-full bg-rose-50 text-[#A94332] flex items-center justify-center mx-auto">
             <AlertCircle className="w-6 h-6" />
           </div>
-          <h3 className="text-base font-extrabold text-[#202124]">Unable to load your cart</h3>
-          <p className="text-xs text-[#756B64]">{loadError}</p>
+          <h3 className="text-base font-extrabold text-[#111827]">Unable to load your cart</h3>
+          <p className="text-xs text-[#6B7280]">{loadError}</p>
           <button
             onClick={() => window.location.reload()}
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#C85A3F] hover:bg-[#A94332] text-white text-xs font-bold rounded-xl shadow-sm transition-all"
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#16A34A] hover:bg-[#166534] text-white text-xs font-bold rounded-xl shadow-sm transition-all"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Retry</span>
@@ -914,25 +914,25 @@ export const CartPage: React.FC = () => {
         <button 
           type="button"
           onClick={handleBackToMenu}
-          className="inline-flex items-center space-x-2 text-xs font-bold text-[#756B64] hover:text-[#C85A3F] transition-colors cursor-pointer group py-2 px-2.5 -ml-2 rounded-xl hover:bg-[#F3E8DF]/60 active:scale-95"
+          className="inline-flex items-center space-x-2 text-xs font-bold text-[#6B7280] hover:text-[#16A34A] transition-colors cursor-pointer group py-2 px-2.5 -ml-2 rounded-xl hover:bg-[#F0FDF4]/60 active:scale-95"
         >
           <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" />
           <span>Back to Menu</span>
         </button>
 
         {/* Decorative Tagline */}
-        <span className="hidden sm:block text-xs font-serif italic text-[#C85A3F]/80">
+        <span className="hidden sm:block text-xs font-serif italic text-[#16A34A]/80">
           Good Food Brings People Together
         </span>
       </div>
 
       {/* 2. PAGE HEADER & CONTEXT */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 pb-2 border-b border-[#E5DCD5]/60">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 pb-2 border-b border-[#E5E7EB]/60">
         <div className="space-y-1">
-          <h1 className="text-2xl sm:text-3xl md:text-4xl font-display font-extrabold text-[#202124] tracking-tight">
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-display font-extrabold text-[#111827] tracking-tight">
             Your Cart
           </h1>
-          <p className="text-xs md:text-sm text-[#756B64]">
+          <p className="text-xs md:text-sm text-[#6B7280]">
             Review your selected dishes and customize your order.
           </p>
         </div>
@@ -940,9 +940,9 @@ export const CartPage: React.FC = () => {
         {/* Restaurant & Table Context Badges */}
         <div className="flex flex-wrap items-center gap-2">
           {restaurantName && (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#F3E8DF] border border-[#E5DCD5] rounded-full text-xs font-bold text-[#202124]">
-              <Store className="w-3.5 h-3.5 text-[#C85A3F]" />
-              <span>Ordering from: <strong className="text-[#C85A3F]">{restaurantName}</strong></span>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#F0FDF4] border border-[#E5E7EB] rounded-full text-xs font-bold text-[#111827]">
+              <Store className="w-3.5 h-3.5 text-[#16A34A]" />
+              <span>Ordering from: <strong className="text-[#16A34A]">{restaurantName}</strong></span>
             </div>
           )}
           {tableNumber ? (
@@ -957,7 +957,7 @@ export const CartPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsChangeTableOpen(true)}
-                  className="text-[11px] font-extrabold text-[#C85A3F] hover:underline cursor-pointer ml-0.5"
+                  className="text-[11px] font-extrabold text-[#16A34A] hover:underline cursor-pointer ml-0.5"
                 >
                   [Change Table]
                 </button>
@@ -981,27 +981,27 @@ export const CartPage: React.FC = () => {
 
       {/* 3. EMPTY CART STATE */}
       {cartItems.length === 0 ? (
-        <div className="p-12 md:p-16 text-center bg-white border border-[#E5DCD5] rounded-3xl space-y-5 max-w-xl mx-auto shadow-sm my-8">
-          <div className="w-16 h-16 rounded-full bg-[#F3E8DF] flex items-center justify-center mx-auto text-[#C85A3F]">
+        <div className="p-12 md:p-16 text-center bg-white border border-[#E5E7EB] rounded-3xl space-y-5 max-w-xl mx-auto shadow-sm my-8">
+          <div className="w-16 h-16 rounded-full bg-[#F0FDF4] flex items-center justify-center mx-auto text-[#16A34A]">
             <ShoppingBag className="w-8 h-8" />
           </div>
           <div className="space-y-1.5">
-            <h2 className="text-xl font-extrabold text-[#202124]">Your Cart is Empty</h2>
-            <p className="text-xs md:text-sm text-[#756B64] max-w-sm mx-auto">
+            <h2 className="text-xl font-extrabold text-[#111827]">Your Cart is Empty</h2>
+            <p className="text-xs md:text-sm text-[#6B7280] max-w-sm mx-auto">
               Looks like you haven't added anything yet. Explore our delicious menu and start adding dishes.
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <button 
               onClick={() => navigate('/customer/explore')}
-              className="bg-[#F3E8DF] hover:bg-[#E5DCD5] text-[#202124] font-bold py-3 px-6 text-xs rounded-xl transition-all cursor-pointer"
+              className="bg-[#F0FDF4] hover:bg-[#E5E7EB] text-[#111827] font-bold py-3 px-6 text-xs rounded-xl transition-all cursor-pointer"
             >
               Browse Restaurants
             </button>
             {activeTenantId && (
               <button 
                 onClick={() => navigate(`/customer/restaurant/${activeTenantId}/menu`)}
-                className="bg-[#C85A3F] hover:bg-[#A94332] text-white font-bold py-3 px-6 text-xs rounded-xl shadow-md shadow-[#C85A3F]/20 transition-all cursor-pointer"
+                className="bg-[#16A34A] hover:bg-[#166534] text-white font-bold py-3 px-6 text-xs rounded-xl shadow-md shadow-[#16A34A]/20 transition-all cursor-pointer"
               >
                 Back to Menu
               </button>
@@ -1017,16 +1017,16 @@ export const CartPage: React.FC = () => {
           {/* ======================================================== */}
           <div className="lg:col-span-8 space-y-6">
             
-            <div className="bg-white border border-[#E5DCD5] rounded-2xl p-5 md:p-6 shadow-xs space-y-5">
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 md:p-6 shadow-xs space-y-5">
               
               {/* Card Header: Items Count & Clear All */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#E5DCD5]">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#E5E7EB]">
                 <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-                  <ShoppingBag className="w-5 h-5 text-[#C85A3F] shrink-0" />
-                  <h2 className="text-sm md:text-base font-extrabold text-[#202124]">
+                  <ShoppingBag className="w-5 h-5 text-[#16A34A] shrink-0" />
+                  <h2 className="text-sm md:text-base font-extrabold text-[#111827]">
                     Items in Your Cart
                   </h2>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#F3E8DF] text-[#756B64]">
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#F0FDF4] text-[#6B7280]">
                     {cartItems.length} {cartItems.length === 1 ? 'item' : 'items'} · {totalCartQuantity} total
                   </span>
                 </div>
@@ -1036,7 +1036,7 @@ export const CartPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowClearConfirm(true)}
-                    className="inline-flex items-center space-x-1.5 text-xs text-[#756B64] hover:text-[#C85A3F] font-bold transition-colors cursor-pointer py-1 px-2 rounded-lg hover:bg-[#F3E8DF] active:scale-95"
+                    className="inline-flex items-center space-x-1.5 text-xs text-[#6B7280] hover:text-[#16A34A] font-bold transition-colors cursor-pointer py-1 px-2 rounded-lg hover:bg-[#F0FDF4] active:scale-95"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Clear All</span>
@@ -1054,7 +1054,7 @@ export const CartPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setShowClearConfirm(false)}
-                      className="text-[10.5px] font-bold text-[#756B64] hover:text-[#202124] py-0.5 px-1"
+                      className="text-[10.5px] font-bold text-[#6B7280] hover:text-[#111827] py-0.5 px-1"
                     >
                       Cancel
                     </button>
@@ -1063,7 +1063,7 @@ export const CartPage: React.FC = () => {
               </div>
 
               {/* Cart Items List */}
-              <div className="divide-y divide-[#E5DCD5]">
+              <div className="divide-y divide-[#E5E7EB]">
                 {cartItems.map((item) => {
                   const itemLookup = menuLookup[item.itemId] || {};
                   const thumbSrc = item.imageUrl || item.image || itemLookup.imageUrl || itemLookup.image;
@@ -1082,20 +1082,20 @@ export const CartPage: React.FC = () => {
                         
                         <div className="space-y-1 min-w-0 flex-1">
                           <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-                            <h3 className="text-sm md:text-base font-extrabold text-[#202124] line-clamp-2 leading-snug break-words">
+                            <h3 className="text-sm md:text-base font-extrabold text-[#111827] line-clamp-2 leading-snug break-words">
                               {item.name}
                             </h3>
                             <DietaryBadge isVeg={isVegItem} />
                           </div>
 
                           {/* Unit price */}
-                          <div className="text-xs font-semibold text-[#756B64]">
+                          <div className="text-xs font-semibold text-[#6B7280]">
                             {formatPrice(item.pricePerUnit)} each
                           </div>
 
                           {/* Item description if available */}
                           {itemDesc && (
-                            <p className="text-[11px] text-[#756B64] line-clamp-2 leading-relaxed max-w-md">
+                            <p className="text-[11px] text-[#6B7280] line-clamp-2 leading-relaxed max-w-md">
                               {itemDesc}
                             </p>
                           )}
@@ -1103,7 +1103,7 @@ export const CartPage: React.FC = () => {
                           {/* Customization notes or size/addon pills */}
                           {item.notes && (
                             <div className="pt-1">
-                              <span className="inline-flex items-center text-[10.5px] bg-[#F3E8DF] text-[#756B64] font-medium px-2.5 py-0.5 rounded-lg border border-[#E5DCD5]/80 break-words max-w-full">
+                              <span className="inline-flex items-center text-[10.5px] bg-[#F0FDF4] text-[#6B7280] font-medium px-2.5 py-0.5 rounded-lg border border-[#E5E7EB]/80 break-words max-w-full">
                                 {item.notes.startsWith('Note:') ? item.notes : `Note: ${item.notes}`}
                               </span>
                             </div>
@@ -1111,7 +1111,7 @@ export const CartPage: React.FC = () => {
 
                           {/* Optional Seat Tagging (for Seat-wise bill split) */}
                           <div className="flex flex-wrap items-center gap-1 pt-1.5">
-                            <span className="text-[10px] font-bold text-[#756B64] mr-0.5">Seat:</span>
+                            <span className="text-[10px] font-bold text-[#6B7280] mr-0.5">Seat:</span>
                             {[1, 2, 3, 4].map(seatNum => {
                               const isSeatActive = seatMap[item.itemId] === seatNum;
                               return (
@@ -1128,8 +1128,8 @@ export const CartPage: React.FC = () => {
                                   }
                                   className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
                                     isSeatActive
-                                      ? 'bg-[#202124] text-white border-[#202124]'
-                                      : 'bg-[#FCFAF7] text-[#756B64] border-[#E5DCD5] hover:border-[#C85A3F]'
+                                      ? 'bg-[#111827] text-white border-[#111827]'
+                                      : 'bg-[#FFFFFF] text-[#6B7280] border-[#E5E7EB] hover:border-[#16A34A]'
                                   }`}
                                 >
                                   S{seatNum}
@@ -1141,25 +1141,25 @@ export const CartPage: React.FC = () => {
                       </div>
 
                       {/* Right: Stepper Controls, Line Total & Remove */}
-                      <div className="flex items-center justify-between sm:justify-end space-x-3 sm:space-x-4 shrink-0 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-[#E5DCD5]/50 w-full sm:w-auto">
+                      <div className="flex items-center justify-between sm:justify-end space-x-3 sm:space-x-4 shrink-0 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-[#E5E7EB]/50 w-full sm:w-auto">
                         
                         {/* Quantity Stepper */}
-                        <div className="flex items-center space-x-1.5 bg-[#F3E8DF] p-1 rounded-xl border border-[#E5DCD5]">
+                        <div className="flex items-center space-x-1.5 bg-[#F0FDF4] p-1 rounded-xl border border-[#E5E7EB]">
                           <button
                             type="button"
                             onClick={() => updateQuantity(item.itemId, item.count - 1)}
-                            className="w-8 h-8 sm:w-7 sm:h-7 bg-white hover:bg-[#E5DCD5] active:scale-95 rounded-lg flex items-center justify-center text-[#202124] font-bold transition-all cursor-pointer shadow-2xs"
+                            className="w-8 h-8 sm:w-7 sm:h-7 bg-white hover:bg-[#E5E7EB] active:scale-95 rounded-lg flex items-center justify-center text-[#111827] font-bold transition-all cursor-pointer shadow-2xs"
                             aria-label={`Decrease quantity of ${item.name}`}
                           >
                             <Minus className="w-3.5 h-3.5" />
                           </button>
-                          <span className="text-xs font-extrabold text-[#202124] min-w-[24px] sm:w-5 text-center select-none">
+                          <span className="text-xs font-extrabold text-[#111827] min-w-[24px] sm:w-5 text-center select-none">
                             {item.count}
                           </span>
                           <button
                             type="button"
                             onClick={() => updateQuantity(item.itemId, item.count + 1)}
-                            className="w-8 h-8 sm:w-7 sm:h-7 bg-white hover:bg-[#E5DCD5] active:scale-95 rounded-lg flex items-center justify-center text-[#202124] font-bold transition-all cursor-pointer shadow-2xs"
+                            className="w-8 h-8 sm:w-7 sm:h-7 bg-white hover:bg-[#E5E7EB] active:scale-95 rounded-lg flex items-center justify-center text-[#111827] font-bold transition-all cursor-pointer shadow-2xs"
                             aria-label={`Increase quantity of ${item.name}`}
                           >
                             <Plus className="w-3.5 h-3.5" />
@@ -1168,7 +1168,7 @@ export const CartPage: React.FC = () => {
 
                         {/* Line Total */}
                         <div className="text-right min-w-[65px] sm:min-w-[70px]">
-                          <span className="text-base sm:text-sm md:text-base font-black text-[#202124]">
+                          <span className="text-base sm:text-sm md:text-base font-black text-[#111827]">
                             {formatPrice(item.pricePerUnit * item.count)}
                           </span>
                         </div>
@@ -1177,7 +1177,7 @@ export const CartPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => removeItem(item.itemId)}
-                          className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center text-[#756B64] hover:text-[#C85A3F] active:bg-[#F3E8DF] hover:bg-[#F3E8DF] rounded-xl transition-all cursor-pointer"
+                          className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center text-[#6B7280] hover:text-[#16A34A] active:bg-[#F0FDF4] hover:bg-[#F0FDF4] rounded-xl transition-all cursor-pointer"
                           aria-label={`Remove ${item.name}`}
                           title={`Remove ${item.name}`}
                         >
@@ -1193,17 +1193,17 @@ export const CartPage: React.FC = () => {
             </div>
 
             {/* Special Instructions block */}
-            <div className="bg-white border border-[#E5DCD5] rounded-2xl p-5 md:p-6 shadow-xs space-y-2">
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 md:p-6 shadow-xs space-y-2">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#202124]">
-                    Special Instructions <span className="text-[#756B64] font-normal normal-case">(Optional)</span>
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#111827]">
+                    Special Instructions <span className="text-[#6B7280] font-normal normal-case">(Optional)</span>
                   </h3>
-                  <p className="text-[11px] text-[#756B64] mt-0.5">
+                  <p className="text-[11px] text-[#6B7280] mt-0.5">
                     Any additional requests or kitchen preferences for your order?
                   </p>
                 </div>
-                <span className="text-[10px] font-bold text-[#756B64]">
+                <span className="text-[10px] font-bold text-[#6B7280]">
                   {specialInstructions.length}/200
                 </span>
               </div>
@@ -1211,7 +1211,7 @@ export const CartPage: React.FC = () => {
               <textarea
                 value={specialInstructions}
                 onChange={(e) => setSpecialInstructions(e.target.value.slice(0, 200))}
-                className="w-full p-3 bg-white border border-[#E5DCD5] rounded-xl text-xs text-[#202124] placeholder-[#756B64]/60 focus:outline-none focus:border-[#C85A3F] focus:ring-1 focus:ring-[#C85A3F] h-24 resize-none transition-all"
+                className="w-full p-3 bg-white border border-[#E5E7EB] rounded-xl text-xs text-[#111827] placeholder-[#6B7280]/60 focus:outline-none focus:border-[#16A34A] focus:ring-1 focus:ring-[#16A34A] h-24 resize-none transition-all"
               />
               {savedAllergens.length > 0 && (
                 <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold flex items-center gap-2">
@@ -1228,12 +1228,12 @@ export const CartPage: React.FC = () => {
           {/* ======================================================== */}
           <div className="lg:col-span-4 lg:sticky lg:top-20 space-y-5">
             
-            <div className="bg-white border border-[#E5DCD5] p-5 md:p-6 rounded-2xl shadow-sm space-y-5">
+            <div className="bg-white border border-[#E5E7EB] p-5 md:p-6 rounded-2xl shadow-sm space-y-5">
               
               {/* Header */}
-              <div className="flex items-center space-x-2 pb-3 border-b border-[#E5DCD5]">
-                <FileText className="w-4 h-4 text-[#C85A3F]" />
-                <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#202124]">
+              <div className="flex items-center space-x-2 pb-3 border-b border-[#E5E7EB]">
+                <FileText className="w-4 h-4 text-[#16A34A]" />
+                <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#111827]">
                   Order Summary
                 </h2>
               </div>
@@ -1263,18 +1263,18 @@ export const CartPage: React.FC = () => {
               {/* Coupon / Voucher Input */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-extrabold uppercase tracking-wider text-[#756B64] block">
+                  <label className="text-[11px] font-extrabold uppercase tracking-wider text-[#6B7280] block">
                     Offers & Coupons
                   </label>
                   {availableCoupons.length > 0 && !appliedPromotion && !specialBenefit?.eligible && (
-                    <span className="text-[10px] font-bold text-[#C85A3F] bg-[#F3E8DF] px-2 py-0.5 rounded-full">
+                    <span className="text-[10px] font-bold text-[#16A34A] bg-[#F0FDF4] px-2 py-0.5 rounded-full">
                       {availableCoupons.length} available
                     </span>
                   )}
                 </div>
 
                 {specialBenefit?.eligible ? (
-                  <div className="p-3 bg-[#FAF8F5] border border-[#E5DCD5] rounded-xl text-[11px] text-[#756B64] flex items-center gap-2">
+                  <div className="p-3 bg-[#FAF8F5] border border-[#E5E7EB] rounded-xl text-[11px] text-[#6B7280] flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                     <span>Special member discount ({specialBenefit.discountPercentage}%) is applied. Restaurant coupons cannot be stacked.</span>
                   </div>
@@ -1295,13 +1295,13 @@ export const CartPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={handleRemoveCoupon}
-                        className="text-xs font-bold text-[#C85A3F] hover:underline cursor-pointer"
+                        className="text-xs font-bold text-[#16A34A] hover:underline cursor-pointer"
                       >
                         Remove
                       </button>
                     </div>
                     {appliedPromotion.description && (
-                      <p className="text-[10px] text-[#756B64] pt-0.5">
+                      <p className="text-[10px] text-[#6B7280] pt-0.5">
                         {appliedPromotion.description}
                       </p>
                     )}
@@ -1323,13 +1323,13 @@ export const CartPage: React.FC = () => {
                           }
                         }}
                         placeholder="Enter coupon code" 
-                        className="flex-1 px-3.5 py-2.5 min-h-[42px] bg-white border border-[#E5DCD5] focus:border-[#C85A3F] focus:ring-1 focus:ring-[#C85A3F] rounded-xl text-xs text-[#202124] focus:outline-none placeholder-[#756B64]/60 uppercase font-semibold"
+                        className="flex-1 px-3.5 py-2.5 min-h-[42px] bg-white border border-[#E5E7EB] focus:border-[#16A34A] focus:ring-1 focus:ring-[#16A34A] rounded-xl text-xs text-[#111827] focus:outline-none placeholder-[#6B7280]/60 uppercase font-semibold"
                       />
                       <button 
                         type="button"
                         onClick={() => handleApplyCoupon()}
                         disabled={isApplyingCoupon || !couponCode.trim()}
-                        className="px-4 py-2.5 min-h-[42px] bg-[#FCFAF7] hover:bg-[#F3E8DF] active:scale-95 border border-[#C85A3F] text-xs font-bold text-[#C85A3F] rounded-xl transition-all cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="px-4 py-2.5 min-h-[42px] bg-[#FFFFFF] hover:bg-[#F0FDF4] active:scale-95 border border-[#16A34A] text-xs font-bold text-[#16A34A] rounded-xl transition-all cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {isApplyingCoupon ? 'Verifying...' : 'Apply'}
                       </button>
@@ -1342,28 +1342,28 @@ export const CartPage: React.FC = () => {
 
                     {/* Available Coupons Suggestions Tray */}
                     {availableCoupons.length > 0 && (
-                      <div className="pt-2 space-y-1.5 border-t border-[#E5DCD5]/60">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#756B64] block">
+                      <div className="pt-2 space-y-1.5 border-t border-[#E5E7EB]/60">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280] block">
                           Available Coupons
                         </span>
                         <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
                           {availableCoupons.map((c) => (
                             <div 
                               key={c.id} 
-                              className="p-2 bg-[#FCFAF7] border border-[#E5DCD5] rounded-xl flex items-center justify-between text-left hover:border-[#C85A3F]/40 transition-colors"
+                              className="p-2 bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl flex items-center justify-between text-left hover:border-[#16A34A]/40 transition-colors"
                             >
                               <div className="space-y-0.5 min-w-0 pr-2">
                                 <div className="flex items-center gap-1.5">
-                                  <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-white border border-[#C85A3F]/30 text-[#C85A3F]">
+                                  <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-white border border-[#16A34A]/30 text-[#16A34A]">
                                     {c.code || c.couponCode || c.name}
                                   </span>
                                   {c.badgeText && (
-                                    <span className="text-[9px] font-bold text-[#756B64]">
+                                    <span className="text-[9px] font-bold text-[#6B7280]">
                                       {c.badgeText}
                                     </span>
                                   )}
                                 </div>
-                                <p className="text-[10px] text-[#756B64] truncate">
+                                <p className="text-[10px] text-[#6B7280] truncate">
                                   {c.description || `${c.discountValue || c.value || ''}% OFF`}
                                   {c.minOrderSubtotal ? ` • Min ₹${c.minOrderSubtotal}` : c.minOrderValue ? ` • Min ₹${c.minOrderValue}` : ''}
                                   {c.maxDiscountAmount ? ` • Up to ₹${c.maxDiscountAmount}` : ''}
@@ -1373,7 +1373,7 @@ export const CartPage: React.FC = () => {
                                 type="button"
                                 onClick={() => handleApplyCoupon(undefined, c.code || c.couponCode || '', c)}
                                 disabled={isApplyingCoupon}
-                                className="px-2.5 py-1 text-[11px] font-extrabold text-[#C85A3F] bg-white hover:bg-[#F3E8DF] border border-[#C85A3F]/40 rounded-lg shrink-0 transition-all cursor-pointer active:scale-95"
+                                className="px-2.5 py-1 text-[11px] font-extrabold text-[#16A34A] bg-white hover:bg-[#F0FDF4] border border-[#16A34A]/40 rounded-lg shrink-0 transition-all cursor-pointer active:scale-95"
                               >
                                 Apply
                               </button>
@@ -1387,12 +1387,12 @@ export const CartPage: React.FC = () => {
               </div>
 
               {/* Staff Tip Selector */}
-              <div className="space-y-2 pt-2 border-t border-[#E5DCD5]/60">
+              <div className="space-y-2 pt-2 border-t border-[#E5E7EB]/60">
                 <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-extrabold uppercase tracking-wider text-[#756B64] block">
-                    Support Our Staff <span className="text-[#756B64]/70 font-normal normal-case">(Optional)</span>
+                  <label className="text-[11px] font-extrabold uppercase tracking-wider text-[#6B7280] block">
+                    Support Our Staff <span className="text-[#6B7280]/70 font-normal normal-case">(Optional)</span>
                   </label>
-                  <span className="text-[10px] text-[#756B64] italic">
+                  <span className="text-[10px] text-[#6B7280] italic">
                     A small tip goes a long way!
                   </span>
                 </div>
@@ -1405,8 +1405,8 @@ export const CartPage: React.FC = () => {
                       onClick={() => setWaiterTip(tip)}
                       className={`py-2.5 min-h-[42px] border text-[11px] font-bold rounded-xl text-center transition-all active:scale-95 cursor-pointer ${
                         waiterTip === tip
-                          ? 'bg-[#F3E8DF] border-[#C85A3F] text-[#C85A3F] shadow-xs'
-                          : 'bg-white border-[#E5DCD5] text-[#756B64] hover:border-[#C85A3F]/50 hover:bg-[#FCFAF7]'
+                          ? 'bg-[#F0FDF4] border-[#16A34A] text-[#16A34A] shadow-xs'
+                          : 'bg-white border-[#E5E7EB] text-[#6B7280] hover:border-[#16A34A]/50 hover:bg-[#FFFFFF]'
                       }`}
                     >
                       {tip === 0 ? 'None' : formatCurrency(tip)}
@@ -1416,10 +1416,10 @@ export const CartPage: React.FC = () => {
               </div>
 
               {/* Bill Details Breakdown */}
-              <div className="space-y-2.5 pt-3 border-t border-[#E5DCD5] text-xs text-[#756B64]">
+              <div className="space-y-2.5 pt-3 border-t border-[#E5E7EB] text-xs text-[#6B7280]">
                 <div className="flex justify-between">
                   <span>Subtotal</span>
-                  <span className="font-bold text-[#202124]">{formatPrice(subtotal)}</span>
+                  <span className="font-bold text-[#111827]">{formatPrice(subtotal)}</span>
                 </div>
                 
                 {memberBenefitDiscount > 0 ? (
@@ -1437,34 +1437,34 @@ export const CartPage: React.FC = () => {
                 {vatTax > 0 && (
                   <div className="flex justify-between">
                     <span>VAT / Tax ({taxRatePercent}%)</span>
-                    <span className="font-bold text-[#202124]">{formatPrice(vatTax)}</span>
+                    <span className="font-bold text-[#111827]">{formatPrice(vatTax)}</span>
                   </div>
                 )}
 
                 {serviceCharge > 0 && (
                   <div className="flex justify-between">
                     <span>Service Fee ({serviceFeePercent}%)</span>
-                    <span className="font-bold text-[#202124]">{formatPrice(serviceCharge)}</span>
+                    <span className="font-bold text-[#111827]">{formatPrice(serviceCharge)}</span>
                   </div>
                 )}
 
                 {waiterTip > 0 && (
-                  <div className="flex justify-between text-[#C85A3F] font-semibold">
+                  <div className="flex justify-between text-[#16A34A] font-semibold">
                     <span>Staff Tip</span>
                     <span>{formatCurrency(waiterTip)}</span>
                   </div>
                 )}
 
-                <div className="border-t border-[#E5DCD5] pt-3 flex justify-between items-baseline">
+                <div className="border-t border-[#E5E7EB] pt-3 flex justify-between items-baseline">
                   <div>
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#202124] block">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#111827] block">
                       Total Amount
                     </span>
-                    <span className="text-[10px] text-[#756B64]">
+                    <span className="text-[10px] text-[#6B7280]">
                       Includes all applicable taxes & charges
                     </span>
                   </div>
-                  <span className="text-2xl md:text-3xl font-black text-[#C85A3F]">
+                  <span className="text-2xl md:text-3xl font-black text-[#16A34A]">
                     {formatPrice(grandTotal)}
                   </span>
                 </div>
@@ -1481,7 +1481,7 @@ export const CartPage: React.FC = () => {
               <button 
                 type="submit"
                 disabled={isPlacingOrder || cartItems.length === 0 || isRestaurantClosed}
-                className="w-full bg-[#C85A3F] hover:bg-[#A94332] active:scale-[0.99] text-white font-extrabold py-4 px-6 rounded-xl flex items-center justify-center gap-2 text-sm shadow-md shadow-[#C85A3F]/25 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full bg-[#16A34A] hover:bg-[#166534] active:scale-[0.99] text-white font-extrabold py-4 px-6 rounded-xl flex items-center justify-center gap-2 text-sm shadow-md shadow-[#16A34A]/25 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isPlacingOrder ? (
                   <>
@@ -1497,7 +1497,7 @@ export const CartPage: React.FC = () => {
               </button>
 
               {/* Security Reassurance Note */}
-              <div className="flex items-center justify-center space-x-1.5 text-[11px] text-[#756B64] font-medium pt-1">
+              <div className="flex items-center justify-center space-x-1.5 text-[11px] text-[#6B7280] font-medium pt-1">
                 <Lock className="w-3.5 h-3.5 text-[#2E8B57]" />
                 <span>Safe & Secure Checkout · Satisfaction Guaranteed</span>
               </div>
@@ -1510,17 +1510,17 @@ export const CartPage: React.FC = () => {
       )}
 
       {/* 5. BOTTOM REASSURANCE STRIP */}
-      <div className="border-t border-[#E5DCD5] pt-8 mt-12 grid grid-cols-1 sm:grid-cols-3 gap-6 text-center">
-        <div className="flex items-center justify-center gap-2.5 text-xs text-[#756B64] font-semibold">
-          <Sparkles className="w-4 h-4 text-[#C85A3F]" />
+      <div className="border-t border-[#E5E7EB] pt-8 mt-12 grid grid-cols-1 sm:grid-cols-3 gap-6 text-center">
+        <div className="flex items-center justify-center gap-2.5 text-xs text-[#6B7280] font-semibold">
+          <Sparkles className="w-4 h-4 text-[#16A34A]" />
           <span>Freshly Prepared to Order</span>
         </div>
-        <div className="flex items-center justify-center gap-2.5 text-xs text-[#756B64] font-semibold">
+        <div className="flex items-center justify-center gap-2.5 text-xs text-[#6B7280] font-semibold">
           <ShieldCheck className="w-4 h-4 text-[#2E8B57]" />
           <span>Secure & Contactless Ordering</span>
         </div>
-        <div className="flex items-center justify-center gap-2.5 text-xs text-[#756B64] font-semibold">
-          <Heart className="w-4 h-4 text-[#C85A3F]" />
+        <div className="flex items-center justify-center gap-2.5 text-xs text-[#6B7280] font-semibold">
+          <Heart className="w-4 h-4 text-[#16A34A]" />
           <span>Support Local Restaurants</span>
         </div>
       </div>
@@ -1531,21 +1531,21 @@ export const CartPage: React.FC = () => {
       {/* 6. MOBILE STICKY CHECKOUT BAR (Visible on mobile/tablet < lg screens when cart has items) */}
       {cartItems.length > 0 && (
         <div 
-          className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:bottom-0 left-0 right-0 z-30 lg:hidden bg-white/95 backdrop-blur-md border-t border-[#E5DCD5] shadow-[0_-8px_24px_rgba(32,33,36,0.08)] px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] md:pb-3"
+          className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:bottom-0 left-0 right-0 z-30 lg:hidden bg-white/95 backdrop-blur-md border-t border-[#E5E7EB] shadow-[0_-8px_24px_rgba(32,33,36,0.08)] px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] md:pb-3"
           role="region"
           aria-label="Mobile Sticky Checkout Bar"
         >
           <div className="max-w-[1240px] mx-auto flex items-center justify-between gap-3">
             {/* Price & Items Summary */}
             <div className="flex flex-col min-w-0">
-              <span className="text-[11px] font-extrabold text-[#756B64] uppercase tracking-wider truncate">
+              <span className="text-[11px] font-extrabold text-[#6B7280] uppercase tracking-wider truncate">
                 Total ({totalCartQuantity} {totalCartQuantity === 1 ? 'item' : 'items'})
               </span>
               <div className="flex items-baseline gap-1.5">
-                <span className="text-xl sm:text-2xl font-black text-[#C85A3F] tracking-tight">
+                <span className="text-xl sm:text-2xl font-black text-[#16A34A] tracking-tight">
                   {formatPrice(grandTotal)}
                 </span>
-                <span className="text-[10px] text-[#756B64] font-medium hidden sm:inline">
+                <span className="text-[10px] text-[#6B7280] font-medium hidden sm:inline">
                   (incl. taxes)
                 </span>
               </div>
@@ -1561,7 +1561,7 @@ export const CartPage: React.FC = () => {
                 }
               }}
               disabled={isPlacingOrder || cartItems.length === 0}
-              className="bg-[#C85A3F] hover:bg-[#A94332] active:scale-95 text-white font-extrabold py-3.5 px-5 sm:px-6 rounded-xl flex items-center justify-center gap-2 text-sm shadow-md shadow-[#C85A3F]/25 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0 min-h-[44px]"
+              className="bg-[#16A34A] hover:bg-[#166534] active:scale-95 text-white font-extrabold py-3.5 px-5 sm:px-6 rounded-xl flex items-center justify-center gap-2 text-sm shadow-md shadow-[#16A34A]/25 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0 min-h-[44px]"
               aria-label={`Proceed to Checkout for ${formatPrice(grandTotal)}`}
             >
               {isPlacingOrder ? (

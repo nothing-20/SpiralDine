@@ -161,7 +161,7 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
 
   // Icon helper
   const renderCategoryIcon = (name: string, isSelected: boolean) => {
-    const props = { className: `w-4 h-4 shrink-0 transition-colors ${isSelected ? 'text-[#C85A3F]' : 'text-[#756B64]'}` };
+    const props = { className: `w-4 h-4 shrink-0 transition-colors ${isSelected ? 'text-[#16A34A]' : 'text-[#6B7280]'}` };
     switch (name) {
       case 'ArrowUpDown': return <ArrowUpDown {...props} />;
       case 'Utensils': return <Utensils {...props} />;
@@ -181,32 +181,32 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-[#202124]/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-[#111827]/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200">
       
       {/* Modal Dialog Card */}
       <div 
-        className="w-full h-full sm:h-[90vh] sm:max-h-[820px] sm:max-w-4xl bg-white sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden border border-[#E5DCD5]"
+        className="w-full h-full sm:h-[90vh] sm:max-h-[820px] sm:max-w-4xl bg-white sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden border border-[#E5E7EB]"
         onClick={(e) => e.stopPropagation()}
       >
         
         {/* Top Header */}
-        <div className="px-4 sm:px-6 py-3.5 bg-white border-b border-[#F3E8DF] flex items-center justify-between shrink-0">
+        <div className="px-4 sm:px-6 py-3.5 bg-white border-b border-[#F0FDF4] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#F3E8DF] flex items-center justify-center text-[#C85A3F]">
+            <div className="w-8 h-8 rounded-xl bg-[#F0FDF4] flex items-center justify-center text-[#16A34A]">
               <Sliders className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-extrabold text-[#202124] tracking-tight">
+                <h2 className="text-base sm:text-lg font-extrabold text-[#111827] tracking-tight">
                   Restaurant Filters
                 </h2>
                 {totalDraftActiveCount > 0 && (
-                  <span className="px-2 py-0.5 rounded-full bg-[#C85A3F] text-white text-[11px] font-extrabold">
+                  <span className="px-2 py-0.5 rounded-full bg-[#16A34A] text-white text-[11px] font-extrabold">
                     {totalDraftActiveCount} applied
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-[#756B64] font-medium hidden sm:block">
+              <p className="text-[11px] text-[#6B7280] font-medium hidden sm:block">
                 Refine discovery by cuisine, budget, ratings, offers, and dining features
               </p>
             </div>
@@ -217,7 +217,7 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
               <button
                 type="button"
                 onClick={handleResetAll}
-                className="text-xs font-bold text-[#C85A3F] hover:text-[#A94332] px-2.5 py-1.5 rounded-xl hover:bg-[#F3E8DF] transition-colors flex items-center gap-1 cursor-pointer"
+                className="text-xs font-bold text-[#16A34A] hover:text-[#A94332] px-2.5 py-1.5 rounded-xl hover:bg-[#F0FDF4] transition-colors flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Clear All</span>
@@ -226,7 +226,7 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-2 text-[#756B64] hover:text-[#202124] hover:bg-[#F3E8DF] rounded-xl transition-colors cursor-pointer"
+              className="p-2 text-[#6B7280] hover:text-[#111827] hover:bg-[#F0FDF4] rounded-xl transition-colors cursor-pointer"
               title="Close filter modal"
             >
               <X className="w-5 h-5" />
@@ -235,10 +235,10 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
         </div>
 
         {/* 2-Pane Content Area (Left: Categories, Right: Options) */}
-        <div className="flex-1 flex overflow-hidden min-h-0 bg-[#FCFAF7]">
+        <div className="flex-1 flex overflow-hidden min-h-0 bg-[#FFFFFF]">
           
           {/* Left Navigation: Categories Sidebar */}
-          <div className="w-[120px] sm:w-[220px] border-r border-[#F3E8DF] bg-white overflow-y-auto shrink-0 scrollbar-thin">
+          <div className="w-[120px] sm:w-[220px] border-r border-[#F0FDF4] bg-white overflow-y-auto shrink-0 scrollbar-thin">
             <div className="p-1 sm:p-2 space-y-1">
               {FILTER_CATEGORIES.map((cat) => {
                 const isSelected = activeCategory === cat.id;
@@ -250,8 +250,8 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                     onClick={() => setActiveCategory(cat.id)}
                     className={`w-full text-left px-2 sm:px-3.5 py-2.5 rounded-2xl transition-all flex items-center justify-between text-xs font-bold cursor-pointer group ${
                       isSelected
-                        ? 'bg-[#F3E8DF] text-[#C85A3F] shadow-xs'
-                        : 'text-[#202124] hover:bg-[#FCFAF7]'
+                        ? 'bg-[#F0FDF4] text-[#16A34A] shadow-xs'
+                        : 'text-[#111827] hover:bg-[#FFFFFF]'
                     }`}
                   >
                     <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
@@ -263,7 +263,7 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                     </div>
 
                     {activeCount > 0 && (
-                      <span className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-[#C85A3F] text-white text-[9px] sm:text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                      <span className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-[#16A34A] text-white text-[9px] sm:text-[10px] font-extrabold flex items-center justify-center shrink-0">
                         {activeCount}
                       </span>
                     )}
@@ -274,15 +274,15 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
           </div>
 
           {/* Right Content: Active Category Options */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#FCFAF7]">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#FFFFFF]">
             
             {/* Category Header with Reset */}
-            <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#F3E8DF]">
+            <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#F0FDF4]">
               <div>
-                <h3 className="text-sm sm:text-base font-extrabold text-[#202124]">
+                <h3 className="text-sm sm:text-base font-extrabold text-[#111827]">
                   {FILTER_CATEGORIES.find(c => c.id === activeCategory)?.label}
                 </h3>
-                <p className="text-[11px] text-[#756B64] font-medium">
+                <p className="text-[11px] text-[#6B7280] font-medium">
                   {FILTER_CATEGORIES.find(c => c.id === activeCategory)?.description}
                 </p>
               </div>
@@ -291,7 +291,7 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                 <button
                   type="button"
                   onClick={clearCurrentCategory}
-                  className="text-[11px] font-bold text-[#C85A3F] hover:underline cursor-pointer"
+                  className="text-[11px] font-bold text-[#16A34A] hover:underline cursor-pointer"
                 >
                   Reset
                 </button>
@@ -325,8 +325,8 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                           opt.disabled 
                             ? 'opacity-50 cursor-not-allowed bg-slate-50 border-slate-200' 
                             : isChecked 
-                              ? 'bg-white border-[#C85A3F] shadow-xs' 
-                              : 'bg-white border-[#E5DCD5] hover:border-[#C85A3F]/50'
+                              ? 'bg-white border-[#16A34A] shadow-xs' 
+                              : 'bg-white border-[#E5E7EB] hover:border-[#16A34A]/50'
                         }`}
                       >
                         <input
@@ -335,13 +335,13 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                           disabled={opt.disabled}
                           checked={isChecked}
                           onChange={() => setDraft(prev => ({ ...prev, sortBy: opt.id }))}
-                          className="mt-1 accent-[#C85A3F] w-4 h-4 cursor-pointer"
+                          className="mt-1 accent-[#16A34A] w-4 h-4 cursor-pointer"
                         />
                         <div className="space-y-0.5">
-                          <span className="text-xs font-bold text-[#202124] block">
+                          <span className="text-xs font-bold text-[#111827] block">
                             {opt.title}
                           </span>
-                          <span className="text-[11px] text-[#756B64] font-medium block">
+                          <span className="text-[11px] text-[#6B7280] font-medium block">
                             {opt.desc}
                           </span>
                         </div>
@@ -356,19 +356,19 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                 <div className="space-y-3">
                   {/* Search within cuisines */}
                   <div className="relative">
-                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#756B64]" />
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6B7280]" />
                     <input
                       type="text"
                       placeholder="Search within cuisines..."
                       value={cuisineSearch}
                       onChange={(e) => setCuisineSearch(e.target.value)}
-                      className="w-full pl-10 pr-9 py-2.5 bg-white border border-[#E5DCD5] focus:border-[#C85A3F] rounded-xl text-xs text-[#202124] outline-none shadow-2xs"
+                      className="w-full pl-10 pr-9 py-2.5 bg-white border border-[#E5E7EB] focus:border-[#16A34A] rounded-xl text-xs text-[#111827] outline-none shadow-2xs"
                     />
                     {cuisineSearch && (
                       <button
                         type="button"
                         onClick={() => setCuisineSearch('')}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#756B64] hover:text-[#202124]"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6B7280] hover:text-[#111827]"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -376,8 +376,8 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                   </div>
 
                   {filteredCuisinesList.length === 0 ? (
-                    <div className="p-8 text-center bg-white rounded-2xl border border-[#E5DCD5]">
-                      <p className="text-xs text-[#756B64] font-medium">
+                    <div className="p-8 text-center bg-white rounded-2xl border border-[#E5E7EB]">
+                      <p className="text-xs text-[#6B7280] font-medium">
                         No cuisines matching "{cuisineSearch}" found.
                       </p>
                     </div>
@@ -390,8 +390,8 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                             key={c}
                             className={`p-2.5 rounded-xl border transition-all flex items-center justify-between text-xs font-bold cursor-pointer ${
                               isChecked
-                                ? 'bg-white border-[#C85A3F] text-[#C85A3F] shadow-xs'
-                                : 'bg-white border-[#E5DCD5] text-[#202124] hover:border-[#C85A3F]/50'
+                                ? 'bg-white border-[#16A34A] text-[#16A34A] shadow-xs'
+                                : 'bg-white border-[#E5E7EB] text-[#111827] hover:border-[#16A34A]/50'
                             }`}
                           >
                             <span className="truncate pr-2">{c}</span>
@@ -399,7 +399,7 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                               type="checkbox"
                               checked={isChecked}
                               onChange={() => toggleArrayOption('cuisines', c)}
-                              className="accent-[#C85A3F] w-4 h-4 rounded cursor-pointer shrink-0"
+                              className="accent-[#16A34A] w-4 h-4 rounded cursor-pointer shrink-0"
                             />
                           </label>
                         );
@@ -427,20 +427,20 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                           onClick={() => setDraft(prev => ({ ...prev, minRating: isSelected ? null : item.rating }))}
                           className={`p-4 rounded-2xl border transition-all text-left flex items-start gap-3 cursor-pointer ${
                             isSelected
-                              ? 'bg-white border-[#C85A3F] shadow-xs'
-                              : 'bg-white border-[#E5DCD5] hover:border-[#C85A3F]/50'
+                              ? 'bg-white border-[#16A34A] shadow-xs'
+                              : 'bg-white border-[#E5E7EB] hover:border-[#16A34A]/50'
                           }`}
                         >
                           <div className={`p-2 rounded-xl flex items-center justify-center shrink-0 ${
-                            isSelected ? 'bg-[#C85A3F] text-white' : 'bg-[#F3E8DF] text-[#C85A3F]'
+                            isSelected ? 'bg-[#16A34A] text-white' : 'bg-[#F0FDF4] text-[#16A34A]'
                           }`}>
                             <Star className="w-4 h-4 fill-current" />
                           </div>
                           <div>
-                            <span className="text-xs font-extrabold text-[#202124] block">
+                            <span className="text-xs font-extrabold text-[#111827] block">
                               {item.label}
                             </span>
-                            <span className="text-[11px] text-[#756B64] font-medium block">
+                            <span className="text-[11px] text-[#6B7280] font-medium block">
                               {item.desc}
                             </span>
                           </div>
@@ -453,11 +453,11 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
 
               {/* D. COST FOR TWO */}
               {activeCategory === 'costForTwo' && (
-                <div className="space-y-6 bg-white p-5 rounded-2xl border border-[#E5DCD5]">
+                <div className="space-y-6 bg-white p-5 rounded-2xl border border-[#E5E7EB]">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
                     <div>
-                      <span className="text-xs font-bold text-[#756B64]">Selected Price Range</span>
-                      <div className="text-base sm:text-lg font-extrabold text-[#C85A3F]">
+                      <span className="text-xs font-bold text-[#6B7280]">Selected Price Range</span>
+                      <div className="text-base sm:text-lg font-extrabold text-[#16A34A]">
                         ₹{draft.costForTwo[0]} — {draft.costForTwo[1] >= 5000 ? '₹5,000+' : `₹${draft.costForTwo[1]}`}
                       </div>
                     </div>
@@ -478,8 +478,8 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                             onClick={() => setDraft(prev => ({ ...prev, costForTwo: [...chip.range] }))}
                             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
                               isMatch
-                                ? 'bg-[#C85A3F] border-[#C85A3F] text-white shadow-2xs'
-                                : 'bg-[#FCFAF7] border-[#E5DCD5] text-[#202124] hover:border-[#C85A3F]/50'
+                                ? 'bg-[#16A34A] border-[#16A34A] text-white shadow-2xs'
+                                : 'bg-[#FFFFFF] border-[#E5E7EB] text-[#111827] hover:border-[#16A34A]/50'
                             }`}
                           >
                             {chip.label}
@@ -492,9 +492,9 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                   {/* Dual Price Sliders */}
                   <div className="space-y-4 pt-2">
                     <div className="space-y-1">
-                      <div className="flex justify-between text-xs text-[#756B64] font-bold">
+                      <div className="flex justify-between text-xs text-[#6B7280] font-bold">
                         <span>Minimum Cost</span>
-                        <span className="text-[#202124]">₹{draft.costForTwo[0]}</span>
+                        <span className="text-[#111827]">₹{draft.costForTwo[0]}</span>
                       </div>
                       <input
                         type="range"
@@ -509,14 +509,14 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                             costForTwo: [Math.min(val, prev.costForTwo[1] - 100), prev.costForTwo[1]]
                           }));
                         }}
-                        className="w-full accent-[#C85A3F] cursor-pointer"
+                        className="w-full accent-[#16A34A] cursor-pointer"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <div className="flex justify-between text-xs text-[#756B64] font-bold">
+                      <div className="flex justify-between text-xs text-[#6B7280] font-bold">
                         <span>Maximum Cost</span>
-                        <span className="text-[#202124]">
+                        <span className="text-[#111827]">
                           {draft.costForTwo[1] >= 5000 ? '₹5,000+' : `₹${draft.costForTwo[1]}`}
                         </span>
                       </div>
@@ -533,12 +533,12 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                             costForTwo: [prev.costForTwo[0], Math.max(val, prev.costForTwo[0] + 100)]
                           }));
                         }}
-                        className="w-full accent-[#C85A3F] cursor-pointer"
+                        className="w-full accent-[#16A34A] cursor-pointer"
                       />
                     </div>
                   </div>
 
-                  <p className="text-[11px] text-[#756B64] font-medium pt-1">
+                  <p className="text-[11px] text-[#6B7280] font-medium pt-1">
                     Filters using the restaurant's actual cost-for-two and verified menu pricing.
                   </p>
                 </div>
@@ -559,15 +559,15 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                         key={item.id}
                         className={`p-3.5 rounded-2xl border transition-all flex items-start justify-between cursor-pointer ${
                           isChecked
-                            ? 'bg-white border-[#C85A3F] shadow-xs'
-                            : 'bg-white border-[#E5DCD5] hover:border-[#C85A3F]/50'
+                            ? 'bg-white border-[#16A34A] shadow-xs'
+                            : 'bg-white border-[#E5E7EB] hover:border-[#16A34A]/50'
                         }`}
                       >
                         <div className="space-y-0.5 pr-2">
-                          <span className="text-xs font-bold text-[#202124] block">
+                          <span className="text-xs font-bold text-[#111827] block">
                             {item.label}
                           </span>
-                          <span className="text-[11px] text-[#756B64] font-medium block">
+                          <span className="text-[11px] text-[#6B7280] font-medium block">
                             {item.desc}
                           </span>
                         </div>
@@ -575,7 +575,7 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => toggleArrayOption('offers', item.id)}
-                          className="accent-[#C85A3F] w-4 h-4 rounded cursor-pointer shrink-0 mt-0.5"
+                          className="accent-[#16A34A] w-4 h-4 rounded cursor-pointer shrink-0 mt-0.5"
                         />
                       </label>
                     );
@@ -598,15 +598,15 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                         key={item.id}
                         className={`p-3.5 rounded-2xl border transition-all flex items-start justify-between cursor-pointer ${
                           isChecked
-                            ? 'bg-white border-[#C85A3F] shadow-xs'
-                            : 'bg-white border-[#E5DCD5] hover:border-[#C85A3F]/50'
+                            ? 'bg-white border-[#16A34A] shadow-xs'
+                            : 'bg-white border-[#E5E7EB] hover:border-[#16A34A]/50'
                         }`}
                       >
                         <div className="space-y-0.5 pr-2">
-                          <span className="text-xs font-bold text-[#202124] block">
+                          <span className="text-xs font-bold text-[#111827] block">
                             {item.label}
                           </span>
-                          <span className="text-[11px] text-[#756B64] font-medium block">
+                          <span className="text-[11px] text-[#6B7280] font-medium block">
                             {item.desc}
                           </span>
                         </div>
@@ -614,7 +614,7 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => toggleArrayOption('operatingHours', item.id)}
-                          className="accent-[#C85A3F] w-4 h-4 rounded cursor-pointer shrink-0 mt-0.5"
+                          className="accent-[#16A34A] w-4 h-4 rounded cursor-pointer shrink-0 mt-0.5"
                         />
                       </label>
                     );
@@ -626,16 +626,16 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
               {activeCategory === 'distance' && (
                 <div className="space-y-4">
                   {/* Location status badge */}
-                  <div className="p-4 bg-white rounded-2xl border border-[#E5DCD5] flex items-center justify-between">
+                  <div className="p-4 bg-white rounded-2xl border border-[#E5E7EB] flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-xl bg-[#F3E8DF] flex items-center justify-center text-[#C85A3F]">
+                      <div className="w-8 h-8 rounded-xl bg-[#F0FDF4] flex items-center justify-center text-[#16A34A]">
                         <MapPin className="w-4 h-4" />
                       </div>
                       <div>
-                        <span className="text-xs font-bold text-[#202124] block">
+                        <span className="text-xs font-bold text-[#111827] block">
                           Current Location: {userLocation?.label || 'Hyderabad'}
                         </span>
-                        <span className="text-[11px] text-[#756B64] font-medium block">
+                        <span className="text-[11px] text-[#6B7280] font-medium block">
                           {userLocation?.latitude 
                             ? 'GPS coordinates active for precise distance' 
                             : 'Location coordinates not provided. Click change location to set coordinates.'}
@@ -647,7 +647,7 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                       <button
                         type="button"
                         onClick={onOpenLocationModal}
-                        className="px-3 py-1.5 rounded-xl bg-[#FCFAF7] border border-[#E5DCD5] hover:border-[#C85A3F]/50 text-xs font-bold text-[#202124] cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#16A34A]/50 text-xs font-bold text-[#111827] cursor-pointer"
                       >
                         Change
                       </button>
@@ -672,20 +672,20 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                             !userLocation?.latitude
                               ? 'opacity-50 cursor-not-allowed bg-slate-50 border-slate-200'
                               : isSelected
-                                ? 'bg-white border-[#C85A3F] shadow-xs'
-                                : 'bg-white border-[#E5DCD5] hover:border-[#C85A3F]/50'
+                                ? 'bg-white border-[#16A34A] shadow-xs'
+                                : 'bg-white border-[#E5E7EB] hover:border-[#16A34A]/50'
                           }`}
                         >
                           <div className="space-y-0.5">
-                            <span className="text-xs font-bold text-[#202124] block">
+                            <span className="text-xs font-bold text-[#111827] block">
                               {item.label}
                             </span>
-                            <span className="text-[11px] text-[#756B64] font-medium block">
+                            <span className="text-[11px] text-[#6B7280] font-medium block">
                               {item.desc}
                             </span>
                           </div>
                           <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
-                            isSelected ? 'border-[#C85A3F] bg-[#C85A3F] text-white' : 'border-[#E5DCD5]'
+                            isSelected ? 'border-[#16A34A] bg-[#16A34A] text-white' : 'border-[#E5E7EB]'
                           }`}>
                             {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
                           </div>
@@ -710,15 +710,15 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                         key={item.id}
                         className={`p-3.5 rounded-2xl border transition-all flex items-start justify-between cursor-pointer ${
                           isChecked
-                            ? 'bg-white border-[#C85A3F] shadow-xs'
-                            : 'bg-white border-[#E5DCD5] hover:border-[#C85A3F]/50'
+                            ? 'bg-white border-[#16A34A] shadow-xs'
+                            : 'bg-white border-[#E5E7EB] hover:border-[#16A34A]/50'
                         }`}
                       >
                         <div className="space-y-0.5 pr-2">
-                          <span className="text-xs font-bold text-[#202124] block">
+                          <span className="text-xs font-bold text-[#111827] block">
                             {item.label}
                           </span>
-                          <span className="text-[11px] text-[#756B64] font-medium block">
+                          <span className="text-[11px] text-[#6B7280] font-medium block">
                             {item.desc}
                           </span>
                         </div>
@@ -726,7 +726,7 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => toggleArrayOption('accessibility', item.id)}
-                          className="accent-[#C85A3F] w-4 h-4 rounded cursor-pointer shrink-0 mt-0.5"
+                          className="accent-[#16A34A] w-4 h-4 rounded cursor-pointer shrink-0 mt-0.5"
                         />
                       </label>
                     );
@@ -752,15 +752,15 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                         key={item.id}
                         className={`p-3.5 rounded-2xl border transition-all flex items-start justify-between cursor-pointer ${
                           isChecked
-                            ? 'bg-white border-[#C85A3F] shadow-xs'
-                            : 'bg-white border-[#E5DCD5] hover:border-[#C85A3F]/50'
+                            ? 'bg-white border-[#16A34A] shadow-xs'
+                            : 'bg-white border-[#E5E7EB] hover:border-[#16A34A]/50'
                         }`}
                       >
                         <div className="space-y-0.5 pr-2">
-                          <span className="text-xs font-bold text-[#202124] block">
+                          <span className="text-xs font-bold text-[#111827] block">
                             {item.label}
                           </span>
-                          <span className="text-[11px] text-[#756B64] font-medium block">
+                          <span className="text-[11px] text-[#6B7280] font-medium block">
                             {item.desc}
                           </span>
                         </div>
@@ -768,7 +768,7 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => toggleArrayOption('experience', item.id)}
-                          className="accent-[#C85A3F] w-4 h-4 rounded cursor-pointer shrink-0 mt-0.5"
+                          className="accent-[#16A34A] w-4 h-4 rounded cursor-pointer shrink-0 mt-0.5"
                         />
                       </label>
                     );
@@ -790,15 +790,15 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                         key={item.id}
                         className={`p-3.5 rounded-2xl border transition-all flex items-start justify-between cursor-pointer ${
                           isChecked
-                            ? 'bg-white border-[#C85A3F] shadow-xs'
-                            : 'bg-white border-[#E5DCD5] hover:border-[#C85A3F]/50'
+                            ? 'bg-white border-[#16A34A] shadow-xs'
+                            : 'bg-white border-[#E5E7EB] hover:border-[#16A34A]/50'
                         }`}
                       >
                         <div className="space-y-0.5 pr-2">
-                          <span className="text-xs font-bold text-[#202124] block">
+                          <span className="text-xs font-bold text-[#111827] block">
                             {item.label}
                           </span>
-                          <span className="text-[11px] text-[#756B64] font-medium block">
+                          <span className="text-[11px] text-[#6B7280] font-medium block">
                             {item.desc}
                           </span>
                         </div>
@@ -806,7 +806,7 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => toggleArrayOption('dietary', item.id)}
-                          className="accent-[#C85A3F] w-4 h-4 rounded cursor-pointer shrink-0 mt-0.5"
+                          className="accent-[#16A34A] w-4 h-4 rounded cursor-pointer shrink-0 mt-0.5"
                         />
                       </label>
                     );
@@ -829,15 +829,15 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                         key={item.id}
                         className={`p-3.5 rounded-2xl border transition-all flex items-start justify-between cursor-pointer ${
                           isChecked
-                            ? 'bg-white border-[#C85A3F] shadow-xs'
-                            : 'bg-white border-[#E5DCD5] hover:border-[#C85A3F]/50'
+                            ? 'bg-white border-[#16A34A] shadow-xs'
+                            : 'bg-white border-[#E5E7EB] hover:border-[#16A34A]/50'
                         }`}
                       >
                         <div className="space-y-0.5 pr-2">
-                          <span className="text-xs font-bold text-[#202124] block">
+                          <span className="text-xs font-bold text-[#111827] block">
                             {item.label}
                           </span>
-                          <span className="text-[11px] text-[#756B64] font-medium block">
+                          <span className="text-[11px] text-[#6B7280] font-medium block">
                             {item.desc}
                           </span>
                         </div>
@@ -845,7 +845,7 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => toggleArrayOption('facilities', item.id)}
-                          className="accent-[#C85A3F] w-4 h-4 rounded cursor-pointer shrink-0 mt-0.5"
+                          className="accent-[#16A34A] w-4 h-4 rounded cursor-pointer shrink-0 mt-0.5"
                         />
                       </label>
                     );
@@ -869,15 +869,15 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                         key={item.id}
                         className={`p-3.5 rounded-2xl border transition-all flex items-start justify-between cursor-pointer ${
                           isChecked
-                            ? 'bg-white border-[#C85A3F] shadow-xs'
-                            : 'bg-white border-[#E5DCD5] hover:border-[#C85A3F]/50'
+                            ? 'bg-white border-[#16A34A] shadow-xs'
+                            : 'bg-white border-[#E5E7EB] hover:border-[#16A34A]/50'
                         }`}
                       >
                         <div className="space-y-0.5 pr-2">
-                          <span className="text-xs font-bold text-[#202124] block">
+                          <span className="text-xs font-bold text-[#111827] block">
                             {item.label}
                           </span>
-                          <span className="text-[11px] text-[#756B64] font-medium block">
+                          <span className="text-[11px] text-[#6B7280] font-medium block">
                             {item.desc}
                           </span>
                         </div>
@@ -885,7 +885,7 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => toggleArrayOption('ambience', item.id)}
-                          className="accent-[#C85A3F] w-4 h-4 rounded cursor-pointer shrink-0 mt-0.5"
+                          className="accent-[#16A34A] w-4 h-4 rounded cursor-pointer shrink-0 mt-0.5"
                         />
                       </label>
                     );
@@ -907,15 +907,15 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                         key={item.id}
                         className={`p-3.5 rounded-2xl border transition-all flex items-start justify-between cursor-pointer ${
                           isChecked
-                            ? 'bg-white border-[#C85A3F] shadow-xs'
-                            : 'bg-white border-[#E5DCD5] hover:border-[#C85A3F]/50'
+                            ? 'bg-white border-[#16A34A] shadow-xs'
+                            : 'bg-white border-[#E5E7EB] hover:border-[#16A34A]/50'
                         }`}
                       >
                         <div className="space-y-0.5 pr-2">
-                          <span className="text-xs font-bold text-[#202124] block">
+                          <span className="text-xs font-bold text-[#111827] block">
                             {item.label}
                           </span>
-                          <span className="text-[11px] text-[#756B64] font-medium block">
+                          <span className="text-[11px] text-[#6B7280] font-medium block">
                             {item.desc}
                           </span>
                         </div>
@@ -923,7 +923,7 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => toggleArrayOption('more', item.id)}
-                          className="accent-[#C85A3F] w-4 h-4 rounded cursor-pointer shrink-0 mt-0.5"
+                          className="accent-[#16A34A] w-4 h-4 rounded cursor-pointer shrink-0 mt-0.5"
                         />
                       </label>
                     );
@@ -936,11 +936,11 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
         </div>
 
         {/* Sticky Bottom Actions Bar */}
-        <div className="px-4 sm:px-6 py-3.5 bg-white border-t border-[#F3E8DF] flex items-center justify-between gap-3 shrink-0 pb-safe">
+        <div className="px-4 sm:px-6 py-3.5 bg-white border-t border-[#F0FDF4] flex items-center justify-between gap-3 shrink-0 pb-safe">
           <button
             type="button"
             onClick={handleResetAll}
-            className="text-xs font-bold text-[#756B64] hover:text-[#202124] px-4 py-3 rounded-2xl hover:bg-[#FCFAF7] transition-colors cursor-pointer"
+            className="text-xs font-bold text-[#6B7280] hover:text-[#111827] px-4 py-3 rounded-2xl hover:bg-[#FFFFFF] transition-colors cursor-pointer"
           >
             Clear All
           </button>
@@ -948,7 +948,7 @@ export const RestaurantFilterModal: React.FC<RestaurantFilterModalProps> = ({
           <button
             type="button"
             onClick={handleApply}
-            className="flex-1 sm:flex-initial sm:min-w-[240px] py-3 px-6 bg-[#C85A3F] hover:bg-[#A94332] text-white text-xs font-extrabold rounded-2xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
+            className="flex-1 sm:flex-initial sm:min-w-[240px] py-3 px-6 bg-[#16A34A] hover:bg-[#166534] text-white text-xs font-extrabold rounded-2xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
           >
             <span>Show {matchingCount} Restaurant{matchingCount === 1 ? '' : 's'}</span>
           </button>

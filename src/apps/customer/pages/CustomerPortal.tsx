@@ -633,9 +633,9 @@ export const CustomerPortal: React.FC = () => {
   // QR Welcome Hero (Requirement 30: Scan QR -> Restaurant -> Ordering at Table X -> Explore Menu)
   if (showQrWelcome) {
     return (
-      <div className="min-h-screen bg-[#FCFAF7] flex items-center justify-center p-4 text-center">
-        <div className="max-w-md w-full bg-white border border-[#E5DCD5] p-8 rounded-3xl shadow-xl space-y-6">
-          <div className="w-16 h-16 bg-[#FFF8F2] border border-[#E5DCD5] rounded-2xl flex items-center justify-center mx-auto text-[#C85A3F] shadow-xs">
+      <div className="min-h-screen bg-[#FFFFFF] flex items-center justify-center p-4 text-center">
+        <div className="max-w-md w-full bg-white border border-[#E5E7EB] p-8 rounded-3xl shadow-xl space-y-6">
+          <div className="w-16 h-16 bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl flex items-center justify-center mx-auto text-[#16A34A] shadow-xs">
             <Coffee className="w-8 h-8" />
           </div>
           <div className="space-y-2">
@@ -643,27 +643,27 @@ export const CustomerPortal: React.FC = () => {
               <Check className="w-3.5 h-3.5 text-emerald-600 stroke-[3]" />
               <span>QR Verified Table</span>
             </div>
-            <h1 className="text-2xl font-display font-extrabold text-[#202124]">
+            <h1 className="text-2xl font-display font-extrabold text-[#111827]">
               {restaurantName}
             </h1>
-            <p className="text-xl font-black text-[#C85A3F]">
+            <p className="text-xl font-black text-[#16A34A]">
               Ordering at Table {tableNumber || tableId?.replace(/^TBL-/i, '')}
             </p>
-            <p className="text-xs text-[#756B64] leading-relaxed max-w-xs mx-auto">
+            <p className="text-xs text-[#6B7280] leading-relaxed max-w-xs mx-auto">
               Welcome! Your table is verified and locked. Browse our freshly prepared menu and order directly to your table.
             </p>
           </div>
           <div className="space-y-3 pt-2">
             <button
               onClick={() => navigate(`/customer/restaurant/${tenantId}/menu?table=${tableNumber || tableId?.replace(/^TBL-/i, '')}&source=qr`)}
-              className="w-full py-4 bg-[#C85A3F] hover:bg-[#A94332] text-white font-extrabold text-sm rounded-xl transition-all shadow-md shadow-[#C85A3F]/20 flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-4 bg-[#16A34A] hover:bg-[#166534] text-white font-extrabold text-sm rounded-xl transition-all shadow-md shadow-[#16A34A]/20 flex items-center justify-center gap-2 cursor-pointer"
             >
               <span>Explore Menu</span>
               <ChevronRight className="w-4 h-4" />
             </button>
             <button
               onClick={() => setShowQrWelcome(false)}
-              className="w-full py-2.5 text-xs font-bold text-[#756B64] hover:text-[#202124] transition-all cursor-pointer"
+              className="w-full py-2.5 text-xs font-bold text-[#6B7280] hover:text-[#111827] transition-all cursor-pointer"
             >
               Stay in quick portal
             </button>
@@ -1109,7 +1109,7 @@ export const CustomerPortal: React.FC = () => {
                   navigate(`/customer/restaurant/${tenantId}/order/${lastPlacedOrderId}`);
                 }
               }}
-              className="w-full bg-[#C85A3F] hover:bg-[#A94332] text-white"
+              className="w-full bg-[#16A34A] hover:bg-[#166534] text-white"
             >
               Track Live Status →
             </Button>

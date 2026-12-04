@@ -267,7 +267,7 @@ export const ActiveDiningSessionPage: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#FCFAF7] flex flex-col items-center justify-center p-6 space-y-4">
+      <div className="min-h-screen bg-[#FFFFFF] flex flex-col items-center justify-center p-6 space-y-4">
         <LoadingSpinner label="Loading active dining session..." />
       </div>
     );
@@ -276,7 +276,7 @@ export const ActiveDiningSessionPage: React.FC = () => {
   const currentTable = activeSession?.tableNumber || 'Your Table';
 
   return (
-    <div className="min-h-screen bg-[#FCFAF7] text-[#202124] antialiased selection:bg-[#F3E8DF] pb-32 sm:pb-24 pb-[calc(6rem+env(safe-area-inset-bottom,0px))]">
+    <div className="min-h-screen bg-[#FFFFFF] text-[#111827] antialiased selection:bg-[#F0FDF4] pb-32 sm:pb-24 pb-[calc(6rem+env(safe-area-inset-bottom,0px))]">
       {/* Header */}
       <CustomerHeader tableNumber={currentTable} restaurantName={restaurantName} />
 
@@ -287,7 +287,7 @@ export const ActiveDiningSessionPage: React.FC = () => {
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => navigate(`/customer/restaurant/${resolvedTenantId}/menu`)}
-              className="w-11 h-11 sm:w-10 sm:h-10 bg-white border border-[#E5DCD5] hover:border-[#C85A3F] rounded-2xl flex items-center justify-center text-[#202124] hover:text-[#C85A3F] transition-all active:scale-95 cursor-pointer shadow-xs shrink-0"
+              className="w-11 h-11 sm:w-10 sm:h-10 bg-white border border-[#E5E7EB] hover:border-[#16A34A] rounded-2xl flex items-center justify-center text-[#111827] hover:text-[#16A34A] transition-all active:scale-95 cursor-pointer shadow-xs shrink-0"
               title="Back to Menu"
               aria-label="Back to Menu"
             >
@@ -299,11 +299,11 @@ export const ActiveDiningSessionPage: React.FC = () => {
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                   Active Dining Session
                 </span>
-                <span className="text-xs font-bold text-[#756B64] font-mono">
+                <span className="text-xs font-bold text-[#6B7280] font-mono">
                   Table {currentTable}
                 </span>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-display font-extrabold text-[#202124] tracking-tight mt-0.5 truncate">
+              <h1 className="text-2xl sm:text-3xl font-display font-extrabold text-[#111827] tracking-tight mt-0.5 truncate">
                 Current Table Session
               </h1>
             </div>
@@ -312,7 +312,7 @@ export const ActiveDiningSessionPage: React.FC = () => {
           {/* Quick Action: Add More Food */}
           <button
             onClick={() => navigate(`/customer/restaurant/${resolvedTenantId}/menu`)}
-            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 bg-[#C85A3F] hover:bg-[#A94332] active:scale-95 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0"
+            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 bg-[#16A34A] hover:bg-[#166534] active:scale-95 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>Add More Food</span>
@@ -320,39 +320,39 @@ export const ActiveDiningSessionPage: React.FC = () => {
         </div>
 
         {/* 1. Dining Session Overview Banner */}
-        <div className="bg-white border border-[#E5DCD5] rounded-3xl p-5 sm:p-6 shadow-xs relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-48 h-48 bg-gradient-to-bl from-[#C85A3F]/5 to-transparent rounded-bl-full pointer-events-none" />
+        <div className="bg-white border border-[#E5E7EB] rounded-3xl p-5 sm:p-6 shadow-xs relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-48 h-48 bg-gradient-to-bl from-[#16A34A]/5 to-transparent rounded-bl-full pointer-events-none" />
           
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 sm:gap-4 text-left">
             <div className="min-w-0">
-              <span className="text-[10px] text-[#756B64] font-extrabold uppercase tracking-wider block">
+              <span className="text-[10px] text-[#6B7280] font-extrabold uppercase tracking-wider block">
                 Table Context
               </span>
-              <span className="text-base sm:text-lg font-extrabold text-[#202124] truncate block">
+              <span className="text-base sm:text-lg font-extrabold text-[#111827] truncate block">
                 Table {currentTable}
               </span>
-              <span className="text-[11px] text-[#756B64] block truncate">
+              <span className="text-[11px] text-[#6B7280] block truncate">
                 {activeSession?.tableName || `Dine-In Table ${currentTable}`}
               </span>
             </div>
 
             <div className="min-w-0">
-              <span className="text-[10px] text-[#756B64] font-extrabold uppercase tracking-wider block">
+              <span className="text-[10px] text-[#6B7280] font-extrabold uppercase tracking-wider block">
                 Orders Placed
               </span>
-              <span className="text-base sm:text-lg font-extrabold text-[#202124] truncate block">
+              <span className="text-base sm:text-lg font-extrabold text-[#111827] truncate block">
                 {orders.length} {orders.length === 1 ? 'Order' : 'Orders'}
               </span>
-              <span className="text-[11px] text-[#756B64] block truncate">
+              <span className="text-[11px] text-[#6B7280] block truncate">
                 {totalItemsCount} total items
               </span>
             </div>
 
             <div className="min-w-0">
-              <span className="text-[10px] text-[#756B64] font-extrabold uppercase tracking-wider block">
+              <span className="text-[10px] text-[#6B7280] font-extrabold uppercase tracking-wider block">
                 Session Started
               </span>
-              <span className="text-base sm:text-lg font-extrabold text-[#202124] truncate block">
+              <span className="text-base sm:text-lg font-extrabold text-[#111827] truncate block">
                 {activeSession?.startedAt 
                   ? new Date(activeSession.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                   : 'Active Now'}
@@ -364,10 +364,10 @@ export const ActiveDiningSessionPage: React.FC = () => {
             </div>
 
             <div className="min-w-0">
-              <span className="text-[10px] text-[#756B64] font-extrabold uppercase tracking-wider block">
+              <span className="text-[10px] text-[#6B7280] font-extrabold uppercase tracking-wider block">
                 {totalPaidAmount > 0 && outstandingAmount > 0 ? 'Remaining Due' : totalPaidAmount > 0 ? 'Payment Status' : 'Current Total'}
               </span>
-              <span className="text-lg sm:text-xl font-extrabold text-[#C85A3F] truncate block">
+              <span className="text-lg sm:text-xl font-extrabold text-[#16A34A] truncate block">
                 {totalPaidAmount > 0 && outstandingAmount === 0 ? 'Paid in Full' : formatPrice(outstandingAmount > 0 ? outstandingAmount : grandTotal)}
               </span>
               <span className="text-[10px] text-emerald-700 font-bold block truncate">
@@ -380,27 +380,27 @@ export const ActiveDiningSessionPage: React.FC = () => {
         {/* 2. Chronological Orders Breakdown */}
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <h2 className="text-base font-extrabold text-[#202124] flex items-center gap-2">
-              <Utensils className="w-4 h-4 text-[#C85A3F]" />
+            <h2 className="text-base font-extrabold text-[#111827] flex items-center gap-2">
+              <Utensils className="w-4 h-4 text-[#16A34A]" />
               <span>Orders Placed in this Visit</span>
             </h2>
-            <span className="text-[11px] sm:text-xs text-[#756B64] font-semibold">
+            <span className="text-[11px] sm:text-xs text-[#6B7280] font-semibold">
               Updated live from kitchen & waitstaff
             </span>
           </div>
 
           {orders.length === 0 ? (
-            <div className="bg-white border border-[#E5DCD5] rounded-3xl p-8 sm:p-10 text-center space-y-3">
-              <div className="w-14 h-14 mx-auto rounded-2xl bg-[#FCFAF7] border border-[#E5DCD5] flex items-center justify-center text-[#756B64]">
+            <div className="bg-white border border-[#E5E7EB] rounded-3xl p-8 sm:p-10 text-center space-y-3">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-[#FFFFFF] border border-[#E5E7EB] flex items-center justify-center text-[#6B7280]">
                 <Utensils className="w-6 h-6 opacity-40" />
               </div>
-              <h3 className="text-sm font-extrabold text-[#202124]">No Orders Placed Yet</h3>
-              <p className="text-xs text-[#756B64] max-w-sm mx-auto leading-relaxed">
+              <h3 className="text-sm font-extrabold text-[#111827]">No Orders Placed Yet</h3>
+              <p className="text-xs text-[#6B7280] max-w-sm mx-auto leading-relaxed">
                 You are currently seated at Table {currentTable}. Browse the menu and submit your first order.
               </p>
               <button
                 onClick={() => navigate(`/customer/restaurant/${resolvedTenantId}/menu`)}
-                className="min-h-[44px] px-5 py-2.5 bg-[#C85A3F] hover:bg-[#A94332] active:scale-95 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all cursor-pointer"
+                className="min-h-[44px] px-5 py-2.5 bg-[#16A34A] hover:bg-[#166534] active:scale-95 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all cursor-pointer"
               >
                 Browse Menu
               </button>
@@ -426,18 +426,18 @@ export const ActiveDiningSessionPage: React.FC = () => {
                         ? 'border-orange-300 ring-1 ring-orange-200' 
                         : isReady 
                         ? 'border-emerald-300 ring-1 ring-emerald-200'
-                        : 'border-[#E5DCD5] hover:border-[#C85A3F]/40'
+                        : 'border-[#E5E7EB] hover:border-[#16A34A]/40'
                     }`}
                   >
                     {/* Order Ticket Header */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-[#F3E8DF]">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-[#F0FDF4]">
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <span className="w-8 h-8 rounded-xl bg-[#FCFAF7] border border-[#E5DCD5] text-xs font-black text-[#202124] flex items-center justify-center font-mono shrink-0">
+                        <span className="w-8 h-8 rounded-xl bg-[#FFFFFF] border border-[#E5E7EB] text-xs font-black text-[#111827] flex items-center justify-center font-mono shrink-0">
                           #{String(seqNumber).padStart(2, '0')}
                         </span>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="text-sm font-extrabold text-[#202124] font-mono break-all sm:break-normal">
+                            <h3 className="text-sm font-extrabold text-[#111827] font-mono break-all sm:break-normal">
                               Order #{order.orderId || order.id}
                             </h3>
                             {seqNumber > 1 && (
@@ -452,7 +452,7 @@ export const ActiveDiningSessionPage: React.FC = () => {
                             )}
                           </div>
                           {orderTime && (
-                            <span className="text-[11px] text-[#756B64] flex items-center gap-1 mt-0.5">
+                            <span className="text-[11px] text-[#6B7280] flex items-center gap-1 mt-0.5">
                               <Clock className="w-3 h-3" />
                               <span>Placed at {orderTime}</span>
                             </span>
@@ -461,14 +461,14 @@ export const ActiveDiningSessionPage: React.FC = () => {
                       </div>
 
                       {/* Status + Individual Tracker Link */}
-                      <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-[#F3E8DF]/60 shrink-0">
+                      <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-[#F0FDF4]/60 shrink-0">
                         <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-bold ${statusInfo.bg} ${statusInfo.text}`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dot}`} />
                           <span>{statusInfo.label}</span>
                         </span>
                         <button
                           onClick={() => navigate(`/customer/restaurant/${resolvedTenantId}/order/${order.orderId || order.id}`)}
-                          className="min-h-[38px] px-3.5 py-1.5 bg-[#FCFAF7] hover:bg-[#F3E8DF] active:scale-95 border border-[#E5DCD5] text-[#202124] hover:text-[#C85A3F] text-xs font-bold rounded-xl transition-all flex items-center gap-1 cursor-pointer"
+                          className="min-h-[38px] px-3.5 py-1.5 bg-[#FFFFFF] hover:bg-[#F0FDF4] active:scale-95 border border-[#E5E7EB] text-[#111827] hover:text-[#16A34A] text-xs font-bold rounded-xl transition-all flex items-center gap-1 cursor-pointer"
                         >
                           <span>Track</span>
                           <ChevronRight className="w-3.5 h-3.5" />
@@ -497,7 +497,7 @@ export const ActiveDiningSessionPage: React.FC = () => {
                     )}
 
                     {/* Order Items Table / List */}
-                    <div className="space-y-1.5 divide-y divide-[#F3E8DF]/50">
+                    <div className="space-y-1.5 divide-y divide-[#F0FDF4]/50">
                       {Array.isArray(order.items) && order.items.map((item: any, iIdx: number) => {
                         const qty = Number(item.count || item.quantity || 1);
                         const price = Number(item.pricePerUnit || item.price || 0);
@@ -505,21 +505,21 @@ export const ActiveDiningSessionPage: React.FC = () => {
                         return (
                           <div key={iIdx} className="flex items-start justify-between text-xs pt-1.5 first:pt-0 gap-2">
                             <div className="flex items-start gap-2 min-w-0 flex-1">
-                              <span className="w-5 h-5 rounded-md bg-[#F3E8DF] text-[#C85A3F] font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                              <span className="w-5 h-5 rounded-md bg-[#F0FDF4] text-[#16A34A] font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">
                                 {qty}×
                               </span>
                               <div className="min-w-0 flex-1">
-                                <span className="font-bold text-[#202124] block break-words">
+                                <span className="font-bold text-[#111827] block break-words">
                                   {item.name || 'Dish'}
                                 </span>
                                 {item.notes && (
-                                  <span className="text-[10.5px] text-[#756B64] italic block break-words mt-0.5">
+                                  <span className="text-[10.5px] text-[#6B7280] italic block break-words mt-0.5">
                                     Note: {item.notes}
                                   </span>
                                 )}
                               </div>
                             </div>
-                            <span className="font-extrabold text-[#202124] shrink-0 ml-2 font-mono text-xs">
+                            <span className="font-extrabold text-[#111827] shrink-0 ml-2 font-mono text-xs">
                               {formatPrice(price * qty)}
                             </span>
                           </div>
@@ -528,11 +528,11 @@ export const ActiveDiningSessionPage: React.FC = () => {
                     </div>
 
                     {/* Order Financial Footer */}
-                    <div className="pt-3 border-t border-[#F3E8DF] flex items-center justify-between text-xs">
-                      <span className="text-[#756B64] font-semibold">
+                    <div className="pt-3 border-t border-[#F0FDF4] flex items-center justify-between text-xs">
+                      <span className="text-[#6B7280] font-semibold">
                         Order #{seqNumber} Total
                       </span>
-                      <span className="font-extrabold text-[#202124] text-sm font-mono">
+                      <span className="font-extrabold text-[#111827] text-sm font-mono">
                         {formatPrice(order.total || order.totalAmount || 0)}
                       </span>
                     </div>
@@ -545,24 +545,24 @@ export const ActiveDiningSessionPage: React.FC = () => {
 
         {/* 3. Overall Bill Summary & Final Checkout Bar */}
         {orders.length > 0 && (
-          <div className="bg-white border border-[#E5DCD5] rounded-3xl p-5 sm:p-6 shadow-xs space-y-4 text-left">
-            <h3 className="text-sm font-extrabold text-[#202124] border-b border-[#F3E8DF] pb-3 flex items-center gap-2">
-              <Receipt className="w-4 h-4 text-[#C85A3F]" />
+          <div className="bg-white border border-[#E5E7EB] rounded-3xl p-5 sm:p-6 shadow-xs space-y-4 text-left">
+            <h3 className="text-sm font-extrabold text-[#111827] border-b border-[#F0FDF4] pb-3 flex items-center gap-2">
+              <Receipt className="w-4 h-4 text-[#16A34A]" />
               <span>Current Dining Bill Breakdown</span>
             </h3>
 
-            <div className="space-y-2 text-xs font-semibold text-[#756B64]">
+            <div className="space-y-2 text-xs font-semibold text-[#6B7280]">
               <div className="flex justify-between">
                 <span>Items Subtotal ({totalItemsCount} items)</span>
-                <span className="text-[#202124] font-bold font-mono">{formatPrice(combinedSubtotal)}</span>
+                <span className="text-[#111827] font-bold font-mono">{formatPrice(combinedSubtotal)}</span>
               </div>
               <div className="flex justify-between">
                 <span>Taxes & GST</span>
-                <span className="text-[#202124] font-bold font-mono">{formatPrice(combinedTax)}</span>
+                <span className="text-[#111827] font-bold font-mono">{formatPrice(combinedTax)}</span>
               </div>
               <div className="flex justify-between">
                 <span>Service Fee</span>
-                <span className="text-[#202124] font-bold font-mono">{formatPrice(combinedServiceCharge)}</span>
+                <span className="text-[#111827] font-bold font-mono">{formatPrice(combinedServiceCharge)}</span>
               </div>
               {totalPaidAmount > 0 && (
                 <div className="flex justify-between text-emerald-700 font-bold">
@@ -570,9 +570,9 @@ export const ActiveDiningSessionPage: React.FC = () => {
                   <span className="font-mono">-{formatPrice(totalPaidAmount)}</span>
                 </div>
               )}
-              <div className="flex justify-between text-base font-extrabold text-[#202124] pt-3 border-t border-[#F3E8DF]">
+              <div className="flex justify-between text-base font-extrabold text-[#111827] pt-3 border-t border-[#F0FDF4]">
                 <span>{totalPaidAmount > 0 ? 'Remaining Due' : 'Current Dining Total'}</span>
-                <span className="text-[#C85A3F] font-black font-mono">{formatPrice(totalPaidAmount > 0 ? outstandingAmount : grandTotal)}</span>
+                <span className="text-[#16A34A] font-black font-mono">{formatPrice(totalPaidAmount > 0 ? outstandingAmount : grandTotal)}</span>
               </div>
             </div>
 
@@ -580,7 +580,7 @@ export const ActiveDiningSessionPage: React.FC = () => {
             <div className="pt-2 grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
               <button
                 onClick={() => navigate(`/customer/restaurant/${resolvedTenantId}/menu`)}
-                className="py-3.5 px-4 bg-[#C85A3F] hover:bg-[#A94332] active:scale-95 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer min-h-[44px]"
+                className="py-3.5 px-4 bg-[#16A34A] hover:bg-[#166534] active:scale-95 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer min-h-[44px]"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add More Food</span>
@@ -589,7 +589,7 @@ export const ActiveDiningSessionPage: React.FC = () => {
               <button
                 onClick={handleCallWaiter}
                 disabled={isCallingWaiter}
-                className="py-3.5 px-4 bg-white hover:bg-[#FCFAF7] active:scale-95 border border-[#E5DCD5] text-[#202124] font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer min-h-[44px] disabled:opacity-50"
+                className="py-3.5 px-4 bg-white hover:bg-[#FFFFFF] active:scale-95 border border-[#E5E7EB] text-[#111827] font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer min-h-[44px] disabled:opacity-50"
               >
                 <Bell className="w-4 h-4 text-amber-500" />
                 <span>{isCallingWaiter ? 'Calling Server...' : 'Call Waiter'}</span>
@@ -598,7 +598,7 @@ export const ActiveDiningSessionPage: React.FC = () => {
               <button
                 onClick={handleRequestBill}
                 disabled={isRequestingBill}
-                className="py-3.5 px-4 bg-[#202124] hover:bg-[#333] active:scale-95 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer min-h-[44px] disabled:opacity-50"
+                className="py-3.5 px-4 bg-[#111827] hover:bg-[#333] active:scale-95 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer min-h-[44px] disabled:opacity-50"
               >
                 <FileText className="w-4 h-4 text-emerald-400" />
                 <span>{isRequestingBill ? 'Requesting Bill...' : 'Request Bill'}</span>
@@ -616,7 +616,7 @@ export const ActiveDiningSessionPage: React.FC = () => {
           onClose={() => setIsBillModalOpen(false)}
           title={`Bill for Table ${currentTable}`}
           variant="light"
-          className="max-w-md bg-white border border-[#E5DCD5]"
+          className="max-w-md bg-white border border-[#E5E7EB]"
         >
           <div className="p-4 space-y-4 text-left text-xs">
             <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center gap-2 text-emerald-800">
@@ -624,18 +624,18 @@ export const ActiveDiningSessionPage: React.FC = () => {
               <span>Your waiter has been notified and will bring your invoice shortly.</span>
             </div>
 
-            <div className="border border-[#E5DCD5] rounded-2xl p-4 space-y-3 bg-[#FCFAF7]">
-              <div className="text-center pb-2 border-b border-[#E5DCD5]">
-                <h4 className="font-extrabold text-sm text-[#202124]">{restaurantName}</h4>
-                <p className="text-[11px] text-[#756B64]">Table {currentTable} • Dining Session</p>
+            <div className="border border-[#E5E7EB] rounded-2xl p-4 space-y-3 bg-[#FFFFFF]">
+              <div className="text-center pb-2 border-b border-[#E5E7EB]">
+                <h4 className="font-extrabold text-sm text-[#111827]">{restaurantName}</h4>
+                <p className="text-[11px] text-[#6B7280]">Table {currentTable} • Dining Session</p>
               </div>
 
               <div className="space-y-1.5 max-h-48 overflow-y-auto">
                 {orders.map((o, idx) => (
-                  <div key={o.id} className="border-b border-[#E5DCD5]/60 pb-1.5 last:border-0">
-                    <span className="font-bold text-[#202124] block">Order #{o.orderSequence || (idx + 1)}:</span>
+                  <div key={o.id} className="border-b border-[#E5E7EB]/60 pb-1.5 last:border-0">
+                    <span className="font-bold text-[#111827] block">Order #{o.orderSequence || (idx + 1)}:</span>
                     {Array.isArray(o.items) && o.items.map((it: any, i: number) => (
-                      <div key={i} className="flex justify-between text-[#756B64]">
+                      <div key={i} className="flex justify-between text-[#6B7280]">
                         <span>{it.count || it.quantity || 1}× {it.name}</span>
                         <span>{formatPrice((Number(it.pricePerUnit || it.price) || 0) * Number(it.count || it.quantity || 1))}</span>
                       </div>
@@ -644,29 +644,29 @@ export const ActiveDiningSessionPage: React.FC = () => {
                 ))}
               </div>
 
-              <div className="border-t border-[#E5DCD5] pt-2 space-y-1">
-                <div className="flex justify-between text-[#756B64]">
+              <div className="border-t border-[#E5E7EB] pt-2 space-y-1">
+                <div className="flex justify-between text-[#6B7280]">
                   <span>Subtotal</span>
                   <span>{formatPrice(combinedSubtotal)}</span>
                 </div>
-                <div className="flex justify-between text-[#756B64]">
+                <div className="flex justify-between text-[#6B7280]">
                   <span>Taxes & GST</span>
                   <span>{formatPrice(combinedTax)}</span>
                 </div>
-                <div className="flex justify-between text-[#756B64]">
+                <div className="flex justify-between text-[#6B7280]">
                   <span>Service Charge</span>
                   <span>{formatPrice(combinedServiceCharge)}</span>
                 </div>
-                <div className="flex justify-between font-black text-sm text-[#202124] pt-1 border-t border-[#E5DCD5]">
+                <div className="flex justify-between font-black text-sm text-[#111827] pt-1 border-t border-[#E5E7EB]">
                   <span>Grand Total</span>
-                  <span className="text-[#C85A3F]">{formatPrice(grandTotal)}</span>
+                  <span className="text-[#16A34A]">{formatPrice(grandTotal)}</span>
                 </div>
               </div>
             </div>
 
             <button
               onClick={() => setIsBillModalOpen(false)}
-              className="w-full py-2.5 bg-[#C85A3F] text-white font-extrabold rounded-xl"
+              className="w-full py-2.5 bg-[#16A34A] text-white font-extrabold rounded-xl"
             >
               Close
             </button>

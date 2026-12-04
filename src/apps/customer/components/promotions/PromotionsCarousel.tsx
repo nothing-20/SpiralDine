@@ -111,11 +111,11 @@ export const PromotionsCarousel: React.FC<PromotionsCarouselProps> = ({
     return (
       <div className="space-y-3">
         <div className="flex items-center gap-2">
-          <div className="h-4 bg-[#F3E8DF] rounded-md w-36 animate-pulse" />
+          <div className="h-4 bg-[#F0FDF4] rounded-md w-36 animate-pulse" />
         </div>
         <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-none">
           {[1, 2, 3].map(i => (
-            <div key={i} className="min-w-[280px] sm:min-w-[320px] h-36 bg-[#FCFAF7] border border-[#E5DCD5] rounded-3xl animate-pulse shrink-0" />
+            <div key={i} className="min-w-[280px] sm:min-w-[320px] h-36 bg-[#FFFFFF] border border-[#E5E7EB] rounded-3xl animate-pulse shrink-0" />
           ))}
         </div>
       </div>
@@ -132,14 +132,14 @@ export const PromotionsCarousel: React.FC<PromotionsCarouselProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="p-1.5 rounded-xl bg-[#F3E8DF] text-[#C85A3F]">
+          <span className="p-1.5 rounded-xl bg-[#F0FDF4] text-[#16A34A]">
             <Gift className="w-4 h-4" />
           </span>
           <div>
-            <h3 className="text-base font-extrabold text-[#202124] tracking-tight">
+            <h3 className="text-base font-extrabold text-[#111827] tracking-tight">
               Offers & Promotions for You
             </h3>
-            <p className="text-[11px] text-[#756B64] font-medium">
+            <p className="text-[11px] text-[#6B7280] font-medium">
               Verified active dining deals and discount coupons
             </p>
           </div>
@@ -153,14 +153,14 @@ export const PromotionsCarousel: React.FC<PromotionsCarouselProps> = ({
             <div
               key={`${p.tenantId}_${p.id}`}
               onClick={() => navigate(`/customer/restaurant/${p.tenantId}`)}
-              className="group min-w-[280px] sm:min-w-[340px] max-w-[360px] bg-gradient-to-br from-[#202124] via-[#2d2421] to-[#3a221d] text-white rounded-3xl p-5 flex flex-col justify-between shrink-0 shadow-sm hover:shadow-lg transition-all duration-200 cursor-pointer snap-start relative overflow-hidden border border-white/10"
+              className="group min-w-[280px] sm:min-w-[340px] max-w-[360px] bg-gradient-to-br from-[#111827] via-[#2d2421] to-[#3a221d] text-white rounded-3xl p-5 flex flex-col justify-between shrink-0 shadow-sm hover:shadow-lg transition-all duration-200 cursor-pointer snap-start relative overflow-hidden border border-white/10"
             >
               {/* Background ambient light */}
-              <div className="absolute -right-8 -bottom-8 w-28 h-28 bg-[#C85A3F]/20 rounded-full blur-2xl pointer-events-none" />
+              <div className="absolute -right-8 -bottom-8 w-28 h-28 bg-[#16A34A]/20 rounded-full blur-2xl pointer-events-none" />
 
               <div className="space-y-2 relative z-10">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#C85A3F] text-white text-[10px] font-extrabold uppercase tracking-wide flex items-center gap-1 shadow-xs">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#16A34A] text-white text-[10px] font-extrabold uppercase tracking-wide flex items-center gap-1 shadow-xs">
                     <Sparkles className="w-3 h-3" />
                     <span>{p.badgeText || (p.type === 'bogo' ? 'BUY 1 GET 1' : `${p.value}% OFF`)}</span>
                   </span>
@@ -171,7 +171,7 @@ export const PromotionsCarousel: React.FC<PromotionsCarouselProps> = ({
                 </div>
 
                 <div>
-                  <h4 className="text-sm sm:text-base font-extrabold tracking-tight group-hover:text-[#F3E8DF] transition-colors line-clamp-1">
+                  <h4 className="text-sm sm:text-base font-extrabold tracking-tight group-hover:text-[#F0FDF4] transition-colors line-clamp-1">
                     {p.name}
                   </h4>
                   <p className="text-[11px] text-white/80 line-clamp-2 mt-0.5 font-medium leading-relaxed">
@@ -198,7 +198,7 @@ export const PromotionsCarousel: React.FC<PromotionsCarouselProps> = ({
                   </span>
                 )}
 
-                <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#F3E8DF] group-hover:text-white transition-colors">
+                <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#F0FDF4] group-hover:text-white transition-colors">
                   <span>Order Now</span>
                   <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                 </span>

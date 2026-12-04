@@ -73,7 +73,7 @@ export const Feedback: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#FCFAF7] flex flex-col items-center justify-center p-6">
+      <div className="min-h-screen bg-[#FFFFFF] flex flex-col items-center justify-center p-6">
         <LoadingSpinner label="Loading dining feedback..." />
       </div>
     );
@@ -81,16 +81,16 @@ export const Feedback: React.FC = () => {
 
   if (!effectiveTenantId) {
     return (
-      <div className="min-h-screen bg-[#FCFAF7] flex flex-col items-center justify-center p-6 text-center space-y-4">
-        <div className="bg-white border border-[#E5DCD5] rounded-2xl p-6 max-w-sm w-full space-y-3 shadow-xs">
-          <h2 className="text-base font-extrabold text-[#202124]">Restaurant Not Specified</h2>
-          <p className="text-xs text-[#756B64]">
+      <div className="min-h-screen bg-[#FFFFFF] flex flex-col items-center justify-center p-6 text-center space-y-4">
+        <div className="bg-white border border-[#E5E7EB] rounded-2xl p-6 max-w-sm w-full space-y-3 shadow-xs">
+          <h2 className="text-base font-extrabold text-[#111827]">Restaurant Not Specified</h2>
+          <p className="text-xs text-[#6B7280]">
             Please select a completed order or restaurant before submitting dining feedback.
           </p>
           <button
             type="button"
             onClick={() => navigate('/customer/orders')}
-            className="w-full py-2.5 bg-[#C85A3F] hover:bg-[#A94332] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
+            className="w-full py-2.5 bg-[#16A34A] hover:bg-[#166534] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
           >
             Go to My Orders
           </button>

@@ -58,12 +58,12 @@ export const StarRatingControl: React.FC<StarRatingControlProps> = ({
         <div className="flex items-center justify-between">
           <label 
             htmlFor={id} 
-            className="text-[11px] font-bold text-[#6B6B6B] uppercase tracking-wider block select-none"
+            className="text-[11px] font-bold text-[#6B7280] uppercase tracking-wider block select-none"
           >
-            {label} {required && <span className="text-[#E85D3F]">*</span>}
+            {label} {required && <span className="text-[#16A34A]">*</span>}
           </label>
           {!readOnly && (
-            <span className="text-xs font-bold text-[#E85D3F]">
+            <span className="text-xs font-bold text-[#16A34A]">
               {activeRating > 0 ? `${activeRating}/5` : 'Rate'}
             </span>
           )}
@@ -91,7 +91,7 @@ export const StarRatingControl: React.FC<StarRatingControlProps> = ({
                   className={`${starSizes[size]} transition-colors ${
                     isFilled 
                       ? 'text-[#F4B942] fill-[#F4B942]' 
-                      : 'text-[#E5DCD5] fill-none'
+                      : 'text-[#E5E7EB] fill-none'
                   }`}
                 />
               </span>
@@ -109,7 +109,7 @@ export const StarRatingControl: React.FC<StarRatingControlProps> = ({
               onClick={() => onChange && onChange(star)}
               onMouseEnter={() => setHoverValue(star)}
               onKeyDown={(e) => handleKeyDown(e, star)}
-              className={`${buttonPaddings[size]} rounded-xl inline-flex items-center justify-center transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#E85D3F]/40 active:scale-95 text-[#D4C8BE] hover:text-[#F4B942]`}
+              className={`${buttonPaddings[size]} rounded-xl inline-flex items-center justify-center transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#16A34A]/40 active:scale-95 text-[#D4C8BE] hover:text-[#F4B942]`}
             >
               <Star
                 className={`${starSizes[size]} transition-all duration-150 ${

@@ -67,7 +67,7 @@ export const PostDiningFeedbackView: React.FC<PostDiningFeedbackViewProps> = ({
   }, [tenantId]);
 
   return (
-    <div className="min-h-screen bg-[#FCFAF7] text-left pb-16">
+    <div className="min-h-screen bg-[#FFFFFF] text-left pb-16">
       {/* Navigation Header */}
       <CustomerHeader 
         tableNumber={tableNumber} 
@@ -80,13 +80,13 @@ export const PostDiningFeedbackView: React.FC<PostDiningFeedbackViewProps> = ({
           <button
             type="button"
             onClick={onSkipReceipt}
-            className="inline-flex items-center space-x-1.5 text-xs font-bold text-[#6B6B6B] hover:text-[#E85D3F] transition-colors cursor-pointer"
+            className="inline-flex items-center space-x-1.5 text-xs font-bold text-[#6B7280] hover:text-[#16A34A] transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Skip to Bill & Receipt</span>
           </button>
 
-          <span className="text-xs font-serif italic text-[#E85D3F]/90 hidden sm:inline">
+          <span className="text-xs font-serif italic text-[#16A34A]/90 hidden sm:inline">
             SpiralDine Guest Experience
           </span>
         </div>
@@ -121,11 +121,11 @@ export const PostDiningFeedbackView: React.FC<PostDiningFeedbackViewProps> = ({
             {reviews.length > 0 && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between px-1">
-                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#6B6B6B] flex items-center gap-1.5">
-                    <MessageSquareQuote className="w-3.5 h-3.5 text-[#E85D3F]" />
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#6B7280] flex items-center gap-1.5">
+                    <MessageSquareQuote className="w-3.5 h-3.5 text-[#16A34A]" />
                     <span>Recent Diner Reviews</span>
                   </h3>
-                  <span className="text-[11px] font-bold text-[#6B6B6B]">
+                  <span className="text-[11px] font-bold text-[#6B7280]">
                     {reviews.length} published
                   </span>
                 </div>

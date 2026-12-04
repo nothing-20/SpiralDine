@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -71,7 +72,7 @@ fun SpiralDineBottomNavBar(
                         .fillMaxHeight()
                         .clickable(
                             interactionSource = interactionSource,
-                            indication = null
+                            indication = ripple(bounded = false)
                         ) { onNavigate(destination) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center

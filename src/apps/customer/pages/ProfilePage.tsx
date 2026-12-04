@@ -637,18 +637,18 @@ export const ProfilePage: React.FC = () => {
   const MenuRow = ({ icon: Icon, title, desc, onClick }: { icon: any, title: string, desc: string, onClick: () => void }) => (
     <button 
       onClick={onClick}
-      className="w-full p-4 bg-white border border-[#EEE7E1] hover:border-[#E85D3F]/40 rounded-2xl flex items-center justify-between transition-all select-none shadow-xs hover:shadow-md cursor-pointer"
+      className="w-full p-4 bg-white border border-[#E5E7EB] hover:border-[#16A34A]/40 rounded-2xl flex items-center justify-between transition-all select-none shadow-xs hover:shadow-md cursor-pointer"
     >
       <div className="flex items-center space-x-3.5">
-        <div className="w-10 h-10 bg-[#FFF8F2] border border-[#EEE7E1] rounded-xl flex items-center justify-center text-[#E85D3F]">
+        <div className="w-10 h-10 bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl flex items-center justify-center text-[#16A34A]">
           <Icon className="w-4.5 h-4.5" />
         </div>
         <div className="text-left space-y-0.5">
-          <h4 className="text-xs font-extrabold text-[#242424]">{title}</h4>
-          <p className="text-[10px] text-[#6B6B6B] font-medium">{desc}</p>
+          <h4 className="text-xs font-extrabold text-[#111827]">{title}</h4>
+          <p className="text-[10px] text-[#6B7280] font-medium">{desc}</p>
         </div>
       </div>
-      <ChevronRight className="w-4 h-4 text-[#6B6B6B]" />
+      <ChevronRight className="w-4 h-4 text-[#6B7280]" />
     </button>
   );
 
@@ -659,7 +659,7 @@ export const ProfilePage: React.FC = () => {
       {activeSection !== 'menu' && (
         <button 
           onClick={() => handleSectionChange('menu')}
-          className="flex items-center space-x-1.5 text-xs text-[#E85D3F] hover:underline font-extrabold transition-all cursor-pointer"
+          className="flex items-center space-x-1.5 text-xs text-[#16A34A] hover:underline font-extrabold transition-all cursor-pointer"
         >
           <ChevronLeft className="w-4 h-4" />
           <span>Back to Profile Hub</span>
@@ -670,40 +670,40 @@ export const ProfilePage: React.FC = () => {
       {activeSection === 'menu' && (
         <div className="space-y-6">
           {/* Profile Quick Summary */}
-          <div className="bg-white border border-[#EEE7E1] p-4 sm:p-6 rounded-3xl flex items-center justify-between gap-3 sm:gap-4 shadow-xs">
+          <div className="bg-white border border-[#E5E7EB] p-4 sm:p-6 rounded-3xl flex items-center justify-between gap-3 sm:gap-4 shadow-xs">
             <div className="flex items-center space-x-3 sm:space-x-4 min-w-0 flex-1">
-              <div className="w-12 h-12 sm:w-14 sm:h-14 bg-[#E85D3F] rounded-2xl flex items-center justify-center text-base sm:text-lg font-extrabold text-white shadow-md shadow-[#E85D3F]/20 shrink-0">
+              <div className="w-12 h-12 sm:w-14 sm:h-14 bg-[#16A34A] rounded-2xl flex items-center justify-center text-base sm:text-lg font-extrabold text-white shadow-md shadow-[#16A34A]/20 shrink-0">
                 {displayName.substring(0, 2).toUpperCase()}
               </div>
               <div className="space-y-1 min-w-0 flex-1">
-                <h3 className="text-sm sm:text-base font-extrabold text-[#242424] truncate">{displayName}</h3>
+                <h3 className="text-sm sm:text-base font-extrabold text-[#111827] truncate">{displayName}</h3>
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                  <span className="text-[9px] bg-[#FFF8F2] text-[#E85D3F] border border-[#EEE7E1] px-2 py-0.5 rounded-full uppercase tracking-wider font-extrabold block shrink-0">
+                  <span className="text-[9px] bg-[#FFFFFF] text-[#16A34A] border border-[#E5E7EB] px-2 py-0.5 rounded-full uppercase tracking-wider font-extrabold block shrink-0">
                     Verified Customer
                   </span>
                   {user?.email && (
-                    <span className="text-[10.5px] sm:text-[11px] text-[#6B6B6B] font-medium truncate max-w-[150px] xs:max-w-[220px] sm:max-w-none">{user.email}</span>
+                    <span className="text-[10.5px] sm:text-[11px] text-[#6B7280] font-medium truncate max-w-[150px] xs:max-w-[220px] sm:max-w-none">{user.email}</span>
                   )}
                 </div>
               </div>
             </div>
-            <Award className="w-7 h-7 sm:w-8 sm:h-8 text-[#E85D3F] shrink-0" />
+            <Award className="w-7 h-7 sm:w-8 sm:h-8 text-[#16A34A] shrink-0" />
           </div>
 
           {/* Wallet Balance Card Teaser */}
-          <div className="p-5 bg-gradient-to-br from-[#FFF8F2] via-[#FFFCF9] to-[#FFF3EB] border border-[#EEE7E1] rounded-3xl flex items-center justify-between shadow-xs">
+          <div className="p-5 bg-gradient-to-br from-[#FFFFFF] via-[#FFFCF9] to-[#FFF3EB] border border-[#E5E7EB] rounded-3xl flex items-center justify-between shadow-xs">
             <div className="flex items-center space-x-3.5">
-              <div className="w-10 h-10 bg-[#E85D3F]/10 border border-[#E85D3F]/20 rounded-2xl flex items-center justify-center text-[#E85D3F]">
+              <div className="w-10 h-10 bg-[#16A34A]/10 border border-[#16A34A]/20 rounded-2xl flex items-center justify-center text-[#16A34A]">
                 <Wallet className="w-5 h-5" />
               </div>
               <div>
-                <span className="text-[9px] text-[#6B6B6B] font-extrabold uppercase block tracking-wider">Spiral Dine Pay Balance</span>
-                <span className="text-base font-extrabold text-[#242424]">{formatCurrency(walletBalance)}</span>
+                <span className="text-[9px] text-[#6B7280] font-extrabold uppercase block tracking-wider">Spiral Dine Pay Balance</span>
+                <span className="text-base font-extrabold text-[#111827]">{formatCurrency(walletBalance)}</span>
               </div>
             </div>
             <button 
               onClick={() => handleSectionChange('wallet')}
-              className="text-xs bg-[#E85D3F] hover:bg-[#D04B2F] text-white font-extrabold px-4 py-2 rounded-xl shadow-md shadow-[#E85D3F]/20 cursor-pointer transition-all"
+              className="text-xs bg-[#16A34A] hover:bg-[#166534] text-white font-extrabold px-4 py-2 rounded-xl shadow-md shadow-[#16A34A]/20 cursor-pointer transition-all"
             >
               Add Money
             </button>
@@ -711,7 +711,7 @@ export const ProfilePage: React.FC = () => {
 
           {/* 1. MY ACTIVITY */}
           <div className="space-y-2">
-            <h4 className="text-xs font-extrabold text-[#242424] uppercase tracking-wider px-1">My Activity</h4>
+            <h4 className="text-xs font-extrabold text-[#111827] uppercase tracking-wider px-1">My Activity</h4>
             <div className="space-y-2.5">
               <MenuRow 
                 icon={ShoppingBag} 
@@ -748,7 +748,7 @@ export const ProfilePage: React.FC = () => {
 
           {/* 2. PREFERENCES & SETTINGS */}
           <div className="space-y-2">
-            <h4 className="text-xs font-extrabold text-[#242424] uppercase tracking-wider px-1">Preferences & Personalization</h4>
+            <h4 className="text-xs font-extrabold text-[#111827] uppercase tracking-wider px-1">Preferences & Personalization</h4>
             <div className="space-y-2.5">
               <MenuRow 
                 icon={User} 
@@ -791,7 +791,7 @@ export const ProfilePage: React.FC = () => {
 
           {/* 3. HELP & SUPPORT */}
           <div className="space-y-2">
-            <h4 className="text-xs font-extrabold text-[#242424] uppercase tracking-wider px-1">Help & Information</h4>
+            <h4 className="text-xs font-extrabold text-[#111827] uppercase tracking-wider px-1">Help & Information</h4>
             <div className="space-y-2.5">
               <MenuRow 
                 icon={HelpCircle} 
@@ -818,10 +818,10 @@ export const ProfilePage: React.FC = () => {
 
       {/* SUB-SECTION 1: PERSONAL INFORMATION */}
       {activeSection === 'personal' && (
-        <form onSubmit={handleSavePersonalInfo} className="bg-white border border-[#EEE7E1] p-6 rounded-3xl space-y-5 shadow-xs">
+        <form onSubmit={handleSavePersonalInfo} className="bg-white border border-[#E5E7EB] p-6 rounded-3xl space-y-5 shadow-xs">
           <div className="space-y-1">
-            <h3 className="text-sm font-extrabold text-[#242424]">Personal Information</h3>
-            <p className="text-[10px] text-[#6B6B6B]">Update your authoritative customer profile details.</p>
+            <h3 className="text-sm font-extrabold text-[#111827]">Personal Information</h3>
+            <p className="text-[10px] text-[#6B7280]">Update your authoritative customer profile details.</p>
           </div>
 
           <Input 
@@ -829,27 +829,27 @@ export const ProfilePage: React.FC = () => {
             value={displayName} 
             onChange={(e) => setDisplayName(e.target.value)} 
             required 
-            className="bg-[#FAFAFA] border-[#EEE7E1] text-[#242424]"
+            className="bg-[#FAFAFA] border-[#E5E7EB] text-[#111827]"
           />
           <Input 
             label="Phone Number" 
             value={phoneNumber} 
             onChange={(e) => setPhoneNumber(e.target.value)}
-            className="bg-[#FAFAFA] border-[#EEE7E1] text-[#242424]"
+            className="bg-[#FAFAFA] border-[#E5E7EB] text-[#111827]"
           />
 
           <div>
-            <label className="text-[10px] text-[#6B6B6B] font-extrabold uppercase tracking-wider block mb-1">Registered Email Address</label>
+            <label className="text-[10px] text-[#6B7280] font-extrabold uppercase tracking-wider block mb-1">Registered Email Address</label>
             <input 
               type="email" 
               value={user?.email || ''} 
               disabled 
-              className="w-full bg-[#F5F5F5] border border-[#EEE7E1] text-[#6B6B6B] text-xs p-3 rounded-xl cursor-not-allowed"
+              className="w-full bg-[#F5F5F5] border border-[#E5E7EB] text-[#6B7280] text-xs p-3 rounded-xl cursor-not-allowed"
             />
-            <span className="text-[9px] text-[#6B6B6B] mt-1 block">Account authentication email managed via Firebase.</span>
+            <span className="text-[9px] text-[#6B7280] mt-1 block">Account authentication email managed via Firebase.</span>
           </div>
 
-          <Button type="submit" className="w-full bg-[#E85D3F] hover:bg-[#D04B2F] text-white font-extrabold py-3.5 rounded-xl shadow-md shadow-[#E85D3F]/20">
+          <Button type="submit" className="w-full bg-[#16A34A] hover:bg-[#166534] text-white font-extrabold py-3.5 rounded-xl shadow-md shadow-[#16A34A]/20">
             Save Profile Changes
           </Button>
         </form>
@@ -857,17 +857,17 @@ export const ProfilePage: React.FC = () => {
 
       {/* SUB-SECTION 2: DINING PREFERENCES */}
       {activeSection === 'dining_prefs' && (
-        <form onSubmit={handleSaveDiningPreferences} className="bg-white border border-[#EEE7E1] p-6 rounded-3xl space-y-6 shadow-xs">
+        <form onSubmit={handleSaveDiningPreferences} className="bg-white border border-[#E5E7EB] p-6 rounded-3xl space-y-6 shadow-xs">
           <div className="space-y-1">
-            <h3 className="text-sm font-extrabold text-[#242424]">Dining Preferences & Allergens</h3>
-            <p className="text-[10px] text-[#6B6B6B]">Personalize your restaurant menus and record kitchen allergy precautions.</p>
+            <h3 className="text-sm font-extrabold text-[#111827]">Dining Preferences & Allergens</h3>
+            <p className="text-[10px] text-[#6B7280]">Personalize your restaurant menus and record kitchen allergy precautions.</p>
           </div>
 
           {/* Pure Veg Toggle */}
-          <div className="p-4 bg-[#FFF8F2] border border-[#EEE7E1] rounded-2xl flex items-center justify-between">
+          <div className="p-4 bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl flex items-center justify-between">
             <div>
-              <h5 className="text-xs font-extrabold text-[#242424]">Pure Vegetarian Preference</h5>
-              <p className="text-[10px] text-[#6B6B6B]">Filter restaurants and dishes to show only vegetarian choices.</p>
+              <h5 className="text-xs font-extrabold text-[#111827]">Pure Vegetarian Preference</h5>
+              <p className="text-[10px] text-[#6B7280]">Filter restaurants and dishes to show only vegetarian choices.</p>
             </div>
             <input 
               type="checkbox" 
@@ -879,7 +879,7 @@ export const ProfilePage: React.FC = () => {
 
           {/* Dining Method */}
           <div className="space-y-2">
-            <label className="text-[10px] text-[#6B6B6B] font-extrabold uppercase tracking-wider block">Preferred Dining Method</label>
+            <label className="text-[10px] text-[#6B7280] font-extrabold uppercase tracking-wider block">Preferred Dining Method</label>
             <div className="grid grid-cols-3 gap-2">
               {['Dine In', 'Takeaway', 'Delivery'].map(m => (
                 <button
@@ -888,8 +888,8 @@ export const ProfilePage: React.FC = () => {
                   onClick={() => setDiningMethod(m)}
                   className={`py-2 px-3 border rounded-xl text-xs font-bold transition-all ${
                     diningMethod === m 
-                      ? 'bg-[#E85D3F] border-[#E85D3F] text-white shadow-xs' 
-                      : 'bg-white border-[#EEE7E1] text-[#242424] hover:border-[#E85D3F]/40'
+                      ? 'bg-[#16A34A] border-[#16A34A] text-white shadow-xs' 
+                      : 'bg-white border-[#E5E7EB] text-[#111827] hover:border-[#16A34A]/40'
                   }`}
                 >
                   {m}
@@ -900,7 +900,7 @@ export const ProfilePage: React.FC = () => {
 
           {/* Preferred Cuisines */}
           <div className="space-y-2">
-            <label className="text-[10px] text-[#6B6B6B] font-extrabold uppercase tracking-wider block">Preferred Cuisines</label>
+            <label className="text-[10px] text-[#6B7280] font-extrabold uppercase tracking-wider block">Preferred Cuisines</label>
             <div className="flex flex-wrap gap-2 text-xs">
               {['North Indian', 'South Indian', 'Italian', 'Chinese', 'Continental', 'Mexican', 'Japanese', 'Thai', 'Mughlai', 'Bakery'].map(c => (
                 <button
@@ -909,8 +909,8 @@ export const ProfilePage: React.FC = () => {
                   onClick={() => setPreferredCuisines(prev => prev.includes(c) ? prev.filter(item => item !== c) : [...prev, c])}
                   className={`py-1.5 px-3 border rounded-full font-bold transition-all ${
                     preferredCuisines.includes(c)
-                      ? 'bg-[#E85D3F] border-[#E85D3F] text-white'
-                      : 'bg-[#FAFAFA] border-[#EEE7E1] text-[#242424] hover:border-[#E85D3F]/30'
+                      ? 'bg-[#16A34A] border-[#16A34A] text-white'
+                      : 'bg-[#FAFAFA] border-[#E5E7EB] text-[#111827] hover:border-[#16A34A]/30'
                   }`}
                 >
                   {c}
@@ -921,7 +921,7 @@ export const ProfilePage: React.FC = () => {
 
           {/* Dietary Habits */}
           <div className="space-y-2">
-            <label className="text-[10px] text-[#6B6B6B] font-extrabold uppercase tracking-wider block">Dietary Profile</label>
+            <label className="text-[10px] text-[#6B7280] font-extrabold uppercase tracking-wider block">Dietary Profile</label>
             <div className="flex flex-wrap gap-2 text-xs">
               {['Vegetarian', 'Vegan', 'Gluten-Free', 'Halal', 'Jain', 'Keto', 'Nut-Free', 'Dairy-Free'].map(d => (
                 <button
@@ -931,7 +931,7 @@ export const ProfilePage: React.FC = () => {
                   className={`py-1.5 px-3 border rounded-full font-bold transition-all ${
                     dietaryPrefs.includes(d)
                       ? 'bg-[#2E7D32] border-[#2E7D32] text-white'
-                      : 'bg-[#FAFAFA] border-[#EEE7E1] text-[#242424] hover:border-[#2E7D32]/30'
+                      : 'bg-[#FAFAFA] border-[#E5E7EB] text-[#111827] hover:border-[#2E7D32]/30'
                   }`}
                 >
                   {d}
@@ -946,7 +946,7 @@ export const ProfilePage: React.FC = () => {
               <AlertTriangle className="w-3.5 h-3.5" />
               <label className="text-[10px] font-extrabold uppercase tracking-wider">Food Allergies & Intolerances</label>
             </div>
-            <p className="text-[10px] text-[#6B6B6B]">Allergy information is forwarded to restaurant kitchen tickets as a precaution. Always confirm with staff before eating.</p>
+            <p className="text-[10px] text-[#6B7280]">Allergy information is forwarded to restaurant kitchen tickets as a precaution. Always confirm with staff before eating.</p>
             <div className="flex flex-wrap gap-2 text-xs">
               {['Peanuts', 'Tree Nuts', 'Milk / Dairy', 'Eggs', 'Shellfish', 'Fish', 'Soy', 'Wheat / Gluten', 'Mustard', 'Sesame'].map(all => (
                 <button
@@ -956,7 +956,7 @@ export const ProfilePage: React.FC = () => {
                   className={`py-1.5 px-3 border rounded-full font-bold transition-all ${
                     allergens.includes(all)
                       ? 'bg-red-500 border-red-500 text-white'
-                      : 'bg-[#FAFAFA] border-[#EEE7E1] text-[#242424] hover:border-red-300'
+                      : 'bg-[#FAFAFA] border-[#E5E7EB] text-[#111827] hover:border-red-300'
                   }`}
                 >
                   {all}
@@ -965,7 +965,7 @@ export const ProfilePage: React.FC = () => {
             </div>
           </div>
 
-          <Button type="submit" className="w-full bg-[#E85D3F] hover:bg-[#D04B2F] text-white font-extrabold py-3.5 rounded-xl shadow-md shadow-[#E85D3F]/20">
+          <Button type="submit" className="w-full bg-[#16A34A] hover:bg-[#166534] text-white font-extrabold py-3.5 rounded-xl shadow-md shadow-[#16A34A]/20">
             Save Dining Preferences
           </Button>
         </form>
@@ -976,27 +976,27 @@ export const ProfilePage: React.FC = () => {
         <div className="space-y-4">
           <div className="flex justify-between items-center px-1">
             <div>
-              <h3 className="text-sm font-extrabold text-[#242424]">My Table Bookings</h3>
-              <p className="text-[10px] text-[#6B6B6B]">Manage upcoming and completed table reservations.</p>
+              <h3 className="text-sm font-extrabold text-[#111827]">My Table Bookings</h3>
+              <p className="text-[10px] text-[#6B7280]">Manage upcoming and completed table reservations.</p>
             </div>
             <button 
               onClick={() => navigate('/customer/booking')}
-              className="text-xs bg-[#E85D3F] hover:bg-[#D04B2F] text-white px-3.5 py-1.5 rounded-xl font-extrabold transition-all"
+              className="text-xs bg-[#16A34A] hover:bg-[#166534] text-white px-3.5 py-1.5 rounded-xl font-extrabold transition-all"
             >
               Book a Table
             </button>
           </div>
 
           {isReservationsLoading ? (
-            <div className="py-12 text-center text-[#6B6B6B] text-xs">Loading reservations...</div>
+            <div className="py-12 text-center text-[#6B7280] text-xs">Loading reservations...</div>
           ) : reservations.length === 0 ? (
-            <div className="py-12 text-center border border-[#EEE7E1] border-dashed rounded-3xl bg-white p-6 space-y-3">
-              <Calendar className="w-10 h-10 text-[#6B6B6B] mx-auto opacity-50" />
-              <h4 className="text-sm font-bold text-[#242424]">No table bookings found</h4>
-              <p className="text-xs text-[#6B6B6B]">Reserve tables ahead of time at partner restaurants.</p>
+            <div className="py-12 text-center border border-[#E5E7EB] border-dashed rounded-3xl bg-white p-6 space-y-3">
+              <Calendar className="w-10 h-10 text-[#6B7280] mx-auto opacity-50" />
+              <h4 className="text-sm font-bold text-[#111827]">No table bookings found</h4>
+              <p className="text-xs text-[#6B7280]">Reserve tables ahead of time at partner restaurants.</p>
               <button 
                 onClick={() => navigate('/customer/booking')}
-                className="mt-2 px-4 py-2 bg-[#E85D3F] text-white text-xs font-bold rounded-xl"
+                className="mt-2 px-4 py-2 bg-[#16A34A] text-white text-xs font-bold rounded-xl"
               >
                 Explore Restaurants & Book
               </button>
@@ -1004,21 +1004,21 @@ export const ProfilePage: React.FC = () => {
           ) : (
             <div className="space-y-3.5">
               {reservations.map(res => (
-                <div key={res.id} className="p-5 bg-white border border-[#EEE7E1] rounded-2xl flex flex-col justify-between gap-3 shadow-xs">
+                <div key={res.id} className="p-5 bg-white border border-[#E5E7EB] rounded-2xl flex flex-col justify-between gap-3 shadow-xs">
                   <div className="flex justify-between items-start">
                     <div className="space-y-1">
-                      <h4 className="text-sm font-extrabold text-[#242424]">{res.restaurantName}</h4>
-                      <div className="flex items-center gap-3 text-xs text-[#6B6B6B] font-medium">
+                      <h4 className="text-sm font-extrabold text-[#111827]">{res.restaurantName}</h4>
+                      <div className="flex items-center gap-3 text-xs text-[#6B7280] font-medium">
                         <span className="flex items-center gap-1">
-                          <Calendar className="w-3.5 h-3.5 text-[#E85D3F]" />
+                          <Calendar className="w-3.5 h-3.5 text-[#16A34A]" />
                           {res.date}
                         </span>
                         <span className="flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5 text-[#E85D3F]" />
+                          <Clock className="w-3.5 h-3.5 text-[#16A34A]" />
                           {res.time}
                         </span>
                         <span className="flex items-center gap-1">
-                          <User className="w-3.5 h-3.5 text-[#E85D3F]" />
+                          <User className="w-3.5 h-3.5 text-[#16A34A]" />
                           {res.guests} Diners
                         </span>
                       </div>
@@ -1026,7 +1026,7 @@ export const ProfilePage: React.FC = () => {
                         <p className="text-xs text-[#2E7D32] font-bold">Assigned Table: #{res.tableNumber}</p>
                       )}
                       {res.specialNotes && (
-                        <p className="text-[11px] text-[#6B6B6B]">Special Note: {res.specialNotes}</p>
+                        <p className="text-[11px] text-[#6B7280]">Special Note: {res.specialNotes}</p>
                       )}
                     </div>
                     <span className={`text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full ${
@@ -1039,7 +1039,7 @@ export const ProfilePage: React.FC = () => {
                   </div>
 
                   {(res.status === 'Pending' || res.status === 'Confirmed') && (
-                    <div className="flex justify-end gap-2 pt-2 border-t border-[#EEE7E1]">
+                    <div className="flex justify-end gap-2 pt-2 border-t border-[#E5E7EB]">
                       <button 
                         onClick={() => handleCancelBooking(res.id, res.restaurantId)}
                         className="px-3.5 py-1.5 border border-red-300 hover:bg-red-50 text-red-600 text-xs font-bold rounded-xl transition-all"
@@ -1059,20 +1059,20 @@ export const ProfilePage: React.FC = () => {
       {activeSection === 'favorites' && (
         <div className="space-y-4">
           <div className="px-1">
-            <h3 className="text-sm font-extrabold text-[#242424]">My Favourites</h3>
-            <p className="text-[10px] text-[#6B6B6B]">Saved dining destinations across your devices.</p>
+            <h3 className="text-sm font-extrabold text-[#111827]">My Favourites</h3>
+            <p className="text-[10px] text-[#6B7280]">Saved dining destinations across your devices.</p>
           </div>
 
           {isFavouritesLoading ? (
-            <div className="py-12 text-center text-[#6B6B6B] text-xs">Loading saved favourites...</div>
+            <div className="py-12 text-center text-[#6B7280] text-xs">Loading saved favourites...</div>
           ) : favourites.length === 0 ? (
-            <div className="py-12 text-center border border-[#EEE7E1] border-dashed rounded-3xl bg-white p-6 space-y-3">
-              <Heart className="w-10 h-10 text-[#6B6B6B] mx-auto opacity-40" />
-              <h4 className="text-sm font-bold text-[#242424]">No favourite restaurants yet.</h4>
-              <p className="text-xs text-[#6B6B6B]">Save your go-to dining venues to access them quickly.</p>
+            <div className="py-12 text-center border border-[#E5E7EB] border-dashed rounded-3xl bg-white p-6 space-y-3">
+              <Heart className="w-10 h-10 text-[#6B7280] mx-auto opacity-40" />
+              <h4 className="text-sm font-bold text-[#111827]">No favourite restaurants yet.</h4>
+              <p className="text-xs text-[#6B7280]">Save your go-to dining venues to access them quickly.</p>
               <button 
                 onClick={() => navigate('/customer')}
-                className="mt-2 px-4 py-2 bg-[#E85D3F] text-white text-xs font-bold rounded-xl"
+                className="mt-2 px-4 py-2 bg-[#16A34A] text-white text-xs font-bold rounded-xl"
               >
                 Explore Restaurants
               </button>
@@ -1082,20 +1082,20 @@ export const ProfilePage: React.FC = () => {
               {favourites.map(fav => (
                 <div 
                   key={fav.id} 
-                  className="p-4 bg-white border border-[#EEE7E1] hover:border-[#E85D3F]/40 rounded-2xl flex items-center justify-between shadow-xs transition-all"
+                  className="p-4 bg-white border border-[#E5E7EB] hover:border-[#16A34A]/40 rounded-2xl flex items-center justify-between shadow-xs transition-all"
                 >
                   <div 
                     onClick={() => navigate(`/customer/restaurant/${fav.id}`)}
                     className="flex items-center space-x-3.5 cursor-pointer flex-1"
                   >
-                    <div className="w-10 h-10 bg-[#FFF8F2] border border-[#EEE7E1] rounded-xl flex items-center justify-center text-[#E85D3F]">
+                    <div className="w-10 h-10 bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl flex items-center justify-center text-[#16A34A]">
                       <Utensils className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="text-xs font-extrabold text-[#242424]">{fav.name}</h4>
-                      <p className="text-[10px] text-[#6B6B6B] font-medium">{fav.cuisine}</p>
+                      <h4 className="text-xs font-extrabold text-[#111827]">{fav.name}</h4>
+                      <p className="text-[10px] text-[#6B7280] font-medium">{fav.cuisine}</p>
                       {fav.rating && (
-                        <div className="flex items-center gap-1 text-[11px] font-bold text-[#242424] mt-0.5">
+                        <div className="flex items-center gap-1 text-[11px] font-bold text-[#111827] mt-0.5">
                           <Star className="w-3 h-3 text-[#FFB300] fill-current" />
                           <span>{fav.rating}</span>
                         </div>
@@ -1121,24 +1121,24 @@ export const ProfilePage: React.FC = () => {
       {activeSection === 'reviews' && (
         <div className="space-y-4">
           <div className="px-1">
-            <h3 className="text-sm font-extrabold text-[#242424]">My Reviews & Ratings</h3>
-            <p className="text-[10px] text-[#6B6B6B]">Feedback and ratings submitted from your orders.</p>
+            <h3 className="text-sm font-extrabold text-[#111827]">My Reviews & Ratings</h3>
+            <p className="text-[10px] text-[#6B7280]">Feedback and ratings submitted from your orders.</p>
           </div>
 
           {customerReviews.length === 0 ? (
-            <div className="py-12 text-center border border-[#EEE7E1] border-dashed rounded-3xl bg-white p-6 space-y-2">
-              <Star className="w-10 h-10 text-[#6B6B6B] mx-auto opacity-40" />
-              <h4 className="text-sm font-bold text-[#242424]">No reviews submitted yet.</h4>
-              <p className="text-xs text-[#6B6B6B]">Rate dishes after completing dining orders to help improve service.</p>
+            <div className="py-12 text-center border border-[#E5E7EB] border-dashed rounded-3xl bg-white p-6 space-y-2">
+              <Star className="w-10 h-10 text-[#6B7280] mx-auto opacity-40" />
+              <h4 className="text-sm font-bold text-[#111827]">No reviews submitted yet.</h4>
+              <p className="text-xs text-[#6B7280]">Rate dishes after completing dining orders to help improve service.</p>
             </div>
           ) : (
             <div className="space-y-3">
               {customerReviews.map(rev => (
-                <div key={rev.id} className="p-5 bg-white border border-[#EEE7E1] rounded-2xl space-y-2 shadow-xs">
+                <div key={rev.id} className="p-5 bg-white border border-[#E5E7EB] rounded-2xl space-y-2 shadow-xs">
                   <div className="flex justify-between items-start">
                     <div>
-                      <h4 className="text-xs font-extrabold text-[#242424]">{rev.restaurantName}</h4>
-                      <span className="text-[10px] text-[#6B6B6B]">{rev.createdAt ? new Date(rev.createdAt).toLocaleDateString() : 'Recent'}</span>
+                      <h4 className="text-xs font-extrabold text-[#111827]">{rev.restaurantName}</h4>
+                      <span className="text-[10px] text-[#6B7280]">{rev.createdAt ? new Date(rev.createdAt).toLocaleDateString() : 'Recent'}</span>
                     </div>
                     <div className="flex items-center text-[#FFB300]">
                       {Array.from({ length: rev.starRating || 5 }).map((_, i) => (
@@ -1147,7 +1147,7 @@ export const ProfilePage: React.FC = () => {
                     </div>
                   </div>
                   {rev.notes && (
-                    <p className="text-xs text-[#242424] bg-[#FAFAFA] p-3 rounded-xl border border-[#EEE7E1]">
+                    <p className="text-xs text-[#111827] bg-[#FAFAFA] p-3 rounded-xl border border-[#E5E7EB]">
                       "{rev.notes}"
                     </p>
                   )}
@@ -1167,26 +1167,26 @@ export const ProfilePage: React.FC = () => {
       {activeSection === 'receipts' && (
         <div className="space-y-4">
           <div className="px-1">
-            <h3 className="text-sm font-extrabold text-[#242424]">My Order Receipts</h3>
-            <p className="text-[10px] text-[#6B6B6B]">Verified invoices for completed and settled dining sessions.</p>
+            <h3 className="text-sm font-extrabold text-[#111827]">My Order Receipts</h3>
+            <p className="text-[10px] text-[#6B7280]">Verified invoices for completed and settled dining sessions.</p>
           </div>
 
           {receiptOrders.length === 0 ? (
-            <div className="py-12 text-center border border-[#EEE7E1] border-dashed rounded-3xl bg-white p-6 space-y-2">
-              <Receipt className="w-10 h-10 text-[#6B6B6B] mx-auto opacity-40" />
-              <h4 className="text-sm font-bold text-[#242424]">No receipts available yet.</h4>
-              <p className="text-xs text-[#6B6B6B]">Tax receipts are generated when orders are completed and bills paid.</p>
+            <div className="py-12 text-center border border-[#E5E7EB] border-dashed rounded-3xl bg-white p-6 space-y-2">
+              <Receipt className="w-10 h-10 text-[#6B7280] mx-auto opacity-40" />
+              <h4 className="text-sm font-bold text-[#111827]">No receipts available yet.</h4>
+              <p className="text-xs text-[#6B7280]">Tax receipts are generated when orders are completed and bills paid.</p>
             </div>
           ) : (
             <div className="space-y-3">
               {receiptOrders.map(order => (
-                <div key={order.id} className="p-5 bg-white border border-[#EEE7E1] rounded-2xl flex items-center justify-between shadow-xs">
+                <div key={order.id} className="p-5 bg-white border border-[#E5E7EB] rounded-2xl flex items-center justify-between shadow-xs">
                   <div className="space-y-1">
-                    <h4 className="text-xs font-extrabold text-[#242424]">{order.restaurantName}</h4>
-                    <p className="text-[10px] text-[#6B6B6B]">
+                    <h4 className="text-xs font-extrabold text-[#111827]">{order.restaurantName}</h4>
+                    <p className="text-[10px] text-[#6B7280]">
                       Order #{order.orderId.substring(order.orderId.length - 6).toUpperCase()} • {order.createdAt ? new Date(order.createdAt).toLocaleDateString() : ''}
                     </p>
-                    <span className="text-xs font-extrabold text-[#242424] block">
+                    <span className="text-xs font-extrabold text-[#111827] block">
                       {formatCurrency(order.total)}
                     </span>
                   </div>
@@ -1196,7 +1196,7 @@ export const ProfilePage: React.FC = () => {
                     </span>
                     <button 
                       onClick={() => setSelectedReceipt(order)}
-                      className="text-xs text-[#E85D3F] font-bold hover:underline"
+                      className="text-xs text-[#16A34A] font-bold hover:underline"
                     >
                       View Invoice →
                     </button>
@@ -1209,15 +1209,15 @@ export const ProfilePage: React.FC = () => {
           {/* Receipt Modal */}
           {selectedReceipt && (
             <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
-              <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-xl border border-[#EEE7E1]">
-                <div className="flex justify-between items-center border-b border-[#EEE7E1] pb-3">
+              <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-xl border border-[#E5E7EB]">
+                <div className="flex justify-between items-center border-b border-[#E5E7EB] pb-3">
                   <div>
-                    <h4 className="text-sm font-extrabold text-[#242424]">Tax Invoice & Receipt</h4>
-                    <span className="text-[10px] text-[#6B6B6B]">ID: {selectedReceipt.orderId}</span>
+                    <h4 className="text-sm font-extrabold text-[#111827]">Tax Invoice & Receipt</h4>
+                    <span className="text-[10px] text-[#6B7280]">ID: {selectedReceipt.orderId}</span>
                   </div>
                   <button 
                     onClick={() => setSelectedReceipt(null)}
-                    className="text-[#6B6B6B] hover:text-[#242424] text-xs font-bold"
+                    className="text-[#6B7280] hover:text-[#111827] text-xs font-bold"
                   >
                     Close
                   </button>
@@ -1225,34 +1225,34 @@ export const ProfilePage: React.FC = () => {
 
                 <div className="space-y-2 text-xs">
                   <div className="flex justify-between py-1">
-                    <span className="text-[#6B6B6B]">Restaurant</span>
-                    <span className="font-bold text-[#242424]">{selectedReceipt.restaurantName}</span>
+                    <span className="text-[#6B7280]">Restaurant</span>
+                    <span className="font-bold text-[#111827]">{selectedReceipt.restaurantName}</span>
                   </div>
                   <div className="flex justify-between py-1">
-                    <span className="text-[#6B6B6B]">Date</span>
-                    <span className="font-bold text-[#242424]">{new Date(selectedReceipt.createdAt).toLocaleString()}</span>
+                    <span className="text-[#6B7280]">Date</span>
+                    <span className="font-bold text-[#111827]">{new Date(selectedReceipt.createdAt).toLocaleString()}</span>
                   </div>
                   <div className="flex justify-between py-1">
-                    <span className="text-[#6B6B6B]">Payment Method</span>
-                    <span className="font-bold text-[#242424]">{selectedReceipt.paymentMethod}</span>
+                    <span className="text-[#6B7280]">Payment Method</span>
+                    <span className="font-bold text-[#111827]">{selectedReceipt.paymentMethod}</span>
                   </div>
                   <div className="flex justify-between py-1">
-                    <span className="text-[#6B6B6B]">Payment Status</span>
+                    <span className="text-[#6B7280]">Payment Status</span>
                     <span className="font-bold text-green-600 uppercase">{selectedReceipt.paymentStatus}</span>
                   </div>
 
-                  <div className="border-t border-[#EEE7E1] pt-2 mt-2 space-y-1">
-                    <div className="flex justify-between text-[#6B6B6B]">
+                  <div className="border-t border-[#E5E7EB] pt-2 mt-2 space-y-1">
+                    <div className="flex justify-between text-[#6B7280]">
                       <span>Subtotal</span>
                       <span>{formatCurrency(selectedReceipt.subtotal || selectedReceipt.total)}</span>
                     </div>
                     {selectedReceipt.tax ? (
-                      <div className="flex justify-between text-[#6B6B6B]">
+                      <div className="flex justify-between text-[#6B7280]">
                         <span>Taxes & GST</span>
                         <span>{formatCurrency(selectedReceipt.tax)}</span>
                       </div>
                     ) : null}
-                    <div className="flex justify-between font-extrabold text-[#242424] text-sm pt-2 border-t border-[#EEE7E1]">
+                    <div className="flex justify-between font-extrabold text-[#111827] text-sm pt-2 border-t border-[#E5E7EB]">
                       <span>Total Paid</span>
                       <span>{formatCurrency(selectedReceipt.total)}</span>
                     </div>
@@ -1261,7 +1261,7 @@ export const ProfilePage: React.FC = () => {
 
                 <button 
                   onClick={() => setSelectedReceipt(null)}
-                  className="w-full bg-[#E85D3F] text-white py-2.5 rounded-xl font-bold text-xs"
+                  className="w-full bg-[#16A34A] text-white py-2.5 rounded-xl font-bold text-xs"
                 >
                   Done
                 </button>
@@ -1273,16 +1273,16 @@ export const ProfilePage: React.FC = () => {
 
       {/* SUB-SECTION 7: APP SETTINGS */}
       {activeSection === 'settings' && (
-        <div className="bg-white border border-[#EEE7E1] p-6 rounded-3xl space-y-6 shadow-xs">
+        <div className="bg-white border border-[#E5E7EB] p-6 rounded-3xl space-y-6 shadow-xs">
           <div className="space-y-1">
-            <h3 className="text-sm font-extrabold text-[#242424]">App Preferences & Privacy</h3>
-            <p className="text-[10px] text-[#6B6B6B]">Configure appearance, language, and security policies.</p>
+            <h3 className="text-sm font-extrabold text-[#111827]">App Preferences & Privacy</h3>
+            <p className="text-[10px] text-[#6B7280]">Configure appearance, language, and security policies.</p>
           </div>
 
           <div className="space-y-4">
             {/* Theme */}
             <div className="space-y-2">
-              <label className="text-[10px] text-[#6B6B6B] font-extrabold uppercase tracking-wider block">Theme Preference</label>
+              <label className="text-[10px] text-[#6B7280] font-extrabold uppercase tracking-wider block">Theme Preference</label>
               <div className="grid grid-cols-3 gap-2">
                 {['System', 'Light', 'Dark'].map(t => (
                   <button
@@ -1291,8 +1291,8 @@ export const ProfilePage: React.FC = () => {
                     onClick={() => setAppTheme(t)}
                     className={`py-2 px-3 border rounded-xl text-xs font-bold transition-all ${
                       appTheme === t
-                        ? 'bg-[#E85D3F] border-[#E85D3F] text-white shadow-xs'
-                        : 'bg-[#FAFAFA] border-[#EEE7E1] text-[#242424]'
+                        ? 'bg-[#16A34A] border-[#16A34A] text-white shadow-xs'
+                        : 'bg-[#FAFAFA] border-[#E5E7EB] text-[#111827]'
                     }`}
                   >
                     {t}
@@ -1303,11 +1303,11 @@ export const ProfilePage: React.FC = () => {
 
             {/* Language */}
             <div className="space-y-2">
-              <label className="text-[10px] text-[#6B6B6B] font-extrabold uppercase tracking-wider block">Language</label>
+              <label className="text-[10px] text-[#6B7280] font-extrabold uppercase tracking-wider block">Language</label>
               <select 
                 value={appLang} 
                 onChange={e => setAppLang(e.target.value)}
-                className="w-full bg-[#FAFAFA] border border-[#EEE7E1] text-[#242424] p-3 rounded-xl text-xs font-bold focus:outline-none"
+                className="w-full bg-[#FAFAFA] border border-[#E5E7EB] text-[#111827] p-3 rounded-xl text-xs font-bold focus:outline-none"
               >
                 <option value="English">English</option>
                 <option value="Hindi">Hindi (हिन्दी)</option>
@@ -1318,7 +1318,7 @@ export const ProfilePage: React.FC = () => {
 
             {/* Text Size */}
             <div className="space-y-2">
-              <label className="text-[10px] text-[#6B6B6B] font-extrabold uppercase tracking-wider block">Text Size</label>
+              <label className="text-[10px] text-[#6B7280] font-extrabold uppercase tracking-wider block">Text Size</label>
               <div className="grid grid-cols-3 gap-2">
                 {['Small', 'Medium', 'Large'].map(s => (
                   <button
@@ -1327,8 +1327,8 @@ export const ProfilePage: React.FC = () => {
                     onClick={() => setAppTextSize(s)}
                     className={`py-2 px-3 border rounded-xl text-xs font-bold transition-all ${
                       appTextSize === s
-                        ? 'bg-[#E85D3F] border-[#E85D3F] text-white shadow-xs'
-                        : 'bg-[#FAFAFA] border-[#EEE7E1] text-[#242424]'
+                        ? 'bg-[#16A34A] border-[#16A34A] text-white shadow-xs'
+                        : 'bg-[#FAFAFA] border-[#E5E7EB] text-[#111827]'
                     }`}
                   >
                     {s}
@@ -1337,33 +1337,33 @@ export const ProfilePage: React.FC = () => {
               </div>
             </div>
 
-            <Button onClick={handleSaveAppSettings} className="w-full bg-[#E85D3F] text-white font-bold py-3 rounded-xl">
+            <Button onClick={handleSaveAppSettings} className="w-full bg-[#16A34A] text-white font-bold py-3 rounded-xl">
               Save App Preferences
             </Button>
 
-            <div className="border-t border-[#EEE7E1] pt-4 space-y-3">
-              <h5 className="text-xs font-extrabold text-[#242424]">Security & Legal</h5>
+            <div className="border-t border-[#E5E7EB] pt-4 space-y-3">
+              <h5 className="text-xs font-extrabold text-[#111827]">Security & Legal</h5>
               <div className="space-y-2">
                 <button 
                   onClick={handlePasswordReset}
-                  className="w-full p-3 bg-[#FAFAFA] border border-[#EEE7E1] hover:border-[#E85D3F]/30 rounded-xl text-xs font-bold text-[#242424] flex items-center justify-between"
+                  className="w-full p-3 bg-[#FAFAFA] border border-[#E5E7EB] hover:border-[#16A34A]/30 rounded-xl text-xs font-bold text-[#111827] flex items-center justify-between"
                 >
                   <span>Reset / Change Password</span>
-                  <Lock className="w-4 h-4 text-[#6B6B6B]" />
+                  <Lock className="w-4 h-4 text-[#6B7280]" />
                 </button>
                 <button 
                   onClick={() => setShowPrivacyModal(true)}
-                  className="w-full p-3 bg-[#FAFAFA] border border-[#EEE7E1] hover:border-[#E85D3F]/30 rounded-xl text-xs font-bold text-[#242424] flex items-center justify-between"
+                  className="w-full p-3 bg-[#FAFAFA] border border-[#E5E7EB] hover:border-[#16A34A]/30 rounded-xl text-xs font-bold text-[#111827] flex items-center justify-between"
                 >
                   <span>Privacy Policy</span>
-                  <FileText className="w-4 h-4 text-[#6B6B6B]" />
+                  <FileText className="w-4 h-4 text-[#6B7280]" />
                 </button>
                 <button 
                   onClick={() => setShowTermsModal(true)}
-                  className="w-full p-3 bg-[#FAFAFA] border border-[#EEE7E1] hover:border-[#E85D3F]/30 rounded-xl text-xs font-bold text-[#242424] flex items-center justify-between"
+                  className="w-full p-3 bg-[#FAFAFA] border border-[#E5E7EB] hover:border-[#16A34A]/30 rounded-xl text-xs font-bold text-[#111827] flex items-center justify-between"
                 >
                   <span>Terms & Conditions</span>
-                  <FileText className="w-4 h-4 text-[#6B6B6B]" />
+                  <FileText className="w-4 h-4 text-[#6B7280]" />
                 </button>
                 <button 
                   onClick={() => setShowDeleteModal(true)}
@@ -1380,93 +1380,93 @@ export const ProfilePage: React.FC = () => {
 
       {/* SUB-SECTION 8: NOTIFICATION PREFERENCES */}
       {activeSection === 'notifications' && (
-        <div className="bg-white border border-[#EEE7E1] p-6 rounded-3xl space-y-5 shadow-xs">
+        <div className="bg-white border border-[#E5E7EB] p-6 rounded-3xl space-y-5 shadow-xs">
           <div className="space-y-1">
-            <h3 className="text-sm font-extrabold text-[#242424]">Notification Preferences</h3>
-            <p className="text-[10px] text-[#6B6B6B]">Select which updates you want to receive across devices.</p>
+            <h3 className="text-sm font-extrabold text-[#111827]">Notification Preferences</h3>
+            <p className="text-[10px] text-[#6B7280]">Select which updates you want to receive across devices.</p>
           </div>
 
-          <div className="space-y-3 text-xs text-[#242424]">
-            <div className="flex justify-between items-center py-2.5 border-b border-[#EEE7E1]">
+          <div className="space-y-3 text-xs text-[#111827]">
+            <div className="flex justify-between items-center py-2.5 border-b border-[#E5E7EB]">
               <div>
                 <h5 className="font-extrabold">Order Status Updates</h5>
-                <p className="text-[10px] text-[#6B6B6B]">Live notifications as dishes are prepared and served.</p>
+                <p className="text-[10px] text-[#6B7280]">Live notifications as dishes are prepared and served.</p>
               </div>
               <input 
                 type="checkbox" 
                 checked={notifOrder} 
                 onChange={e => setNotifOrder(e.target.checked)} 
-                className="w-4.5 h-4.5 accent-[#E85D3F]"
+                className="w-4.5 h-4.5 accent-[#16A34A]"
               />
             </div>
 
-            <div className="flex justify-between items-center py-2.5 border-b border-[#EEE7E1]">
+            <div className="flex justify-between items-center py-2.5 border-b border-[#E5E7EB]">
               <div>
                 <h5 className="font-extrabold">Table Booking Alerts</h5>
-                <p className="text-[10px] text-[#6B6B6B]">Reminders, confirmations, and modifications for reservations.</p>
+                <p className="text-[10px] text-[#6B7280]">Reminders, confirmations, and modifications for reservations.</p>
               </div>
               <input 
                 type="checkbox" 
                 checked={notifBooking} 
                 onChange={e => setNotifBooking(e.target.checked)} 
-                className="w-4.5 h-4.5 accent-[#E85D3F]"
+                className="w-4.5 h-4.5 accent-[#16A34A]"
               />
             </div>
 
-            <div className="flex justify-between items-center py-2.5 border-b border-[#EEE7E1]">
+            <div className="flex justify-between items-center py-2.5 border-b border-[#E5E7EB]">
               <div>
                 <h5 className="font-extrabold">Bill & Payment Receipts</h5>
-                <p className="text-[10px] text-[#6B6B6B]">Invoices and payment settlement confirmations.</p>
+                <p className="text-[10px] text-[#6B7280]">Invoices and payment settlement confirmations.</p>
               </div>
               <input 
                 type="checkbox" 
                 checked={notifBill} 
                 onChange={e => setNotifBill(e.target.checked)} 
-                className="w-4.5 h-4.5 accent-[#E85D3F]"
+                className="w-4.5 h-4.5 accent-[#16A34A]"
               />
             </div>
 
-            <div className="flex justify-between items-center py-2.5 border-b border-[#EEE7E1]">
+            <div className="flex justify-between items-center py-2.5 border-b border-[#E5E7EB]">
               <div>
                 <h5 className="font-extrabold">Promotional Offers</h5>
-                <p className="text-[10px] text-[#6B6B6B]">Discounts, happy hours, and dining perks.</p>
+                <p className="text-[10px] text-[#6B7280]">Discounts, happy hours, and dining perks.</p>
               </div>
               <input 
                 type="checkbox" 
                 checked={notifPromo} 
                 onChange={e => setNotifPromo(e.target.checked)} 
-                className="w-4.5 h-4.5 accent-[#E85D3F]"
+                className="w-4.5 h-4.5 accent-[#16A34A]"
               />
             </div>
 
-            <div className="flex justify-between items-center py-2.5 border-b border-[#EEE7E1]">
+            <div className="flex justify-between items-center py-2.5 border-b border-[#E5E7EB]">
               <div>
                 <h5 className="font-extrabold">Push Notifications</h5>
-                <p className="text-[10px] text-[#6B6B6B]">Instant browser and device push alerts.</p>
+                <p className="text-[10px] text-[#6B7280]">Instant browser and device push alerts.</p>
               </div>
               <input 
                 type="checkbox" 
                 checked={notifPush} 
                 onChange={e => setNotifPush(e.target.checked)} 
-                className="w-4.5 h-4.5 accent-[#E85D3F]"
+                className="w-4.5 h-4.5 accent-[#16A34A]"
               />
             </div>
 
             <div className="flex justify-between items-center py-2.5">
               <div>
                 <h5 className="font-extrabold">Email Notifications</h5>
-                <p className="text-[10px] text-[#6B6B6B]">Receive receipts and reservation confirmations via email.</p>
+                <p className="text-[10px] text-[#6B7280]">Receive receipts and reservation confirmations via email.</p>
               </div>
               <input 
                 type="checkbox" 
                 checked={notifEmail} 
                 onChange={e => setNotifEmail(e.target.checked)} 
-                className="w-4.5 h-4.5 accent-[#E85D3F]"
+                className="w-4.5 h-4.5 accent-[#16A34A]"
               />
             </div>
           </div>
 
-          <Button onClick={handleSaveNotificationPreferences} className="w-full bg-[#E85D3F] text-white font-bold py-3 rounded-xl">
+          <Button onClick={handleSaveNotificationPreferences} className="w-full bg-[#16A34A] text-white font-bold py-3 rounded-xl">
             Save Notification Settings
           </Button>
         </div>
@@ -1474,36 +1474,36 @@ export const ProfilePage: React.FC = () => {
 
       {/* SUB-SECTION 9: PAYMENT PREFERENCES */}
       {activeSection === 'payments' && (
-        <div className="bg-white border border-[#EEE7E1] p-6 rounded-3xl space-y-5 shadow-xs">
+        <div className="bg-white border border-[#E5E7EB] p-6 rounded-3xl space-y-5 shadow-xs">
           <div className="space-y-1">
-            <h3 className="text-sm font-extrabold text-[#242424]">Payment Preferences & Security</h3>
-            <p className="text-[10px] text-[#6B6B6B]">Secure transaction gateways and invoice receipts.</p>
+            <h3 className="text-sm font-extrabold text-[#111827]">Payment Preferences & Security</h3>
+            <p className="text-[10px] text-[#6B7280]">Secure transaction gateways and invoice receipts.</p>
           </div>
 
-          <div className="p-4 bg-[#FFF8F2] border border-[#EEE7E1] rounded-2xl flex items-center space-x-3 text-xs text-[#242424]">
+          <div className="p-4 bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl flex items-center space-x-3 text-xs text-[#111827]">
             <ShieldCheck className="w-6 h-6 text-[#2E7D32] shrink-0" />
-            <p className="text-[11px] text-[#6B6B6B]">
+            <p className="text-[11px] text-[#6B7280]">
               SpiralDine does not store raw credit/debit card numbers, CVVs, or UPI PINs on any database. All transactions are securely processed through RBI-compliant, PCI-DSS certified payment gateways.
             </p>
           </div>
 
           <div className="space-y-3">
-            <h5 className="text-xs font-extrabold text-[#242424]">Supported Payment Methods</h5>
+            <h5 className="text-xs font-extrabold text-[#111827]">Supported Payment Methods</h5>
             <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="p-3 bg-[#FAFAFA] border border-[#EEE7E1] rounded-xl flex items-center gap-2">
-                <CreditCard className="w-4 h-4 text-[#E85D3F]" />
+              <div className="p-3 bg-[#FAFAFA] border border-[#E5E7EB] rounded-xl flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-[#16A34A]" />
                 <span className="font-bold">UPI / QR Pay</span>
               </div>
-              <div className="p-3 bg-[#FAFAFA] border border-[#EEE7E1] rounded-xl flex items-center gap-2">
-                <CreditCard className="w-4 h-4 text-[#E85D3F]" />
+              <div className="p-3 bg-[#FAFAFA] border border-[#E5E7EB] rounded-xl flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-[#16A34A]" />
                 <span className="font-bold">Cards (Visa / Master)</span>
               </div>
-              <div className="p-3 bg-[#FAFAFA] border border-[#EEE7E1] rounded-xl flex items-center gap-2">
-                <Wallet className="w-4 h-4 text-[#E85D3F]" />
+              <div className="p-3 bg-[#FAFAFA] border border-[#E5E7EB] rounded-xl flex items-center gap-2">
+                <Wallet className="w-4 h-4 text-[#16A34A]" />
                 <span className="font-bold">Spiral Dine Wallet</span>
               </div>
-              <div className="p-3 bg-[#FAFAFA] border border-[#EEE7E1] rounded-xl flex items-center gap-2">
-                <Receipt className="w-4 h-4 text-[#E85D3F]" />
+              <div className="p-3 bg-[#FAFAFA] border border-[#E5E7EB] rounded-xl flex items-center gap-2">
+                <Receipt className="w-4 h-4 text-[#16A34A]" />
                 <span className="font-bold">Cash at Counter</span>
               </div>
             </div>
@@ -1511,7 +1511,7 @@ export const ProfilePage: React.FC = () => {
 
           <button 
             onClick={() => handleSectionChange('receipts')}
-            className="w-full p-3 bg-[#FAFAFA] border border-[#EEE7E1] hover:border-[#E85D3F]/40 text-xs font-bold text-[#E85D3F] rounded-xl flex items-center justify-center gap-1.5"
+            className="w-full p-3 bg-[#FAFAFA] border border-[#E5E7EB] hover:border-[#16A34A]/40 text-xs font-bold text-[#16A34A] rounded-xl flex items-center justify-center gap-1.5"
           >
             <Receipt className="w-4 h-4" />
             <span>View All Payment Receipts & Invoices</span>
@@ -1522,14 +1522,14 @@ export const ProfilePage: React.FC = () => {
       {/* SUB-SECTION 10: SAVED ADDRESSES */}
       {activeSection === 'addresses' && (
         <div className="space-y-6">
-          <div className="bg-white border border-[#EEE7E1] p-6 rounded-3xl space-y-4 shadow-xs">
-            <h3 className="text-sm font-extrabold text-[#242424]">Saved Address Book</h3>
+          <div className="bg-white border border-[#E5E7EB] p-6 rounded-3xl space-y-4 shadow-xs">
+            <h3 className="text-sm font-extrabold text-[#111827]">Saved Address Book</h3>
             <div className="space-y-3">
               {addresses.map(a => (
-                <div key={a.id} className="p-3 bg-[#FAFAFA] border border-[#EEE7E1] rounded-xl flex justify-between items-start">
+                <div key={a.id} className="p-3 bg-[#FAFAFA] border border-[#E5E7EB] rounded-xl flex justify-between items-start">
                   <div className="space-y-0.5">
-                    <span className="text-[9px] bg-white border border-[#EEE7E1] px-2 py-0.5 rounded text-[#E85D3F] font-bold uppercase">{a.name}</span>
-                    <p className="text-xs text-[#242424] mt-1">{a.detail}</p>
+                    <span className="text-[9px] bg-white border border-[#E5E7EB] px-2 py-0.5 rounded text-[#16A34A] font-bold uppercase">{a.name}</span>
+                    <p className="text-xs text-[#111827] mt-1">{a.detail}</p>
                   </div>
                   <button onClick={() => handleDeleteAddress(a.id)} className="text-red-500 hover:text-red-700 p-1">
                     <Trash2 className="w-3.5 h-3.5" />
@@ -1539,14 +1539,14 @@ export const ProfilePage: React.FC = () => {
             </div>
           </div>
 
-          <form onSubmit={handleAddAddress} className="bg-white border border-[#EEE7E1] p-6 rounded-3xl space-y-3 shadow-xs">
-            <h4 className="text-xs font-bold text-[#242424] uppercase tracking-wider">Register New Address</h4>
+          <form onSubmit={handleAddAddress} className="bg-white border border-[#E5E7EB] p-6 rounded-3xl space-y-3 shadow-xs">
+            <h4 className="text-xs font-bold text-[#111827] uppercase tracking-wider">Register New Address</h4>
             <Input 
               label="Address Label" 
               value={newAddrName} 
               onChange={e => setNewAddrName(e.target.value)} 
               required
-              className="bg-[#FAFAFA] border-[#EEE7E1]"
+              className="bg-[#FAFAFA] border-[#E5E7EB]"
             />
             <Input 
               label="Complete Address Detail" 
@@ -1554,9 +1554,9 @@ export const ProfilePage: React.FC = () => {
               onChange={e => setNewAddrDetail(e.target.value)} 
               placeholder="Door number, street, area..." 
               required
-              className="bg-[#FAFAFA] border-[#EEE7E1]"
+              className="bg-[#FAFAFA] border-[#E5E7EB]"
             />
-            <Button type="submit" className="w-full bg-[#E85D3F] text-white font-bold py-3">
+            <Button type="submit" className="w-full bg-[#16A34A] text-white font-bold py-3">
               <Plus className="w-3.5 h-3.5 mr-1 inline-block" /> Add to Address Book
             </Button>
           </form>
@@ -1567,8 +1567,8 @@ export const ProfilePage: React.FC = () => {
       {activeSection === 'support' && (
         <div className="space-y-6">
           {/* FAQ Accordion */}
-          <div className="bg-white border border-[#EEE7E1] p-6 rounded-3xl space-y-4 shadow-xs">
-            <h3 className="text-sm font-extrabold text-[#242424]">Frequently Asked Questions</h3>
+          <div className="bg-white border border-[#E5E7EB] p-6 rounded-3xl space-y-4 shadow-xs">
+            <h3 className="text-sm font-extrabold text-[#111827]">Frequently Asked Questions</h3>
             <div className="space-y-2.5 text-xs">
               {[
                 { q: "How do I place an order at my table?", a: "Scan the QR code placed on your table to open the live digital menu, select items, and send orders straight to the restaurant kitchen." },
@@ -1576,27 +1576,27 @@ export const ProfilePage: React.FC = () => {
                 { q: "Can I cancel or modify my table reservation?", a: "Yes, upcoming bookings can be cancelled under My Table Bookings prior to the reserved dining time." },
                 { q: "How are food allergies communicated?", a: "Food allergies recorded under Dining Preferences are automatically shown on kitchen tickets for your orders." }
               ].map((faq, i) => (
-                <details key={i} className="p-3 bg-[#FAFAFA] border border-[#EEE7E1] rounded-xl cursor-pointer">
-                  <summary className="font-extrabold text-[#242424]">{faq.q}</summary>
-                  <p className="mt-2 text-[#6B6B6B] leading-relaxed">{faq.a}</p>
+                <details key={i} className="p-3 bg-[#FAFAFA] border border-[#E5E7EB] rounded-xl cursor-pointer">
+                  <summary className="font-extrabold text-[#111827]">{faq.q}</summary>
+                  <p className="mt-2 text-[#6B7280] leading-relaxed">{faq.a}</p>
                 </details>
               ))}
             </div>
           </div>
 
           {/* Report an Issue Form */}
-          <form onSubmit={handleSubmitSupportTicket} className="bg-white border border-[#EEE7E1] p-6 rounded-3xl space-y-4 shadow-xs">
+          <form onSubmit={handleSubmitSupportTicket} className="bg-white border border-[#E5E7EB] p-6 rounded-3xl space-y-4 shadow-xs">
             <div className="space-y-1">
-              <h3 className="text-sm font-extrabold text-[#242424]">Report an Issue / Contact Support</h3>
-              <p className="text-[10px] text-[#6B6B6B]">Submit a request to the SpiralDine helpdesk.</p>
+              <h3 className="text-sm font-extrabold text-[#111827]">Report an Issue / Contact Support</h3>
+              <p className="text-[10px] text-[#6B7280]">Submit a request to the SpiralDine helpdesk.</p>
             </div>
 
             <div>
-              <label className="text-[10px] text-[#6B6B6B] font-extrabold uppercase tracking-wider block mb-1">Issue Category</label>
+              <label className="text-[10px] text-[#6B7280] font-extrabold uppercase tracking-wider block mb-1">Issue Category</label>
               <select 
                 value={supportCategory} 
                 onChange={e => setSupportCategory(e.target.value)}
-                className="w-full bg-[#FAFAFA] border border-[#EEE7E1] text-[#242424] p-3 rounded-xl text-xs font-bold focus:outline-none"
+                className="w-full bg-[#FAFAFA] border border-[#E5E7EB] text-[#111827] p-3 rounded-xl text-xs font-bold focus:outline-none"
               >
                 <option value="Order Issue">Order Issue</option>
                 <option value="Payment Issue">Payment Issue</option>
@@ -1611,25 +1611,25 @@ export const ProfilePage: React.FC = () => {
               label="Related Order ID or Booking ID (Optional)"
               value={supportRefId}
               onChange={e => setSupportRefId(e.target.value)}
-              className="bg-[#FAFAFA] border-[#EEE7E1]"
+              className="bg-[#FAFAFA] border-[#E5E7EB]"
             />
 
             <div>
-              <label className="text-[10px] text-[#6B6B6B] font-extrabold uppercase tracking-wider block mb-1">Describe what happened</label>
+              <label className="text-[10px] text-[#6B7280] font-extrabold uppercase tracking-wider block mb-1">Describe what happened</label>
               <textarea 
                 rows={3}
                 value={supportDesc}
                 onChange={e => setSupportDesc(e.target.value)}
                 placeholder="Provide details about the issue..."
                 required
-                className="w-full bg-[#FAFAFA] border border-[#EEE7E1] text-[#242424] p-3 rounded-xl text-xs focus:outline-none"
+                className="w-full bg-[#FAFAFA] border border-[#E5E7EB] text-[#111827] p-3 rounded-xl text-xs focus:outline-none"
               />
             </div>
 
             <Button 
               type="submit" 
               disabled={isSubmittingTicket} 
-              className="w-full bg-[#E85D3F] text-white font-extrabold py-3 rounded-xl shadow-md shadow-[#E85D3F]/20"
+              className="w-full bg-[#16A34A] text-white font-extrabold py-3 rounded-xl shadow-md shadow-[#16A34A]/20"
             >
               {isSubmittingTicket ? 'Submitting...' : 'Submit Support Request'}
             </Button>
@@ -1637,15 +1637,15 @@ export const ProfilePage: React.FC = () => {
 
           {/* My Support Tickets */}
           {supportTickets.length > 0 && (
-            <div className="bg-white border border-[#EEE7E1] p-6 rounded-3xl space-y-4 shadow-xs">
-              <h3 className="text-sm font-extrabold text-[#242424]">My Support Tickets</h3>
+            <div className="bg-white border border-[#E5E7EB] p-6 rounded-3xl space-y-4 shadow-xs">
+              <h3 className="text-sm font-extrabold text-[#111827]">My Support Tickets</h3>
               <div className="space-y-3">
                 {supportTickets.map(ticket => (
-                  <div key={ticket.id} className="p-4 bg-[#FAFAFA] border border-[#EEE7E1] rounded-2xl space-y-2">
+                  <div key={ticket.id} className="p-4 bg-[#FAFAFA] border border-[#E5E7EB] rounded-2xl space-y-2">
                     <div className="flex justify-between items-start">
                       <div>
-                        <h5 className="text-xs font-extrabold text-[#242424]">{ticket.ticketId}</h5>
-                        <span className="text-[10px] text-[#6B6B6B] font-medium">{ticket.category}</span>
+                        <h5 className="text-xs font-extrabold text-[#111827]">{ticket.ticketId}</h5>
+                        <span className="text-[10px] text-[#6B7280] font-medium">{ticket.category}</span>
                       </div>
                       <span className={`text-[9px] font-extrabold uppercase px-2 py-0.5 rounded ${
                         ticket.status === 'resolved' ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'
@@ -1653,7 +1653,7 @@ export const ProfilePage: React.FC = () => {
                         {ticket.status}
                       </span>
                     </div>
-                    <p className="text-xs text-[#242424]">{ticket.description}</p>
+                    <p className="text-xs text-[#111827]">{ticket.description}</p>
                     {ticket.responseMessage && (
                       <p className="text-xs text-[#2E7D32] bg-green-50 p-2.5 rounded-xl border border-green-200">
                         Response: {ticket.responseMessage}
@@ -1670,10 +1670,10 @@ export const ProfilePage: React.FC = () => {
       {/* SUB-SECTION 12: WALLET */}
       {activeSection === 'wallet' && (
         <div className="space-y-6">
-          <div className="p-6 bg-gradient-to-r from-[#FFF8F2] via-[#FFFCF9] to-[#FFF3EB] border border-[#EEE7E1] rounded-3xl space-y-4 shadow-xs">
+          <div className="p-6 bg-gradient-to-r from-[#FFFFFF] via-[#FFFCF9] to-[#FFF3EB] border border-[#E5E7EB] rounded-3xl space-y-4 shadow-xs">
             <div>
-              <span className="text-[9px] text-[#6B6B6B] font-extrabold uppercase tracking-wider block">Available Balance</span>
-              <h3 className="text-2xl font-extrabold text-[#242424]">{formatCurrency(walletBalance)}</h3>
+              <span className="text-[9px] text-[#6B7280] font-extrabold uppercase tracking-wider block">Available Balance</span>
+              <h3 className="text-2xl font-extrabold text-[#111827]">{formatCurrency(walletBalance)}</h3>
             </div>
 
             <form onSubmit={handleWalletTopUp} className="flex gap-2">
@@ -1682,11 +1682,11 @@ export const ProfilePage: React.FC = () => {
                 value={topUpAmount}
                 onChange={e => setTopUpAmount(e.target.value)}
                 placeholder="Enter amount"
-                className="flex-1 bg-white border border-[#EEE7E1] focus:border-[#E85D3F] focus:outline-none rounded-xl text-xs px-3.5 py-3 text-[#242424]"
+                className="flex-1 bg-white border border-[#E5E7EB] focus:border-[#16A34A] focus:outline-none rounded-xl text-xs px-3.5 py-3 text-[#111827]"
               />
               <button 
                 type="submit" 
-                className="bg-[#E85D3F] hover:bg-[#D04B2F] text-white text-xs font-extrabold px-5 rounded-xl transition-all shadow-md shadow-[#E85D3F]/20"
+                className="bg-[#16A34A] hover:bg-[#166534] text-white text-xs font-extrabold px-5 rounded-xl transition-all shadow-md shadow-[#16A34A]/20"
               >
                 Top Up
               </button>
@@ -1698,13 +1698,13 @@ export const ProfilePage: React.FC = () => {
       {/* PRIVACY POLICY MODAL */}
       {showPrivacyModal && (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-xl border border-[#EEE7E1]">
-            <h4 className="text-sm font-extrabold text-[#242424]">Privacy Policy</h4>
-            <div className="text-xs text-[#6B6B6B] space-y-2 max-h-60 overflow-y-auto leading-relaxed">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-xl border border-[#E5E7EB]">
+            <h4 className="text-sm font-extrabold text-[#111827]">Privacy Policy</h4>
+            <div className="text-xs text-[#6B7280] space-y-2 max-h-60 overflow-y-auto leading-relaxed">
               <p>SpiralDine respects your privacy. We collect minimal personal details (name, email, phone number) to deliver dining orders, verify table reservations, and provide receipts.</p>
               <p>We do not sell customer data to third parties. Raw card credentials and UPI PINs are processed via certified payment gateways and are never stored on our servers.</p>
             </div>
-            <button onClick={() => setShowPrivacyModal(false)} className="w-full bg-[#E85D3F] text-white py-2.5 rounded-xl font-bold text-xs">
+            <button onClick={() => setShowPrivacyModal(false)} className="w-full bg-[#16A34A] text-white py-2.5 rounded-xl font-bold text-xs">
               Close
             </button>
           </div>
@@ -1714,13 +1714,13 @@ export const ProfilePage: React.FC = () => {
       {/* TERMS MODAL */}
       {showTermsModal && (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-xl border border-[#EEE7E1]">
-            <h4 className="text-sm font-extrabold text-[#242424]">Terms & Conditions</h4>
-            <div className="text-xs text-[#6B6B6B] space-y-2 max-h-60 overflow-y-auto leading-relaxed">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-xl border border-[#E5E7EB]">
+            <h4 className="text-sm font-extrabold text-[#111827]">Terms & Conditions</h4>
+            <div className="text-xs text-[#6B7280] space-y-2 max-h-60 overflow-y-auto leading-relaxed">
               <p>By using SpiralDine dining features, you agree that table allocations are subject to restaurant capacity.</p>
               <p>Dietary and allergen records are communicated to kitchens as a helpful precaution. Diners must independently verify allergens with restaurant servers prior to consumption.</p>
             </div>
-            <button onClick={() => setShowTermsModal(false)} className="w-full bg-[#E85D3F] text-white py-2.5 rounded-xl font-bold text-xs">
+            <button onClick={() => setShowTermsModal(false)} className="w-full bg-[#16A34A] text-white py-2.5 rounded-xl font-bold text-xs">
               Close
             </button>
           </div>
@@ -1730,15 +1730,15 @@ export const ProfilePage: React.FC = () => {
       {/* DELETE ACCOUNT MODAL */}
       {showDeleteModal && (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-xl border border-[#EEE7E1]">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-xl border border-[#E5E7EB]">
             <h4 className="text-sm font-extrabold text-red-600">Delete Account Permanently?</h4>
-            <p className="text-xs text-[#6B6B6B] leading-relaxed">
+            <p className="text-xs text-[#6B7280] leading-relaxed">
               This action cannot be undone. Your login credentials and personal profile fields will be cleared immediately. Historical tax receipts and restaurant transaction ledgers are retained anonymously for legal compliance.
             </p>
             <div className="flex gap-2 pt-2">
               <button 
                 onClick={() => setShowDeleteModal(false)} 
-                className="flex-1 bg-[#FAFAFA] border border-[#EEE7E1] text-[#242424] py-2.5 rounded-xl font-bold text-xs"
+                className="flex-1 bg-[#FAFAFA] border border-[#E5E7EB] text-[#111827] py-2.5 rounded-xl font-bold text-xs"
               >
                 Cancel
               </button>

@@ -343,7 +343,7 @@ fun CartScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(26.dp)
+                                    .size(36.dp)
                                     .clickable { onUpdateCount(cartItem.lineId, cartItem.count - 1) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -351,7 +351,7 @@ fun CartScreen(
                                     imageVector = Icons.Default.Remove,
                                     contentDescription = "Decrease",
                                     tint = SpiralDineOrange,
-                                    modifier = Modifier.size(13.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                             Text(
@@ -363,7 +363,7 @@ fun CartScreen(
                             )
                             Box(
                                 modifier = Modifier
-                                    .size(26.dp)
+                                    .size(36.dp)
                                     .clickable { onUpdateCount(cartItem.lineId, cartItem.count + 1) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -371,7 +371,7 @@ fun CartScreen(
                                     imageVector = Icons.Default.Add,
                                     contentDescription = "Increase",
                                     tint = SpiralDineOrange,
-                                    modifier = Modifier.size(13.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }

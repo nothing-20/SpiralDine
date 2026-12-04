@@ -104,19 +104,19 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
 
   if (!order) {
     return (
-      <div className="min-h-screen bg-[#FCFAF7] text-left select-none pb-16">
+      <div className="min-h-screen bg-[#FFFFFF] text-left select-none pb-16">
         <div className="print:hidden">
           <CustomerHeader />
         </div>
         <div className="max-w-md mx-auto px-4 py-16 text-center">
-          <div className="bg-white border border-[#E5DCD5] rounded-3xl p-8 space-y-4 shadow-sm">
-            <ReceiptIcon className="w-12 h-12 text-[#C85A3F] mx-auto" />
-            <h2 className="text-lg font-extrabold text-[#202124]">Receipt Data Unavailable</h2>
-            <p className="text-xs text-[#756B64]">We could not load the receipt for this order. It may still be processing.</p>
+          <div className="bg-white border border-[#E5E7EB] rounded-3xl p-8 space-y-4 shadow-sm">
+            <ReceiptIcon className="w-12 h-12 text-[#16A34A] mx-auto" />
+            <h2 className="text-lg font-extrabold text-[#111827]">Receipt Data Unavailable</h2>
+            <p className="text-xs text-[#6B7280]">We could not load the receipt for this order. It may still be processing.</p>
             <button
               type="button"
               onClick={() => navigate('/customer/orders')}
-              className="px-5 py-2.5 bg-[#C85A3F] hover:bg-[#A94332] text-white text-xs font-bold rounded-xl transition-all cursor-pointer"
+              className="px-5 py-2.5 bg-[#16A34A] hover:bg-[#166534] text-white text-xs font-bold rounded-xl transition-all cursor-pointer"
             >
               Back to My Orders
             </button>
@@ -235,7 +235,7 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
     QRCode.toDataURL(verifyInvoiceUrl, {
       width: 200,
       margin: 1,
-      color: { dark: '#202124', light: '#FFFFFF' }
+      color: { dark: '#111827', light: '#FFFFFF' }
     })
       .then((url) => {
         if (active) setQrDataUrl(url);
@@ -296,7 +296,7 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#FCFAF7] text-left select-none pb-16">
+    <div className="min-h-screen bg-[#FFFFFF] text-left select-none pb-16">
       {/* 1. TOP CUSTOMER HEADER (Hidden when printing) */}
       <div className="print:hidden">
         <CustomerHeader />
@@ -308,7 +308,7 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
           <button
             type="button"
             onClick={() => navigate('/customer/orders')}
-            className="inline-flex items-center space-x-2 text-xs font-bold text-[#756B64] hover:text-[#C85A3F] transition-colors cursor-pointer group py-1.5"
+            className="inline-flex items-center space-x-2 text-xs font-bold text-[#6B7280] hover:text-[#16A34A] transition-colors cursor-pointer group py-1.5"
           >
             <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" />
             <span>Back to My Orders</span>
@@ -328,7 +328,7 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
             <button
               type="button"
               onClick={handleShareEmail}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E5DCD5] hover:border-[#C85A3F] text-[#202124] hover:text-[#C85A3F] text-xs font-bold rounded-xl transition-all shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E5E7EB] hover:border-[#16A34A] text-[#111827] hover:text-[#16A34A] text-xs font-bold rounded-xl transition-all shadow-2xs cursor-pointer"
               title="Email Receipt"
             >
               <Mail className="w-3.5 h-3.5" />
@@ -338,7 +338,7 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
             <button
               type="button"
               onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white border border-[#E5DCD5] hover:border-[#C85A3F] text-[#202124] hover:text-[#C85A3F] text-xs font-bold rounded-xl transition-all shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white border border-[#E5E7EB] hover:border-[#16A34A] text-[#111827] hover:text-[#16A34A] text-xs font-bold rounded-xl transition-all shadow-2xs cursor-pointer"
               title="Print Receipt"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -349,7 +349,7 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
               <button
                 type="button"
                 onClick={() => navigate(`/customer/restaurant/${effectiveTenantId}/menu`)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#C85A3F] hover:bg-[#A94332] text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#16A34A] hover:bg-[#166534] text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Order Again</span>
@@ -361,26 +361,26 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
         {/* 2. THE OFFICIAL RECEIPT SLIP CARD */}
         <div
           id="customer-official-receipt"
-          className="bg-white border border-[#E5DCD5] rounded-3xl shadow-sm overflow-hidden print:border-none print:shadow-none print:m-0 print:p-0"
+          className="bg-white border border-[#E5E7EB] rounded-3xl shadow-sm overflow-hidden print:border-none print:shadow-none print:m-0 print:p-0"
         >
           {/* Receipt Top Header Banner */}
-          <div className="p-6 md:p-8 bg-[#FCFAF7] border-b border-[#E5DCD5] text-center space-y-3 relative">
-            <div className="w-12 h-12 rounded-2xl bg-[#F3E8DF] border border-[#E5DCD5] text-[#C85A3F] flex items-center justify-center mx-auto shadow-2xs">
+          <div className="p-6 md:p-8 bg-[#FFFFFF] border-b border-[#E5E7EB] text-center space-y-3 relative">
+            <div className="w-12 h-12 rounded-2xl bg-[#F0FDF4] border border-[#E5E7EB] text-[#16A34A] flex items-center justify-center mx-auto shadow-2xs">
               <ReceiptIcon className="w-6 h-6" />
             </div>
 
             <div className="space-y-1">
-              <h1 className="text-xl md:text-2xl font-display font-black text-[#202124] tracking-tight">
+              <h1 className="text-xl md:text-2xl font-display font-black text-[#111827] tracking-tight">
                 {restaurantName}
               </h1>
               {fullAddress && (
-                <p className="text-xs text-[#756B64] max-w-md mx-auto leading-relaxed flex items-center justify-center gap-1">
-                  <MapPin className="w-3 h-3 text-[#C85A3F] shrink-0" />
+                <p className="text-xs text-[#6B7280] max-w-md mx-auto leading-relaxed flex items-center justify-center gap-1">
+                  <MapPin className="w-3 h-3 text-[#16A34A] shrink-0" />
                   <span>{fullAddress}</span>
                 </p>
               )}
               {restaurantData?.phone && (
-                <p className="text-[11px] text-[#756B64]">Tel: {restaurantData.phone}</p>
+                <p className="text-[11px] text-[#6B7280]">Tel: {restaurantData.phone}</p>
               )}
             </div>
 
@@ -405,48 +405,48 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
           </div>
 
           {/* Receipt Meta Information Grid */}
-          <div className="p-6 border-b border-[#E5DCD5] bg-white grid grid-cols-2 sm:grid-cols-5 gap-4 text-xs">
+          <div className="p-6 border-b border-[#E5E7EB] bg-white grid grid-cols-2 sm:grid-cols-5 gap-4 text-xs">
             <div>
-              <span className="text-[10px] font-extrabold text-[#756B64] uppercase tracking-wider block">
+              <span className="text-[10px] font-extrabold text-[#6B7280] uppercase tracking-wider block">
                 Order ID
               </span>
-              <strong className="font-mono font-bold text-[#202124] text-xs block mt-0.5">
+              <strong className="font-mono font-bold text-[#111827] text-xs block mt-0.5">
                 {orderId}
               </strong>
             </div>
 
             <div>
-              <span className="text-[10px] font-extrabold text-[#756B64] uppercase tracking-wider block">
+              <span className="text-[10px] font-extrabold text-[#6B7280] uppercase tracking-wider block">
                 Bill ID
               </span>
-              <strong className="font-mono font-bold text-[#C85A3F] text-xs block mt-0.5">
+              <strong className="font-mono font-bold text-[#16A34A] text-xs block mt-0.5">
                 {billId}
               </strong>
             </div>
 
             <div>
-              <span className="text-[10px] font-extrabold text-[#756B64] uppercase tracking-wider block">
+              <span className="text-[10px] font-extrabold text-[#6B7280] uppercase tracking-wider block">
                 Dining Context
               </span>
-              <span className="font-semibold text-[#202124] block mt-0.5">
+              <span className="font-semibold text-[#111827] block mt-0.5">
                 {seatingLabel}
               </span>
             </div>
 
             <div>
-              <span className="text-[10px] font-extrabold text-[#756B64] uppercase tracking-wider block">
+              <span className="text-[10px] font-extrabold text-[#6B7280] uppercase tracking-wider block">
                 Order Date
               </span>
-              <span className="font-semibold text-[#202124] block mt-0.5">
+              <span className="font-semibold text-[#111827] block mt-0.5">
                 {createdFormatted}
               </span>
             </div>
 
             <div>
-              <span className="text-[10px] font-extrabold text-[#756B64] uppercase tracking-wider block">
+              <span className="text-[10px] font-extrabold text-[#6B7280] uppercase tracking-wider block">
                 Settlement
               </span>
-              <span className="font-semibold text-[#202124] block mt-0.5">
+              <span className="font-semibold text-[#111827] block mt-0.5">
                 {paymentMethodLabel}
               </span>
             </div>
@@ -454,17 +454,17 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
 
           {/* Customer / Staff Note (if present) */}
           {(order.customerName || order.assignedChefName) && (
-            <div className="px-6 py-3 bg-[#FCFAF7]/60 border-b border-[#E5DCD5] flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#756B64]">
+            <div className="px-6 py-3 bg-[#FFFFFF]/60 border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#6B7280]">
               {order.customerName && (
                 <span className="flex items-center gap-1.5">
-                  <UserCheck className="w-3.5 h-3.5 text-[#C85A3F]" />
-                  <span>Diner: <strong className="text-[#202124]">{order.customerName}</strong></span>
+                  <UserCheck className="w-3.5 h-3.5 text-[#16A34A]" />
+                  <span>Diner: <strong className="text-[#111827]">{order.customerName}</strong></span>
                 </span>
               )}
               {order.assignedChefName && (
                 <span className="flex items-center gap-1.5">
-                  <Utensils className="w-3.5 h-3.5 text-[#C85A3F]" />
-                  <span>Chef: <strong className="text-[#202124]">{order.assignedChefName}</strong></span>
+                  <Utensils className="w-3.5 h-3.5 text-[#16A34A]" />
+                  <span>Chef: <strong className="text-[#111827]">{order.assignedChefName}</strong></span>
                 </span>
               )}
             </div>
@@ -472,11 +472,11 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
 
           {/* Order Items Table */}
           <div className="p-6 md:p-8 space-y-4">
-            <h2 className="text-xs font-extrabold text-[#756B64] uppercase tracking-wider">
+            <h2 className="text-xs font-extrabold text-[#6B7280] uppercase tracking-wider">
               Ordered Items
             </h2>
 
-            <div className="divide-y divide-[#E5DCD5]">
+            <div className="divide-y divide-[#E5E7EB]">
               {order.items && order.items.length > 0 ? (
                 order.items.map((item, idx) => {
                   const qty = Number(item.count || item.quantity || 1);
@@ -502,10 +502,10 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
                         )}
 
                         <div className="min-w-0">
-                          <h3 className="font-bold text-[#202124] text-sm truncate">
+                          <h3 className="font-bold text-[#111827] text-sm truncate">
                             {item.name || (item as any).itemName || 'Dish'}
                           </h3>
-                          <div className="text-[11px] text-[#756B64] flex items-center gap-2 mt-0.5">
+                          <div className="text-[11px] text-[#6B7280] flex items-center gap-2 mt-0.5">
                             <span>Qty: ×{qty}</span>
                             {unitPrice > 0 && (
                               <>
@@ -515,31 +515,31 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
                             )}
                           </div>
                           {item.notes && (
-                            <p className="text-[10px] text-[#C85A3F] italic mt-0.5">
+                            <p className="text-[10px] text-[#16A34A] italic mt-0.5">
                               "{item.notes}"
                             </p>
                           )}
                         </div>
                       </div>
 
-                      <span className="font-mono font-bold text-[#202124] text-sm shrink-0">
+                      <span className="font-mono font-bold text-[#111827] text-sm shrink-0">
                         {formatPrice(itemLineTotal)}
                       </span>
                     </div>
                   );
                 })
               ) : (
-                <div className="py-4 text-center text-xs text-[#756B64]">
+                <div className="py-4 text-center text-xs text-[#6B7280]">
                   No item breakdown details recorded.
                 </div>
               )}
             </div>
 
             {/* Financial Breakdown Summary */}
-            <div className="pt-4 border-t border-[#E5DCD5] space-y-2 text-xs">
-              <div className="flex justify-between text-[#756B64]">
+            <div className="pt-4 border-t border-[#E5E7EB] space-y-2 text-xs">
+              <div className="flex justify-between text-[#6B7280]">
                 <span>Subtotal</span>
-                <span className="font-semibold text-[#202124] font-mono">
+                <span className="font-semibold text-[#111827] font-mono">
                   {formatPrice(subtotal)}
                 </span>
               </div>
@@ -559,41 +559,41 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
               )}
 
               {tax > 0 && (
-                <div className="flex justify-between text-[#756B64]">
+                <div className="flex justify-between text-[#6B7280]">
                   <span>VAT / GST</span>
-                  <span className="font-semibold text-[#202124] font-mono">
+                  <span className="font-semibold text-[#111827] font-mono">
                     {formatPrice(tax)}
                   </span>
                 </div>
               )}
 
               {serviceCharge > 0 && (
-                <div className="flex justify-between text-[#756B64]">
+                <div className="flex justify-between text-[#6B7280]">
                   <span>Service Fee</span>
-                  <span className="font-semibold text-[#202124] font-mono">
+                  <span className="font-semibold text-[#111827] font-mono">
                     {formatPrice(serviceCharge)}
                   </span>
                 </div>
               )}
 
               {tip > 0 && (
-                <div className="flex justify-between text-[#756B64]">
+                <div className="flex justify-between text-[#6B7280]">
                   <span>Staff Gratuity / Tip</span>
-                  <span className="font-semibold text-[#202124] font-mono">
+                  <span className="font-semibold text-[#111827] font-mono">
                     {formatPrice(tip)}
                   </span>
                 </div>
               )}
 
               {/* Grand Total Bar */}
-              <div className="pt-3 border-t-2 border-[#E5DCD5] flex justify-between items-baseline">
+              <div className="pt-3 border-t-2 border-[#E5E7EB] flex justify-between items-baseline">
                 <div>
-                  <span className="text-sm font-black uppercase tracking-wider text-[#202124] block">
+                  <span className="text-sm font-black uppercase tracking-wider text-[#111827] block">
                     Total Amount
                   </span>
-                  <span className="text-[10.5px] text-[#756B64]">Inclusive of all applicable taxes</span>
+                  <span className="text-[10.5px] text-[#6B7280]">Inclusive of all applicable taxes</span>
                 </div>
-                <span className="text-2xl font-black text-[#C85A3F] font-mono">
+                <span className="text-2xl font-black text-[#16A34A] font-mono">
                   {formatPrice(total)}
                 </span>
               </div>
@@ -601,28 +601,28 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
 
             {/* Verified Digital Invoice QR Code */}
             {qrDataUrl && (
-              <div className="pt-4 border-t border-[#E5DCD5] flex flex-col sm:flex-row items-center justify-between gap-4 bg-[#FCFAF7]/60 p-4 rounded-2xl border">
+              <div className="pt-4 border-t border-[#E5E7EB] flex flex-col sm:flex-row items-center justify-between gap-4 bg-[#FFFFFF]/60 p-4 rounded-2xl border">
                 <div className="space-y-1 text-center sm:text-left">
-                  <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#C85A3F]">
+                  <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#16A34A]">
                     <QrCode className="w-3.5 h-3.5" />
                     <span>Verifiable Digital Invoice</span>
                   </div>
-                  <p className="text-xs font-bold text-[#202124]">
+                  <p className="text-xs font-bold text-[#111827]">
                     Scan QR to verify authentic settlement
                   </p>
-                  <p className="text-[11px] text-[#756B64]">
-                    Validates invoice <span className="font-mono font-bold text-[#202124]">{invoiceNumber}</span> directly against SpiralDine records.
+                  <p className="text-[11px] text-[#6B7280]">
+                    Validates invoice <span className="font-mono font-bold text-[#111827]">{invoiceNumber}</span> directly against SpiralDine records.
                   </p>
                   <button
                     type="button"
                     onClick={handleCopyVerifyLink}
-                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-[#C85A3F] hover:underline cursor-pointer print:hidden"
+                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-[#16A34A] hover:underline cursor-pointer print:hidden"
                   >
                     <Copy className="w-3 h-3" />
                     <span>Copy verification link</span>
                   </button>
                 </div>
-                <div className="bg-white p-2 rounded-xl border border-[#E5DCD5] shadow-2xs shrink-0">
+                <div className="bg-white p-2 rounded-xl border border-[#E5E7EB] shadow-2xs shrink-0">
                   <img src={qrDataUrl} alt="Verify Invoice QR Code" className="w-24 h-24 object-contain" />
                 </div>
               </div>
@@ -630,7 +630,7 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
 
             {/* Tax & Compliance Disclaimers */}
             {(restaurantData?.fssaiNumber || restaurantData?.gstNumber) && (
-              <div className="pt-4 border-t border-[#E5DCD5] flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#756B64] uppercase font-mono">
+              <div className="pt-4 border-t border-[#E5E7EB] flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#6B7280] uppercase font-mono">
                 {restaurantData.gstNumber && <span>GSTIN: {restaurantData.gstNumber}</span>}
                 {restaurantData.fssaiNumber && <span>FSSAI: {restaurantData.fssaiNumber}</span>}
               </div>
@@ -638,15 +638,15 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
           </div>
 
           {/* Receipt Footer Message */}
-          <div className="p-6 bg-[#FCFAF7] border-t border-[#E5DCD5] text-center space-y-1 text-xs text-[#756B64]">
-            <p className="font-bold text-[#202124]">
+          <div className="p-6 bg-[#FFFFFF] border-t border-[#E5E7EB] text-center space-y-1 text-xs text-[#6B7280]">
+            <p className="font-bold text-[#111827]">
               Thank you for dining with us at {restaurantName}!
             </p>
             <p className="text-[11px]">
               We hope you enjoyed your culinary experience. Please retain this receipt for your records.
             </p>
             {completedFormatted && (
-              <p className="text-[10px] text-[#756B64]/70 pt-1">
+              <p className="text-[10px] text-[#6B7280]/70 pt-1">
                 Completed on {completedFormatted}
               </p>
             )}
@@ -655,44 +655,44 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
 
         {/* 3. OPTIONAL KITCHEN TIMELINE CHRONICLE (Expandable) */}
         {order.timeline && order.timeline.length > 0 && (
-          <div className="bg-white border border-[#E5DCD5] rounded-2xl p-5 md:p-6 shadow-2xs space-y-4 print:hidden">
+          <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 md:p-6 shadow-2xs space-y-4 print:hidden">
             <button
               type="button"
               onClick={() => setShowTimeline(!showTimeline)}
               className="w-full flex items-center justify-between text-left cursor-pointer group"
             >
               <div className="flex items-center space-x-2">
-                <Clock className="w-4 h-4 text-[#C85A3F]" />
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#202124] group-hover:text-[#C85A3F] transition-colors">
+                <Clock className="w-4 h-4 text-[#16A34A]" />
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#111827] group-hover:text-[#16A34A] transition-colors">
                   Order Preparation History ({order.timeline.length} steps)
                 </h3>
               </div>
               {showTimeline ? (
-                <ChevronUp className="w-4 h-4 text-[#756B64]" />
+                <ChevronUp className="w-4 h-4 text-[#6B7280]" />
               ) : (
-                <ChevronDown className="w-4 h-4 text-[#756B64]" />
+                <ChevronDown className="w-4 h-4 text-[#6B7280]" />
               )}
             </button>
 
             {showTimeline && (
-              <div className="relative pl-6 pt-2 space-y-4 border-l-2 border-[#E5DCD5] ml-2 text-xs">
+              <div className="relative pl-6 pt-2 space-y-4 border-l-2 border-[#E5E7EB] ml-2 text-xs">
                 {order.timeline.map((evt, idx) => (
                   <div key={idx} className="relative">
-                    <div className="absolute -left-[31px] w-4 h-4 rounded-full bg-[#C85A3F] border-2 border-white" />
+                    <div className="absolute -left-[31px] w-4 h-4 rounded-full bg-[#16A34A] border-2 border-white" />
                     <div className="space-y-0.5">
                       <div className="flex items-center justify-between">
-                        <strong className="text-[#202124]">{evt.title || evt.type}</strong>
-                        <span className="text-[10px] text-[#756B64]">
+                        <strong className="text-[#111827]">{evt.title || evt.type}</strong>
+                        <span className="text-[10px] text-[#6B7280]">
                           {evt.timestamp ? formatTimestamp(evt.timestamp) : ''}
                         </span>
                       </div>
                       {evt.performedBy && (
-                        <span className="text-[11px] text-[#756B64] block">
+                        <span className="text-[11px] text-[#6B7280] block">
                           By: {evt.performedBy}
                         </span>
                       )}
                       {evt.description && (
-                        <p className="text-[11px] text-[#756B64]">{evt.description}</p>
+                        <p className="text-[11px] text-[#6B7280]">{evt.description}</p>
                       )}
                     </div>
                   </div>
@@ -703,14 +703,14 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
         )}
 
         {/* 4. BOTTOM ACTION STRIP (Hidden when printing) */}
-        <div className="p-6 bg-white border border-[#E5DCD5] rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 shadow-2xs print:hidden">
+        <div className="p-6 bg-white border border-[#E5E7EB] rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 shadow-2xs print:hidden">
           <div className="flex items-center space-x-3 text-left">
-            <div className="w-9 h-9 rounded-xl bg-[#F3E8DF] text-[#C85A3F] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#F0FDF4] text-[#16A34A] flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-xs font-bold text-[#202124]">Verified Digital Receipt</h4>
-              <p className="text-[11px] text-[#756B64]">
+              <h4 className="text-xs font-bold text-[#111827]">Verified Digital Receipt</h4>
+              <p className="text-[11px] text-[#6B7280]">
                 Authoritative transaction recorded on Spiral Dine ledger.
               </p>
             </div>
@@ -720,15 +720,15 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
             <button
               type="button"
               onClick={() => navigate(window.location.pathname)}
-              className="w-full sm:w-auto px-5 py-2.5 bg-[#FFF8F2] border border-[#C85A3F]/30 hover:border-[#C85A3F] text-[#C85A3F] text-xs font-extrabold rounded-xl transition-all cursor-pointer text-center shrink-0 flex items-center justify-center gap-1.5"
+              className="w-full sm:w-auto px-5 py-2.5 bg-[#FFFFFF] border border-[#16A34A]/30 hover:border-[#16A34A] text-[#16A34A] text-xs font-extrabold rounded-xl transition-all cursor-pointer text-center shrink-0 flex items-center justify-center gap-1.5"
             >
-              <Star className="w-3.5 h-3.5 fill-[#C85A3F]" />
+              <Star className="w-3.5 h-3.5 fill-[#16A34A]" />
               <span>Rate Your Experience</span>
             </button>
             <button
               type="button"
               onClick={() => navigate('/customer/orders')}
-              className="w-full sm:w-auto px-5 py-2.5 bg-white border border-[#E5DCD5] hover:border-[#C85A3F] text-[#202124] hover:text-[#C85A3F] text-xs font-bold rounded-xl transition-all cursor-pointer text-center shrink-0"
+              className="w-full sm:w-auto px-5 py-2.5 bg-white border border-[#E5E7EB] hover:border-[#16A34A] text-[#111827] hover:text-[#16A34A] text-xs font-bold rounded-xl transition-all cursor-pointer text-center shrink-0"
             >
               Back to My Orders
             </button>
