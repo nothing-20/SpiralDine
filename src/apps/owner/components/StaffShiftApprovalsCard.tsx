@@ -4,6 +4,7 @@ import Badge from '../../../components/ui/Badge/Badge';
 import Button from '../../../components/ui/Button/Button';
 import Modal from '../../../components/ui/Modal/Modal';
 import { formatPrice } from '../../../utils/format';
+import { escapeHtml } from '../../../shared/utils/htmlSanitize';
 import toast from 'react-hot-toast';
 import { 
   ClipboardCheck, 
@@ -120,7 +121,7 @@ export const StaffShiftApprovalsCard: React.FC<StaffShiftApprovalsCardProps> = (
       printWindow.document.write(`
         <html>
           <head>
-            <title>Shift Closing Audit - ${req.staffName}</title>
+            <title>Shift Closing Audit - ${escapeHtml(req.staffName)}</title>
             <style>
               body { font-family: monospace; padding: 25px; text-align: left; }
               .header { text-align: center; margin-bottom: 25px; border-bottom: 2px solid #000; padding-bottom: 15px; }
@@ -133,31 +134,31 @@ export const StaffShiftApprovalsCard: React.FC<StaffShiftApprovalsCardProps> = (
           <body>
             <div class="header">
               <h2>MANAGER SHIFT CLOSING AUDIT</h2>
-              <p>Staff: <strong>${req.staffName}</strong> (${req.role.toUpperCase()})</p>
-              <p>Email: ${req.staffEmail}</p>
-              <p>Requested: ${new Date(req.createdAt).toLocaleString()}</p>
-              <p>Status: <strong>${req.status.toUpperCase()}</strong></p>
+              <p>Staff: <strong>${escapeHtml(req.staffName)}</strong> (${escapeHtml(req.role.toUpperCase())})</p>
+              <p>Email: ${escapeHtml(req.staffEmail)}</p>
+              <p>Requested: ${escapeHtml(new Date(req.createdAt).toLocaleString())}</p>
+              <p>Status: <strong>${escapeHtml(req.status.toUpperCase())}</strong></p>
             </div>
-            <div class="row"><span>Tables Served:</span> <span>${req.report.tablesServed}</span></div>
-            <div class="row"><span>Orders Delivered:</span> <span>${req.report.ordersDelivered}</span></div>
-            <div class="row"><span>Average Service Duration:</span> <span>${req.report.avgServiceTime}</span></div>
-            <div class="row"><span>Completed Tasks:</span> <span>${req.report.completedTasks}</span></div>
-            <div class="row"><span>Reported Incidents:</span> <span>${req.report.incidents}</span></div>
+            <div class="row"><span>Tables Served:</span> <span>${escapeHtml(req.report.tablesServed)}</span></div>
+            <div class="row"><span>Orders Delivered:</span> <span>${escapeHtml(req.report.ordersDelivered)}</span></div>
+            <div class="row"><span>Average Service Duration:</span> <span>${escapeHtml(req.report.avgServiceTime)}</span></div>
+            <div class="row"><span>Completed Tasks:</span> <span>${escapeHtml(req.report.completedTasks)}</span></div>
+            <div class="row"><span>Reported Incidents:</span> <span>${escapeHtml(req.report.incidents)}</span></div>
             <div class="divider"></div>
-            <div class="row"><span>Total Gross Sales:</span> <span>${formatPrice(req.report.revenue)}</span></div>
-            <div class="row"><span>Card Receipts:</span> <span>${formatPrice(req.report.cardTotal)}</span></div>
-            <div class="row"><span>UPI Receipts:</span> <span>${formatPrice(req.report.upiTotal)}</span></div>
-            <div class="row"><span>Estimated Tips:</span> <span>${formatPrice(req.report.tips)}</span></div>
+            <div class="row"><span>Total Gross Sales:</span> <span>${escapeHtml(formatPrice(req.report.revenue))}</span></div>
+            <div class="row"><span>Card Receipts:</span> <span>${escapeHtml(formatPrice(req.report.cardTotal))}</span></div>
+            <div class="row"><span>UPI Receipts:</span> <span>${escapeHtml(formatPrice(req.report.upiTotal))}</span></div>
+            <div class="row"><span>Estimated Tips:</span> <span>${escapeHtml(formatPrice(req.report.tips))}</span></div>
             <div class="cash-box">
               <div class="row" style="font-weight: bold; font-size: 16px;">
                 <span>CASH TO COLLECT / DRAWER HANDOVER:</span>
-                <span>${formatPrice(req.report.cashTotal)}</span>
+                <span>${escapeHtml(formatPrice(req.report.cashTotal))}</span>
               </div>
             </div>
             ${req.reviewedBy ? `
-              <div class="row"><span>Approved By:</span> <span>${req.reviewedBy}</span></div>
-              <div class="row"><span>Approval Time:</span> <span>${req.reviewedAt ? new Date(req.reviewedAt).toLocaleString() : ''}</span></div>
-              <div class="row"><span>Manager Note:</span> <span>${req.reviewNotes || 'None'}</span></div>
+              <div class="row"><span>Approved By:</span> <span>${escapeHtml(req.reviewedBy)}</span></div>
+              <div class="row"><span>Approval Time:</span> <span>${escapeHtml(req.reviewedAt ? new Date(req.reviewedAt).toLocaleString() : '')}</span></div>
+              <div class="row"><span>Manager Note:</span> <span>${escapeHtml(req.reviewNotes || 'None')}</span></div>
             ` : ''}
             <div class="sig">
               <div>Staff Signature: __________________</div>

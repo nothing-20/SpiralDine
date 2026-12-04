@@ -1,6 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { handleAuthError, requireNonAnonymousUser } from './_lib/authMiddleware.js';
+import { handleAuthError, requireTenantAccess } from './_lib/authMiddleware.js';
 import { resolveSmtpContactConfig } from './_lib/email/smtpConfig.js';
+import { escapeHtml } from './_lib/htmlSanitize.js';
+import { enforceRateLimit } from './_lib/rateLimiter.js';
 import { sendMailWithLogging } from './_lib/resendHelper.js';
 
 interface StaffInviteBody {
@@ -14,8 +16,16 @@ interface StaffInviteBody {
   tenantId?: unknown;
 }
 
+const ALLOWED_ACTIVATION_HOSTS = new Set([
+  'dine.spiralworld.in',
+  'www.spiralworld.in',
+  'spiral-dine.vercel.app',
+  'localhost',
+  '127.0.0.1',
+]);
+
 function resolveSafeActivationLink(activationLink: unknown, employeeId: unknown): string {
-  const defaultLink = `https://spiral-dine.vercel.app/staff/activate?id=${encodeURIComponent(
+  const defaultLink = `https://dine.spiralworld.in/staff/activate?id=${encodeURIComponent(
     String(employeeId || '')
   )}`;
 
@@ -25,15 +35,12 @@ function resolveSafeActivationLink(activationLink: unknown, employeeId: unknown)
 
   try {
     const parsedUrl = new URL(activationLink);
-    if (
-      parsedUrl.hostname === 'dine.spiralworld.in' ||
-      parsedUrl.hostname.endsWith('.spiralworld.in') ||
-      parsedUrl.hostname === 'spiral-dine.vercel.app' ||
-      parsedUrl.hostname.endsWith('.vercel.app') ||
-      parsedUrl.hostname === 'localhost' ||
-      parsedUrl.hostname === '127.0.0.1'
-    ) {
-      return activationLink;
+    const isHttps = parsedUrl.protocol === 'https:';
+    const isLocalHttp =
+      parsedUrl.protocol === 'http:' &&
+      (parsedUrl.hostname === 'localhost' || parsedUrl.hostname === '127.0.0.1');
+    if (ALLOWED_ACTIVATION_HOSTS.has(parsedUrl.hostname) && (isHttps || isLocalHttp)) {
+      return parsedUrl.toString();
     }
   } catch {
     return defaultLink;
@@ -51,11 +58,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
-  // 1. Cryptographically verify Firebase ID token (non-anonymous user required)
-  try {
-    await requireNonAnonymousUser(req);
-  } catch (authErr: unknown) {
-    return handleAuthError(res, authErr);
+  if (
+    !enforceRateLimit(req, res, {
+      keyPrefix: 'send_staff_invitation',
+      maxRequests: 25,
+      windowMs: 60_000,
+    })
+  ) {
+    return;
   }
 
   const {
@@ -68,6 +78,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     restaurantName: incomingRestName,
     tenantId,
   } = (req.body || {}) as StaffInviteBody;
+
+  const cleanTenantId = typeof tenantId === 'string' ? tenantId.trim() : '';
+  if (!cleanTenantId) {
+    return res.status(400).json({ error: 'Missing required tenantId.' });
+  }
+
+  // 1. Cryptographically verify Firebase ID token & tenant management authorization
+  try {
+    await requireTenantAccess(req, cleanTenantId, {
+      allowedRoles: ['owner', 'restaurant_owner', 'admin', 'manager'],
+    });
+  } catch (authErr: unknown) {
+    return handleAuthError(res, authErr);
+  }
 
   if (typeof fullName !== 'string' || !fullName.trim() || typeof email !== 'string' || !email.trim()) {
     return res.status(400).json({ error: 'Missing required fields: fullName and email.' });
@@ -102,15 +126,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           <p style="color: #d1fae5; font-size: 14px; margin: 6px 0 0 0; font-weight: 500;">Staff Account Invitation</p>
         </div>
         <div style="padding: 32px; line-height: 1.6;">
-          <h2 style="font-size: 18px; font-weight: 700; color: #f8fafc; margin-top: 0;">Welcome, ${cleanName}!</h2>
-          <p style="font-size: 14px; color: #cbd5e1;">You have been invited to join the team at <strong>${restName}</strong> as <strong>${cleanRole}</strong>${cleanDepartment ? ` (${cleanDepartment})` : ''}.</p>
+          <h2 style="font-size: 18px; font-weight: 700; color: #f8fafc; margin-top: 0;">Welcome, ${escapeHtml(cleanName)}!</h2>
+          <p style="font-size: 14px; color: #cbd5e1;">You have been invited to join the team at <strong>${escapeHtml(restName)}</strong> as <strong>${escapeHtml(cleanRole)}</strong>${cleanDepartment ? ` (${escapeHtml(cleanDepartment)})` : ''}.</p>
           <p style="font-size: 14px; color: #cbd5e1;">Click the button below to set your password and activate your staff access:</p>
           <div style="text-align: center; margin: 32px 0;">
-            <a href="${link}" style="background-color: #10b981; color: #020617; font-weight: 700; font-size: 14px; padding: 14px 32px; border-radius: 10px; text-decoration: none; display: inline-block;">
+            <a href="${escapeHtml(link)}" style="background-color: #10b981; color: #020617; font-weight: 700; font-size: 14px; padding: 14px 32px; border-radius: 10px; text-decoration: none; display: inline-block;">
               Activate Staff Account
             </a>
           </div>
-          <p style="font-size: 12px; color: #64748b; line-height: 1.5;">If the button does not work, copy and paste this link into your browser:<br/><span style="color: #94a3b8; word-break: break-all;">${link}</span></p>
+          <p style="font-size: 12px; color: #64748b; line-height: 1.5;">If the button does not work, copy and paste this link into your browser:<br/><span style="color: #94a3b8; word-break: break-all;">${escapeHtml(link)}</span></p>
           <hr style="border: 0; border-top: 1px solid #1e293b; margin: 28px 0;" />
           <p style="font-size: 11px; color: #475569; margin: 0; text-align: center;">This invitation link is valid for 7 days. If you did not expect this invitation, you can safely ignore this email.</p>
         </div>

@@ -1,3 +1,5 @@
+import { escapeHtml, sanitizeSafeHttpUrl } from '../../shared/utils/htmlSanitize';
+
 export const getBaseTemplate = (title: string, bodyContent: string): string => {
   return `
     <!DOCTYPE html>
@@ -5,7 +7,7 @@ export const getBaseTemplate = (title: string, bodyContent: string): string => {
       <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>${title}</title>
+        <title>${escapeHtml(title)}</title>
         <style>
           body {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -111,12 +113,13 @@ export interface InviteStaffData {
 }
 
 export const getInviteStaffTemplate = (data: InviteStaffData): string => {
+  const safeActivationUrl = sanitizeSafeHttpUrl(data.activationLink) || 'https://dine.spiralworld.in/staff/activate';
   const bodyContent = `
-    <p>Hello ${data.fullName},</p>
-    <p>You have been invited to join the restaurant team at <strong>${data.restaurantName}</strong> on <strong>Spiral Dine</strong> as a <strong>${data.role}</strong> in the <strong>${data.department}</strong> department.</p>
+    <p>Hello ${escapeHtml(data.fullName)},</p>
+    <p>You have been invited to join the restaurant team at <strong>${escapeHtml(data.restaurantName)}</strong> on <strong>Spiral Dine</strong> as a <strong>${escapeHtml(data.role)}</strong> in the <strong>${escapeHtml(data.department)}</strong> department.</p>
     <p>Click the button below to activate your staff account and set up your secure password.</p>
     <div class="btn-container">
-      <a href="${data.activationLink}" class="btn">Activate Account</a>
+      <a href="${escapeHtml(safeActivationUrl)}" class="btn">Activate Account</a>
     </div>
     <p style="font-size: 13px; color: #f59e0b; margin-top: 24px; font-weight: 600;">⚠️ Expiration Notice: This invitation link is secure and will expire in 7 days.</p>
     <p>If you did not expect this invitation, you can safely ignore this email.</p>
@@ -131,9 +134,9 @@ export interface WelcomeData {
 
 export const getWelcomeTemplate = (data: WelcomeData): string => {
   const bodyContent = `
-    <p>Welcome to <strong>Spiral Dine</strong>, ${data.fullName}!</p>
+    <p>Welcome to <strong>Spiral Dine</strong>, ${escapeHtml(data.fullName)}!</p>
     <p>We are thrilled to have you onboard. Your account has been successfully created.</p>
-    ${data.restaurantName ? `<p>Your restaurant workspace <strong>${data.restaurantName}</strong> is ready for setup.</p>` : ''}
+    ${data.restaurantName ? `<p>Your restaurant workspace <strong>${escapeHtml(data.restaurantName)}</strong> is ready for setup.</p>` : ''}
     <p>Log in to your dashboard to begin managing your menu, tables, staff, and live operations.</p>
   `;
   return getBaseTemplate('Welcome to Spiral Dine', bodyContent);
@@ -150,13 +153,13 @@ export interface ReservationData {
 
 export const getReservationTemplate = (data: ReservationData): string => {
   const bodyContent = `
-    <p>Hello ${data.customerName},</p>
-    <p>Your table reservation at <strong>${data.restaurantName}</strong> has been successfully confirmed!</p>
+    <p>Hello ${escapeHtml(data.customerName)},</p>
+    <p>Your table reservation at <strong>${escapeHtml(data.restaurantName)}</strong> has been successfully confirmed!</p>
     <div style="background: #090d16; padding: 24px; border-radius: 16px; border: 1px solid #1e293b; margin: 24px 0;">
-      <p style="margin: 0 0 10px; font-size: 14px;">📅 <strong>Date:</strong> ${data.date}</p>
-      <p style="margin: 0 0 10px; font-size: 14px;">⏰ <strong>Time:</strong> ${data.time}</p>
-      <p style="margin: 0 0 10px; font-size: 14px;">👥 <strong>Party Size:</strong> ${data.partySize} guests</p>
-      ${data.tableNumber ? `<p style="margin: 0; font-size: 14px;">🪑 <strong>Table:</strong> Table ${data.tableNumber}</p>` : ''}
+      <p style="margin: 0 0 10px; font-size: 14px;">📅 <strong>Date:</strong> ${escapeHtml(data.date)}</p>
+      <p style="margin: 0 0 10px; font-size: 14px;">⏰ <strong>Time:</strong> ${escapeHtml(data.time)}</p>
+      <p style="margin: 0 0 10px; font-size: 14px;">👥 <strong>Party Size:</strong> ${escapeHtml(data.partySize)} guests</p>
+      ${data.tableNumber ? `<p style="margin: 0; font-size: 14px;">🪑 <strong>Table:</strong> Table ${escapeHtml(data.tableNumber)}</p>` : ''}
     </div>
     <p>We look forward to serving you!</p>
   `;
@@ -176,26 +179,27 @@ export interface InvoiceData {
 }
 
 export const getInvoiceTemplate = (data: InvoiceData): string => {
-  const brand = data.restaurantName?.trim() || 'SpiralDine Restaurant';
+  const brand = escapeHtml(data.restaurantName?.trim() || 'SpiralDine Restaurant');
   let itemsHtml = '';
   data.items.forEach(item => {
     itemsHtml += `
       <tr>
-        <td style="padding: 8px 0; font-size: 14px; color: #cbd5e1;">${item.name} x${item.quantity}</td>
-        <td style="padding: 8px 0; font-size: 14px; text-align: right; color: #cbd5e1;">${item.price}</td>
+        <td style="padding: 8px 0; font-size: 14px; color: #cbd5e1;">${escapeHtml(item.name)} x${escapeHtml(item.quantity)}</td>
+        <td style="padding: 8px 0; font-size: 14px; text-align: right; color: #cbd5e1;">${escapeHtml(item.price)}</td>
       </tr>
     `;
   });
 
-  const verifyBlock = data.verificationUrl
+  const safeVerificationUrl = sanitizeSafeHttpUrl(data.verificationUrl);
+  const verifyBlock = safeVerificationUrl
     ? `<div class="btn-container">
-         <a href="${data.verificationUrl}" class="btn" target="_blank">Verify Digital Settlement Check &rarr;</a>
+         <a href="${escapeHtml(safeVerificationUrl)}" class="btn" target="_blank">Verify Digital Settlement Check &rarr;</a>
        </div>`
     : '';
 
   const bodyContent = `
-    <p>Hello ${data.customerName},</p>
-    <p>Thank you for dining at <strong>${brand}</strong>! Here is your itemized settlement receipt for invoice <strong>#${data.invoiceId}</strong>.</p>
+    <p>Hello ${escapeHtml(data.customerName)},</p>
+    <p>Thank you for dining at <strong>${brand}</strong>! Here is your itemized settlement receipt for invoice <strong>#${escapeHtml(data.invoiceId)}</strong>.</p>
     
     <table style="width: 100%; border-collapse: collapse; margin: 24px 0;">
       <thead>
@@ -208,20 +212,20 @@ export const getInvoiceTemplate = (data: InvoiceData): string => {
         ${itemsHtml}
         <tr style="border-top: 1px solid #1e293b;">
           <td style="padding: 12px 0 6px; font-size: 14px; color: #64748b;">Subtotal</td>
-          <td style="padding: 12px 0 6px; font-size: 14px; text-align: right; color: #cbd5e1;">${data.subtotal}</td>
+          <td style="padding: 12px 0 6px; font-size: 14px; text-align: right; color: #cbd5e1;">${escapeHtml(data.subtotal)}</td>
         </tr>
         <tr>
           <td style="padding: 6px 0; font-size: 14px; color: #64748b;">Tax</td>
-          <td style="padding: 6px 0; font-size: 14px; text-align: right; color: #cbd5e1;">${data.tax}</td>
+          <td style="padding: 6px 0; font-size: 14px; text-align: right; color: #cbd5e1;">${escapeHtml(data.tax)}</td>
         </tr>
         <tr style="font-weight: 700; font-size: 16px;">
           <td style="padding: 10px 0; color: #f8fafc;">Total Paid</td>
-          <td style="padding: 10px 0; text-align: right; color: #f59e0b;">${data.total}</td>
+          <td style="padding: 10px 0; text-align: right; color: #f59e0b;">${escapeHtml(data.total)}</td>
         </tr>
       </tbody>
     </table>
     ${verifyBlock}
-    <p>Sent on ${data.date} &bull; Powered by SpiralDine (${brand})</p>
+    <p>Sent on ${escapeHtml(data.date)} &bull; Powered by SpiralDine (${brand})</p>
   `;
   return getBaseTemplate('Your Bill Invoice', bodyContent);
 };
@@ -255,12 +259,12 @@ export interface OrderConfirmationData {
 
 export const getOrderConfirmationTemplate = (data: OrderConfirmationData): string => {
   const bodyContent = `
-    <p>Hello ${data.customerName},</p>
-    <p>Your order at <strong>${data.restaurantName}</strong> has been successfully placed!</p>
+    <p>Hello ${escapeHtml(data.customerName)},</p>
+    <p>Your order at <strong>${escapeHtml(data.restaurantName)}</strong> has been successfully placed!</p>
     <div style="background: #090d16; padding: 24px; border-radius: 16px; border: 1px solid #1e293b; margin: 24px 0;">
-      <p style="margin: 0 0 10px; font-size: 14px;">🏷️ <strong>Order ID:</strong> #${data.orderNumber}</p>
-      <p style="margin: 0 0 10px; font-size: 14px;">📅 <strong>Date:</strong> ${data.date}</p>
-      <p style="margin: 0; font-size: 14px;">💰 <strong>Total Amount:</strong> ${data.total}</p>
+      <p style="margin: 0 0 10px; font-size: 14px;">🏷️ <strong>Order ID:</strong> #${escapeHtml(data.orderNumber)}</p>
+      <p style="margin: 0 0 10px; font-size: 14px;">📅 <strong>Date:</strong> ${escapeHtml(data.date)}</p>
+      <p style="margin: 0; font-size: 14px;">💰 <strong>Total Amount:</strong> ${escapeHtml(data.total)}</p>
     </div>
     <p>We are preparing your items now and will notify you when they are ready.</p>
   `;

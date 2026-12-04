@@ -43,6 +43,18 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="https"
+                    android:host="dine.spiralworld.in"
+                    android:pathPrefix="/customer/restaurant" />
+                <data
+                    android:scheme="https"
+                    android:host="dine.spiralworld.in"
+                    android:pathPrefix="/r/" />
+                <data
+                    android:scheme="https"
+                    android:host="dine.spiralworld.in"
+                    android:pathPrefix="/qr/" />
+                <data
+                    android:scheme="https"
                     android:host="spiral-dine.vercel.app"
                     android:pathPrefix="/customer/restaurant" />
             </intent-filter>

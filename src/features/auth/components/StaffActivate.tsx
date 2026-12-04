@@ -1,13 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth';
-import {
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc
-} from 'firebase/firestore';
-import { auth, db } from '../../../config/firebase';
+import { auth } from '../../../config/firebase';
 import Button from '../../../components/ui/Button/Button';
 import Input from '../../../components/ui/Input/Input';
 import Card from '../../../components/ui/Card/Card';
@@ -196,109 +190,43 @@ export const StaffActivate: React.FC = () => {
       }
 
       try {
-        const empDocRef = doc(db, 'employees', cleanId);
-        const empSnap = await getDoc(empDocRef);
+        const params = new URLSearchParams({ id: cleanId });
+        if (cleanToken) params.set('token', cleanToken);
+        if (cleanEmail) params.set('email', cleanEmail);
 
-        if (!empSnap.exists()) {
-          console.warn('[StaffActivate] Firestore document does not exist for ID:', cleanId);
-          setErrorCode('NOT_FOUND');
-          setErrorMessage('This invitation record was not found. Please check your activation link or contact your restaurant manager.');
+        const res = await fetch(`/api/staff/activate?${params.toString()}`, {
+          headers: { Accept: 'application/json' },
+        });
+        const payload = await res.json().catch(() => ({}));
+
+        if (!res.ok || !payload?.success || !payload?.invite) {
+          const code = payload?.errorCode || 'LOOKUP_FAILED';
+          const errMsg =
+            payload?.error ||
+            'Unable to access this invitation. The link may have expired, already been activated, or does not exist.';
+          setErrorCode(code);
+          setErrorMessage(errMsg);
           setStep('error');
           setIsLoading(false);
           return;
         }
 
-        const data = empSnap.data() as Omit<IEmployeeInvite, 'id'>;
-
-        // 1. Check if already activated
-        if (data.activationStatus === 'activated' || data.status === 'active') {
-          console.log('[StaffActivate] Invitation status: already activated');
-          setErrorCode('ALREADY_ACTIVATED');
-          setErrorMessage('This invitation has already been activated. Please sign in to your staff account.');
-          setStep('error');
-          setIsLoading(false);
-          return;
-        }
-
-        // 2. Check if status is invalid or revoked
-        if (data.status !== 'pending' || data.activationStatus !== 'invited') {
-          console.log('[StaffActivate] Invitation status invalid:', data.status, data.activationStatus);
-          setErrorCode('INVALID_STATUS');
-          setErrorMessage('This invitation is no longer active or has been revoked.');
-          setStep('error');
-          setIsLoading(false);
-          return;
-        }
-
-        // 3. Check expiration
-        if (isInvitationExpired(data.expiresAt)) {
-          console.log('[StaffActivate] Invitation expired at:', data.expiresAt);
-          setErrorCode('EXPIRED');
-          setErrorMessage('This invitation link has expired. Ask your restaurant owner to send a new invitation.');
-          setStep('error');
-          setIsLoading(false);
-          return;
-        }
-
-        // 4. Verify token match if token provided
-        const storedToken = (data.invitationToken || '').trim().toLowerCase();
-        if (cleanToken && storedToken && cleanToken !== storedToken) {
-          console.warn('[StaffActivate] Invitation token mismatch');
-          setErrorCode('INVALID_TOKEN');
-          setErrorMessage('This invitation link is invalid. The security token does not match.');
-          setStep('error');
-          setIsLoading(false);
-          return;
-        }
-
-        // 5. Verify email match if email provided
-        const storedEmail = (data.email || '').trim().toLowerCase();
-        if (cleanEmail && storedEmail && cleanEmail !== storedEmail) {
-          console.warn('[StaffActivate] Email mismatch between invitation link and database record');
-          setErrorCode('EMAIL_MISMATCH');
-          setErrorMessage(`The email address in the link (${cleanEmail}) does not match this invitation record.`);
-          setStep('error');
-          setIsLoading(false);
-          return;
-        }
-
-        // 6. Valid invitation! Fetch restaurant name for UI context (non-blocking)
-        let restaurantName = '';
-        if (data.tenantId) {
-          try {
-            const restSnap = await getDoc(doc(db, 'restaurants', data.tenantId));
-            if (restSnap.exists()) {
-              restaurantName = restSnap.data()?.name || '';
-            }
-          } catch {
-            // Non-blocking
-          }
-        }
-
+        const data = payload.invite as IEmployeeInvite;
         console.log('[StaffActivate] Verification successful:', {
-          id: empSnap.id,
+          id: data.id,
           fullName: data.fullName,
           role: data.role,
           tenantId: data.tenantId,
         });
 
-        setInvite({ id: empSnap.id, ...data, restaurantName });
+        setInvite(data);
         setEmail(data.email);
         setStep('password');
         toast.success(`Invitation verified! Welcome, ${data.fullName}. Set your password to continue.`);
       } catch (directErr: any) {
-        console.error('[StaffActivate] Direct getDoc error:', directErr?.code, directErr?.message);
-        if (directErr?.code === 'permission-denied') {
-          // Firestore security rules evaluate resource data; if doc is absent or uninvited, permission-denied is returned
-          setErrorCode('PERMISSION_DENIED');
-          setErrorMessage('Unable to access this invitation. The link may have expired, already been activated, or does not exist.');
-        } else if (directErr?.code === 'unavailable' || directErr?.message?.includes('network')) {
-          setErrorCode('NETWORK_ERROR');
-          setErrorMessage('Unable to connect to the database. Please check your internet connection and try again.');
-        } else {
-          setErrorCode('LOOKUP_FAILED');
-          setErrorMessage(directErr?.message || 'Unable to verify invitation. Please contact your manager.');
-        }
+        console.error('[StaffActivate] Server verification error:', directErr?.message);
+        setErrorCode('NETWORK_ERROR');
+        setErrorMessage('Unable to connect to the verification service. Please check your internet connection and try again.');
         setStep('error');
       } finally {
         setIsLoading(false);
@@ -440,47 +368,10 @@ export const StaffActivate: React.FC = () => {
         return;
       }
 
-      // Step A: Re-verify invitation document exists & valid in Firestore before creating Auth
+      // Step A: Invitation was pre-verified via /api/staff/activate GET
       setStage('verifying-invitation');
       console.info('[StaffActivation] Stage: verifying-invitation');
-      console.info('[StaffActivation] Re-verifying invitation before Auth creation', { employeeId: invite.id });
-
-      let freshSnap: any = null;
-      try {
-        freshSnap = await withTimeout(
-          getDoc(doc(db, 'employees', invite.id)),
-          12000,
-          'invitation verification'
-        );
-      } catch (checkErr: any) {
-        console.error('[StaffActivation] Error checking employee document:', checkErr);
-        throw checkErr;
-      }
-
-      if (!freshSnap || !freshSnap.exists()) {
-        const msg = 'This invitation record was not found or was replaced by a newer invitation. Please ask your manager for the latest link.';
-        setErrorMessage(msg);
-        toast.error(msg);
-        clearTimeout(globalTimeout);
-        setIsActivating(false);
-        setStage('idle');
-        return;
-      }
-
-      const freshData = freshSnap.data();
-      if (freshData.activationStatus === 'activated' || freshData.status === 'active') {
-        const msg = 'This account has already been activated. Redirecting to login...';
-        toast.error(msg);
-        setErrorCode('ALREADY_ACTIVATED');
-        setErrorMessage(msg);
-        setStep('error');
-        clearTimeout(globalTimeout);
-        setIsActivating(false);
-        setStage('idle');
-        return;
-      }
-
-      if (isInvitationExpired(freshData.expiresAt)) {
+      if (isInvitationExpired(invite.expiresAt)) {
         const msg = 'This invitation link has expired. Ask your restaurant owner to send a new invitation.';
         setErrorCode('EXPIRED');
         setErrorMessage(msg);
@@ -553,73 +444,36 @@ export const StaffActivate: React.FC = () => {
 
       if (isTimeoutAborted) return;
 
-      const now = new Date().toISOString();
-
-      // Step C: Create users/{uid} document — the authoritative profile record
+      // Step C & D: Server-side atomic profile provisioning & employee activation
       setStage('writing-profile');
-      console.info('[StaffActivation] Stage: writing-profile');
-      console.info('[StaffActivation] Writing user profile for UID:', fUser.uid);
-      const userRef = doc(db, 'users', fUser.uid);
-      await withTimeout(
-        setDoc(userRef, {
-          uid: fUser.uid,
-          fullName: invite.fullName,
-          displayName: invite.fullName,
-          email: verifiedEmail,
-          phone: invite.phone || '',
-          phoneNumber: invite.phone || '',
-          role: invite.role,
-          tenantId: invite.tenantId,
-          branchId: invite.branchId || 'main',
-          department: invite.department || '',
-          status: 'active',
-          createdAt: now,
-          updatedAt: now,
-        }),
+      console.info('[StaffActivation] Stage: writing-profile via /api/staff/activate');
+      const idToken = await withTimeout(
+        fUser.getIdToken(true),
         10000,
-        'staff profile write'
+        'auth token retrieval'
       );
 
-      // Verify user profile confirmed written
-      const profileSnap = await withTimeout(
-        getDoc(userRef),
-        8000,
-        'staff profile write verification'
+      const activateResp = await withTimeout(
+        fetch('/api/staff/activate', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            employeeId: invite.id,
+            token: tokenParam || invite.invitationToken || '',
+          }),
+        }),
+        15000,
+        'server staff activation'
       );
-      if (!profileSnap.exists()) {
-        throw new Error('Staff profile document could not be verified in Firestore.');
+      const activateData = await activateResp.json().catch(() => ({}));
+      if (!activateResp.ok || !activateData?.success) {
+        throw new Error(activateData?.error || 'Unable to activate your staff profile.');
       }
 
-      if (isTimeoutAborted) return;
-
-      // Step D: Update employees/{id} — link Firebase UID, mark activated
       setStage('updating-employee');
-      console.info('[StaffActivation] Stage: updating-employee');
-      console.info('[StaffActivation] Updating employee record:', invite.id);
-      const employeeRef = doc(db, 'employees', invite.id);
-      await withTimeout(
-        updateDoc(employeeRef, {
-          firebaseUid: fUser.uid,
-          userId: fUser.uid,
-          status: 'active',
-          activationStatus: 'activated',
-          activatedAt: now,
-          updatedAt: now,
-          invitationToken: null,
-        }),
-        10000,
-        'employee activation update'
-      );
-
-      // Verify employee record confirmed updated
-      const employeeSnap = await withTimeout(
-        getDoc(employeeRef),
-        8000,
-        'employee activation update verification'
-      );
-      if (!employeeSnap.exists() || employeeSnap.data()?.activationStatus !== 'activated') {
-        throw new Error('Employee record activation could not be verified in Firestore.');
-      }
 
       if (isTimeoutAborted) return;
 
@@ -630,7 +484,7 @@ export const StaffActivate: React.FC = () => {
       // Step F: Role resolution
       setStage('resolving-role');
       console.info('[StaffActivation] Stage: resolving-role');
-      const resolvedRole = (invite.role || freshData?.role || 'kitchen').toLowerCase();
+      const resolvedRole = (activateData.role || invite.role || 'kitchen').toLowerCase();
       console.info('[StaffActivation] Role resolved', { role: resolvedRole });
       const targetDestination = getDashboardRoute(resolvedRole);
 

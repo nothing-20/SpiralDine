@@ -207,12 +207,17 @@ export const ActiveDiningSessionPage: React.FC = () => {
     if (!resolvedTenantId) return;
     setIsCallingWaiter(true);
     try {
+      const authUser = await ensureGuestAuth();
+      if (!authUser?.uid) {
+        throw new Error('Authentication session required.');
+      }
       const tableNumber = activeSession?.tableNumber || 'Table';
       const reqId = `REQ-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
       const reqRef = doc(db, 'restaurants', resolvedTenantId, 'waiterRequests', reqId);
       await setDoc(reqRef, {
         id: reqId,
         requestId: reqId,
+        customerId: authUser.uid,
         tableNumber: String(tableNumber).replace(/^TBL-/i, ''),
         type: 'Assistance',
         requestType: 'Assistance Requested',
@@ -233,12 +238,17 @@ export const ActiveDiningSessionPage: React.FC = () => {
     if (!resolvedTenantId) return;
     setIsRequestingBill(true);
     try {
+      const authUser = await ensureGuestAuth();
+      if (!authUser?.uid) {
+        throw new Error('Authentication session required.');
+      }
       const tableNumber = activeSession?.tableNumber || 'Table';
       const reqId = `REQ-BILL-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
       const reqRef = doc(db, 'restaurants', resolvedTenantId, 'waiterRequests', reqId);
       await setDoc(reqRef, {
         id: reqId,
         requestId: reqId,
+        customerId: authUser.uid,
         tableNumber: String(tableNumber).replace(/^TBL-/i, ''),
         type: 'Bill',
         requestType: 'Bill Requested',

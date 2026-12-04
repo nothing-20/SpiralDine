@@ -5,6 +5,7 @@ import Card from '../../../components/ui/Card/Card';
 import Badge from '../../../components/ui/Badge/Badge';
 import LoadingSpinner from '../../../components/ui/LoadingSpinner/LoadingSpinner';
 import { formatPrice } from '../../../utils/format';
+import { escapeHtml } from '../../../shared/utils/htmlSanitize';
 import toast from 'react-hot-toast';
 import { 
   Calendar, 
@@ -208,22 +209,22 @@ export const WaiterShiftReportPage: React.FC = () => {
           <body>
             <div class="header">
               <h2>DAILY SHIFT REPORT</h2>
-              <p>Staff: ${user?.displayName || user?.email}</p>
-              <p>Generated: ${new Date().toLocaleString()}</p>
+              <p>Staff: ${escapeHtml(user?.displayName || user?.email)}</p>
+              <p>Generated: ${escapeHtml(new Date().toLocaleString())}</p>
             </div>
             <div class="divider"></div>
-            <div class="row"><span>Tables Served:</span> <span>${report.tablesServed}</span></div>
-            <div class="row"><span>Orders Delivered:</span> <span>${report.ordersDelivered}</span></div>
-            <div class="row"><span>Total Sales:</span> <span>${formatPrice(report.revenue)}</span></div>
+            <div class="row"><span>Tables Served:</span> <span>${escapeHtml(report.tablesServed)}</span></div>
+            <div class="row"><span>Orders Delivered:</span> <span>${escapeHtml(report.ordersDelivered)}</span></div>
+            <div class="row"><span>Total Sales:</span> <span>${escapeHtml(formatPrice(report.revenue))}</span></div>
             <div class="divider"></div>
-            <div class="row"><span>Cash Sales:</span> <span>${formatPrice(report.cashTotal)}</span></div>
-            <div class="row"><span>Card Sales:</span> <span>${formatPrice(report.cardTotal)}</span></div>
-            <div class="row"><span>UPI Sales:</span> <span>${formatPrice(report.upiTotal)}</span></div>
+            <div class="row"><span>Cash Sales:</span> <span>${escapeHtml(formatPrice(report.cashTotal))}</span></div>
+            <div class="row"><span>Card Sales:</span> <span>${escapeHtml(formatPrice(report.cardTotal))}</span></div>
+            <div class="row"><span>UPI Sales:</span> <span>${escapeHtml(formatPrice(report.upiTotal))}</span></div>
             <div class="divider"></div>
-            <div class="row"><span>Estimated Tips:</span> <span>${formatPrice(report.tips)}</span></div>
-            <div class="row"><span>Avg Service Duration:</span> <span>${report.avgServiceTime}</span></div>
-            <div class="row"><span>Resolved Tasks:</span> <span>${report.completedTasks}</span></div>
-            <div class="row"><span>Reported Incidents:</span> <span>${report.incidents}</span></div>
+            <div class="row"><span>Estimated Tips:</span> <span>${escapeHtml(formatPrice(report.tips))}</span></div>
+            <div class="row"><span>Avg Service Duration:</span> <span>${escapeHtml(report.avgServiceTime)}</span></div>
+            <div class="row"><span>Resolved Tasks:</span> <span>${escapeHtml(report.completedTasks)}</span></div>
+            <div class="row"><span>Reported Incidents:</span> <span>${escapeHtml(report.incidents)}</span></div>
             <script>window.print();</script>
           </body>
         </html>

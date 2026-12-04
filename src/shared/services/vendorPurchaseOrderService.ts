@@ -25,6 +25,7 @@ import {
 import { inventoryService } from './inventoryService';
 import { logEvent } from './eventEngine';
 import { formatPrice } from '../utils/format';
+import { escapeHtml } from '../utils/htmlSanitize';
 
 export const vendorPurchaseOrderService = {
   // ==========================================
@@ -1125,33 +1126,33 @@ export const vendorPurchaseOrderService = {
 
     const itemsRows = po.items.map((item, idx) => `
       <tr style="border-bottom: 1px solid #E2E8F0;">
-        <td style="padding: 10px; font-weight: bold; color: #1E293B;">${idx + 1}. ${item.ingredientName}</td>
-        <td style="padding: 10px; text-align: center; color: #475569;">${item.quantity} ${item.unit}</td>
-        <td style="padding: 10px; text-align: right; color: #475569;">${formatPrice(item.unitPrice)}</td>
-        <td style="padding: 10px; text-align: right; font-weight: bold; color: #0F172A;">${formatPrice(item.lineTotal)}</td>
+        <td style="padding: 10px; font-weight: bold; color: #1E293B;">${idx + 1}. ${escapeHtml(item.ingredientName)}</td>
+        <td style="padding: 10px; text-align: center; color: #475569;">${escapeHtml(item.quantity)} ${escapeHtml(item.unit)}</td>
+        <td style="padding: 10px; text-align: right; color: #475569;">${escapeHtml(formatPrice(item.unitPrice))}</td>
+        <td style="padding: 10px; text-align: right; font-weight: bold; color: #0F172A;">${escapeHtml(formatPrice(item.lineTotal))}</td>
       </tr>
     `).join('');
 
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #E2E8F0; border-radius: 12px; background: #FFFFFF;">
         <div style="border-bottom: 2px solid #16845B; padding-bottom: 16px; margin-bottom: 20px;">
-          <h2 style="margin: 0; color: #16845B;">${effectiveRestName}${po.branchName ? ` — ${po.branchName}` : ''}</h2>
-          <h3 style="margin: 4px 0 0; color: #0F172A;">Purchase Order: ${po.poNumber}</h3>
-          <p style="margin: 4px 0 0; color: #64748B; font-size: 13px;">Date: ${new Date(po.createdAt).toLocaleDateString()}</p>
+          <h2 style="margin: 0; color: #16845B;">${escapeHtml(effectiveRestName)}${po.branchName ? ` — ${escapeHtml(po.branchName)}` : ''}</h2>
+          <h3 style="margin: 4px 0 0; color: #0F172A;">Purchase Order: ${escapeHtml(po.poNumber)}</h3>
+          <p style="margin: 4px 0 0; color: #64748B; font-size: 13px;">Date: ${escapeHtml(new Date(po.createdAt).toLocaleDateString())}</p>
         </div>
 
         <div style="margin-bottom: 20px; font-size: 14px; color: #334155; display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
           <div style="background: #F8FAFC; padding: 12px; border-radius: 8px; border: 1px solid #E2E8F0;">
             <p style="margin: 0 0 4px; font-weight: bold; color: #16845B; text-transform: uppercase; font-size: 11px;">Delivery Location (Ship To):</p>
-            <p style="margin: 2px 0; font-weight: 600; color: #0F172A;">${effectiveRestName} ${po.branchName ? `(${po.branchName})` : ''}</p>
-            <p style="margin: 2px 0; color: #475569;">${po.deliveryAddress || 'Address to be confirmed'}</p>
-            ${po.expectedDeliveryDate ? `<p style="margin: 6px 0 0; font-size: 12px; color: #16845B;"><strong>Expected Delivery:</strong> ${po.expectedDeliveryDate}</p>` : ''}
+            <p style="margin: 2px 0; font-weight: 600; color: #0F172A;">${escapeHtml(effectiveRestName)} ${po.branchName ? `(${escapeHtml(po.branchName)})` : ''}</p>
+            <p style="margin: 2px 0; color: #475569;">${escapeHtml(po.deliveryAddress || 'Address to be confirmed')}</p>
+            ${po.expectedDeliveryDate ? `<p style="margin: 6px 0 0; font-size: 12px; color: #16845B;"><strong>Expected Delivery:</strong> ${escapeHtml(po.expectedDeliveryDate)}</p>` : ''}
           </div>
           <div style="background: #F8FAFC; padding: 12px; border-radius: 8px; border: 1px solid #E2E8F0;">
             <p style="margin: 0 0 4px; font-weight: bold; color: #64748B; text-transform: uppercase; font-size: 11px;">Vendor (Supplier):</p>
-            <p style="margin: 2px 0; font-weight: 600; color: #0F172A;">${po.supplierName}</p>
-            ${po.supplierAddress ? `<p style="margin: 2px 0; color: #475569;">${po.supplierAddress}</p>` : ''}
-            ${po.supplierPhone ? `<p style="margin: 2px 0; font-size: 12px; color: #64748B;">Ph: ${po.supplierPhone}</p>` : ''}
+            <p style="margin: 2px 0; font-weight: 600; color: #0F172A;">${escapeHtml(po.supplierName)}</p>
+            ${po.supplierAddress ? `<p style="margin: 2px 0; color: #475569;">${escapeHtml(po.supplierAddress)}</p>` : ''}
+            ${po.supplierPhone ? `<p style="margin: 2px 0; font-size: 12px; color: #64748B;">Ph: ${escapeHtml(po.supplierPhone)}</p>` : ''}
           </div>
         </div>
 
@@ -1170,15 +1171,15 @@ export const vendorPurchaseOrderService = {
         </table>
 
         <div style="text-align: right; margin-bottom: 24px; font-size: 14px; color: #334155;">
-          <p style="margin: 4px 0;">Subtotal: <strong>${formatPrice(po.subtotal)}</strong></p>
-          ${po.taxTotal > 0 ? `<p style="margin: 4px 0;">Tax: <strong>${formatPrice(po.taxTotal)}</strong></p>` : ''}
-          ${po.deliveryCharge && po.deliveryCharge > 0 ? `<p style="margin: 4px 0;">Delivery: <strong>${formatPrice(po.deliveryCharge)}</strong></p>` : ''}
-          <h3 style="margin: 8px 0; color: #16845B; font-size: 18px;">Grand Total: ${formatPrice(po.grandTotal)}</h3>
+          <p style="margin: 4px 0;">Subtotal: <strong>${escapeHtml(formatPrice(po.subtotal))}</strong></p>
+          ${po.taxTotal > 0 ? `<p style="margin: 4px 0;">Tax: <strong>${escapeHtml(formatPrice(po.taxTotal))}</strong></p>` : ''}
+          ${po.deliveryCharge && po.deliveryCharge > 0 ? `<p style="margin: 4px 0;">Delivery: <strong>${escapeHtml(formatPrice(po.deliveryCharge))}</strong></p>` : ''}
+          <h3 style="margin: 8px 0; color: #16845B; font-size: 18px;">Grand Total: ${escapeHtml(formatPrice(po.grandTotal))}</h3>
         </div>
 
         ${po.supplierInstructions ? `
           <div style="background: #F1F5F9; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 13px; color: #334155;">
-            <strong>Instructions:</strong> ${po.supplierInstructions}
+            <strong>Instructions:</strong> ${escapeHtml(po.supplierInstructions)}
           </div>
         ` : ''}
 

@@ -568,19 +568,26 @@ export const OrderTracking: React.FC = () => {
           setIsLoading(false);
         });
 
-        // C. Subscribe to Diner Requests for active table
-        const reqColRef = collection(db, 'restaurants', effectiveTenantId, 'waiterRequests');
-        unsubRequestsListener = onSnapshot(reqColRef, (snap) => {
-          if (!isSubscribed) return;
-          const list: any[] = [];
-          snap.forEach(docSnap => {
-            list.push({ id: docSnap.id, ...docSnap.data() });
+        // C. Subscribe to Diner Requests scoped to authenticated diner UID
+        const reqColRef = user?.uid
+          ? query(
+              collection(db, 'restaurants', effectiveTenantId, 'waiterRequests'),
+              where('customerId', '==', user.uid)
+            )
+          : null;
+        if (reqColRef) {
+          unsubRequestsListener = onSnapshot(reqColRef, (snap) => {
+            if (!isSubscribed) return;
+            const list: any[] = [];
+            snap.forEach(docSnap => {
+              list.push({ id: docSnap.id, ...docSnap.data() });
+            });
+            list.sort((a, b) => getTimestampMs(b.createdAt) - getTimestampMs(a.createdAt));
+            setWaiterRequests(list);
+          }, (err) => {
+            console.warn('[OrderTracking] waiterRequests subscription warning:', err);
           });
-          list.sort((a, b) => getTimestampMs(b.createdAt) - getTimestampMs(a.createdAt));
-          setWaiterRequests(list);
-        }, (err) => {
-          console.warn('[OrderTracking] waiterRequests subscription warning:', err);
-        });
+        }
 
       } catch (err: any) {
         if (!isSubscribed) return;
@@ -655,6 +662,11 @@ export const OrderTracking: React.FC = () => {
     setIsSubmittingRequest(true);
 
     try {
+      const authUser = user?.uid ? user : await ensureGuestAuth();
+      const verifiedUid = authUser?.uid;
+      if (!verifiedUid) {
+        throw new Error('Authentication required to send service request.');
+      }
       const requestId = `REQ-${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
       const requestRef = doc(db, 'restaurants', tenantId, 'waiterRequests', requestId);
 
@@ -669,7 +681,7 @@ export const OrderTracking: React.FC = () => {
         createdAt: new Date().toISOString(),
         deviceId: localStorage.getItem('restaurantos_device_id') || 'unknown',
         sessionId: session?.sessionId || 'ANON-SESSION',
-        customerId: user?.uid || session?.customerId || 'anonymous',
+        customerId: verifiedUid,
         cancelledAt: null,
         cancelledBy: null
       };
@@ -713,6 +725,11 @@ export const OrderTracking: React.FC = () => {
     setIsSubmittingRequest(true);
 
     try {
+      const authUser = user?.uid ? user : await ensureGuestAuth();
+      const verifiedUid = authUser?.uid;
+      if (!verifiedUid) {
+        throw new Error('Authentication required to request the bill.');
+      }
       const requestId = `BILL-${orderId}`;
       const requestRef = doc(db, 'restaurants', tenantId, 'waiterRequests', requestId);
 
@@ -724,7 +741,7 @@ export const OrderTracking: React.FC = () => {
         status: 'Pending',
         priority: 'high',
         createdAt: new Date().toISOString(),
-        customerId: user?.uid || session?.customerId || 'anonymous',
+        customerId: verifiedUid,
         sessionId: session?.sessionId || 'ANON-SESSION',
         deviceId: localStorage.getItem('restaurantos_device_id') || 'unknown',
         cancelledAt: null,

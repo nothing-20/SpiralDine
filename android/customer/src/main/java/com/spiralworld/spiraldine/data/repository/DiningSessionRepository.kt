@@ -324,9 +324,10 @@ class DiningSessionRepository(
                     com.google.firebase.firestore.SetOptions.merge()
                 ).await()
 
-                // 2. Post alert for waiter
+                // 2. Post alert for waiter (scoped to authenticated diner UID if present)
                 val alertRef = firestore.collection("restaurants").document(cleanTenant)
                     .collection("waiterRequests").document()
+                val uid = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: _currentSession.value?.customerId ?: "" } catch (_: Exception) { _currentSession.value?.customerId ?: "" }
                 alertRef.set(
                     mapOf(
                         "tableNumber" to cleanTable,
@@ -334,6 +335,7 @@ class DiningSessionRepository(
                         "description" to "Table $cleanTable: Diner ended session. Table vacated and ready for sanitizing.",
                         "status" to "Pending",
                         "priority" to "high",
+                        "customerId" to uid,
                         "createdAt" to nowIso
                     )
                 ).await()

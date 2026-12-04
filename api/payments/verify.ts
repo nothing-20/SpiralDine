@@ -117,6 +117,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         !storedInvoiceNumber ||
         storedInvoiceNumber.toUpperCase() === invParam.toUpperCase();
 
+      if (invParam && !invoiceMatch) {
+        return res.status(403).json({
+          verified: false,
+          invoiceMatch: false,
+          error: 'Invoice number does not match this settlement record.',
+        });
+      }
+
+      const safeCustomerName = invParam
+        ? String(data.customerName || 'Guest')
+        : 'Verified Diner';
+
       return res.status(200).json({
         verified: true,
         invoiceMatch,
@@ -130,7 +142,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         gstNumber,
         fssaiNumber,
         tableNumber: String(data.tableNumber || 'Walk-In'),
-        customerName: String(data.customerName || 'Guest'),
+        customerName: safeCustomerName,
         paymentStatus,
         status,
         paidAt: data.paidAt || null,

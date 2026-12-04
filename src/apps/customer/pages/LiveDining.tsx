@@ -16,7 +16,11 @@ import { isOrderActive } from '../../../shared/utils/orderUtils';
 
 export const LiveDining: React.FC = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, ensureGuestAuth } = useAuth();
+
+  useEffect(() => {
+    ensureGuestAuth().catch(() => {});
+  }, []);
   
   const tenantId = 'l-ambroisie'; // Default demo restaurant
   const tableId = 'TBL-04';
@@ -55,19 +59,23 @@ export const LiveDining: React.FC = () => {
     return () => unsub();
   }, [tenantId, tableNumber]);
 
-  // 2. Subscribe to active service requests for this table in real-time
+  // 2. Subscribe to active service requests for this table in real-time (scoped to customer UID)
   useEffect(() => {
+    if (!user?.uid) return;
     const reqRef = collection(db, 'restaurants', tenantId, 'waiterRequests');
     const q = query(
       reqRef,
-      where('tableNumber', '==', tableNumber),
-      where('status', '!=', 'Completed')
+      where('customerId', '==', user.uid),
+      where('tableNumber', '==', tableNumber)
     );
 
     const unsub = onSnapshot(q, (snapshot) => {
       const list: any[] = [];
       snapshot.forEach(docSnap => {
-        list.push({ id: docSnap.id, ...docSnap.data() });
+        const data = docSnap.data();
+        if (String(data.status || '').toLowerCase() !== 'completed') {
+          list.push({ id: docSnap.id, ...data });
+        }
       });
       setWaiterRequests(list);
     }, (err) => {
@@ -75,18 +83,23 @@ export const LiveDining: React.FC = () => {
     });
 
     return () => unsub();
-  }, [tenantId, tableNumber]);
+  }, [tenantId, tableNumber, user?.uid]);
 
   // Handle service calls mapping to Waiter Dashboard Firestore collection
   const handleRequestService = async (type: string) => {
     setIsCallingService(true);
     try {
+      const authUser = user?.uid ? user : await ensureGuestAuth();
+      if (!authUser?.uid) {
+        throw new Error('Authentication session required.');
+      }
       const requestId = `REQ-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
       const docRef = doc(db, 'restaurants', tenantId, 'waiterRequests', requestId);
       
       const payload = {
         id: requestId,
         requestId,
+        customerId: authUser.uid,
         tableNumber: tableNumber,
         tableNum: tableNumber,
         type,

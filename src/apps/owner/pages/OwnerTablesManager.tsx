@@ -20,6 +20,7 @@ import {
 } from '../../../shared/domain/tables/types';
 import { zodResolver } from '../../../utils/zodResolver';
 import { restaurantService, IBranchItem } from '../../../shared/services/restaurantService';
+import { escapeHtml } from '../../../shared/utils/htmlSanitize';
 import { floorPlanService } from '../../../shared/services/floorPlanService';
 import { 
   IArchitecturalElement, 
@@ -933,7 +934,7 @@ export const OwnerTablesManager: React.FC = () => {
     printWindow.document.write(`
       <html>
         <head>
-          <title>Print QR Code - Table ${tbl.tableNumber}</title>
+          <title>Print QR Code - Table ${escapeHtml(tbl.tableNumber)}</title>
           <style>
             body {
               font-family: system-ui, -apple-system, sans-serif;
@@ -983,9 +984,9 @@ export const OwnerTablesManager: React.FC = () => {
         <body onload="window.print(); window.close();">
           <div class="card">
             <div class="logo">Spiral Dine</div>
-            <img class="qr-code" src="${qrUrl}" alt="QR code" />
-            <div class="table-num">TABLE ${tbl.tableNumber}</div>
-            <div>${tbl.tableName}</div>
+            <img class="qr-code" src="${escapeHtml(qrUrl)}" alt="QR code" />
+            <div class="table-num">TABLE ${escapeHtml(tbl.tableNumber)}</div>
+            <div>${escapeHtml(tbl.tableName)}</div>
             <div class="instructions">Scan to view digital menu & place orders</div>
           </div>
         </body>

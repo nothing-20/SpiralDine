@@ -1,5 +1,13 @@
 import { auth } from '../../config/firebase';
 
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  const idToken = await auth.currentUser?.getIdToken().catch(() => undefined);
+  return {
+    'Content-Type': 'application/json',
+    ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+  };
+}
+
 export const emailService = {
   async sendStaffInvitation(data: {
     fullName: string;
@@ -14,13 +22,10 @@ export const emailService = {
     employeeId?: string;
   }): Promise<{ success: boolean; employeeId?: string; error?: string }> {
     try {
-      const idToken = await auth.currentUser?.getIdToken();
+      const headers = await getAuthHeaders();
       const res = await fetch('/api/send-staff-invitation', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(idToken ? { 'Authorization': `Bearer ${idToken}` } : {}),
-        },
+        headers,
         body: JSON.stringify(data),
       });
       if (!res.ok) {
@@ -49,11 +54,10 @@ export const emailService = {
     fullName: string;
     restaurantName?: string;
   }): Promise<{ success: boolean; error?: string }> {
+    const headers = await getAuthHeaders();
     const res = await fetch('/api/send-welcome', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers,
       body: JSON.stringify(data),
     });
     if (!res.ok) {
@@ -69,12 +73,12 @@ export const emailService = {
     orderNumber: string;
     restaurantName: string;
     total: string;
+    tenantId?: string;
   }): Promise<{ success: boolean; error?: string }> {
+    const headers = await getAuthHeaders();
     const res = await fetch('/api/send-order-confirmation', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers,
       body: JSON.stringify(data),
     });
     if (!res.ok) {
@@ -92,12 +96,12 @@ export const emailService = {
     time: string;
     partySize: number;
     tableNumber?: string | number;
+    tenantId?: string;
   }): Promise<{ success: boolean; error?: string }> {
+    const headers = await getAuthHeaders();
     const res = await fetch('/api/send-reservation', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers,
       body: JSON.stringify(data),
     });
     if (!res.ok) {
@@ -126,11 +130,10 @@ export const emailService = {
     warning?: string;
     error?: string;
   }> {
+    const headers = await getAuthHeaders();
     const res = await fetch('/api/send-invoice', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers,
       body: JSON.stringify(data),
     });
     const text = await res.text();

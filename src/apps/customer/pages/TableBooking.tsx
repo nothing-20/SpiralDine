@@ -134,7 +134,13 @@ const DEFAULT_BOOKING_CONFIG = {
 export const TableBooking: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { user } = useAuth();
+  const { user, ensureGuestAuth } = useAuth();
+
+  useEffect(() => {
+    ensureGuestAuth().catch((err) => {
+      console.warn('[TableBooking] Background guest auth init warning:', err);
+    });
+  }, []);
   
   const queryTenantId = searchParams.get('tenantId') || '';
 
@@ -482,31 +488,38 @@ export const TableBooking: React.FC = () => {
     return () => unsub();
   }, [selectedRest?.id]);
 
-  // Real-time reservations query for chosen restaurant & date to evaluate slot conflicts
+  // Fetch non-PII slot availability via API for chosen restaurant & date to evaluate slot conflicts
   useEffect(() => {
     if (!selectedRest?.id || !bookDate) {
       setExistingReservationsForDate([]);
       return;
     }
 
-    const resCol = collection(db, 'restaurants', selectedRest.id, 'reservations');
-    const q = query(resCol, where('date', '==', bookDate));
-    const unsub = onSnapshot(q, (snap) => {
-      const list: any[] = [];
-      snap.forEach(d => {
-        if (d.id.startsWith('LOCK_')) return;
-        const data = d.data();
-        const s = (data.status || '').toLowerCase();
-        if (s !== 'cancelled' && s !== 'rejected') {
-          list.push({ ...data, id: d.id });
+    let cancelled = false;
+    const loadAvailability = async () => {
+      try {
+        const res = await fetch(
+          `/api/reservations/availability?tenantId=${encodeURIComponent(selectedRest.id)}&date=${encodeURIComponent(bookDate)}`,
+          { headers: { Accept: 'application/json' } }
+        );
+        if (res.ok) {
+          const json = await res.json();
+          if (!cancelled && json?.success && Array.isArray(json.slots)) {
+            setExistingReservationsForDate(json.slots);
+            return;
+          }
         }
-      });
-      setExistingReservationsForDate(list);
-    }, (err) => {
-      console.warn('[TableBooking] Error fetching date reservations:', err);
-    });
+      } catch (err) {
+        console.warn('[TableBooking] Slot availability fetch notice:', err);
+      }
+    };
 
-    return () => unsub();
+    loadAvailability();
+    const timer = setInterval(loadAvailability, 20000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, [selectedRest?.id, bookDate]);
 
   // Set default slot and clear table selection when restaurant selected
@@ -593,6 +606,12 @@ export const TableBooking: React.FC = () => {
 
     setIsSubmitting(true);
     try {
+      const authUser = user?.uid ? user : await ensureGuestAuth();
+      const verifiedUid = authUser?.uid;
+      if (!verifiedUid) {
+        throw new Error('Unable to establish booking session. Please refresh and try again.');
+      }
+
       const cleanTimeKey = selectedTime.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
       const lockDocId = `LOCK_${selectedTable.id}_${bookDate}_${cleanTimeKey}`;
       const bookingId = isModifying && modifyingBookingId ? modifyingBookingId : `RES-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -602,7 +621,7 @@ export const TableBooking: React.FC = () => {
       const bookingPayload = {
         id: bookingId,
         bookingId,
-        customerId: user?.uid || 'guest-uid',
+        customerId: verifiedUid,
         customerName: user?.displayName || user?.email || 'Guest Diner',
         customerEmail: user?.email || '',
         customerPhone: user?.phoneNumber || '',
@@ -666,7 +685,7 @@ export const TableBooking: React.FC = () => {
           date: bookDate,
           time: selectedTime,
           status: isModifying ? 'Modified' : 'Pending',
-          customerId: user?.uid || 'guest-uid',
+          customerId: verifiedUid,
           createdAt: nowIso
         });
 
@@ -676,12 +695,10 @@ export const TableBooking: React.FC = () => {
       });
 
       // 3. Write booking details to Customer Profile Reservations History (both customers/{uid} and users/{uid})
-      if (user?.uid) {
-        await Promise.allSettled([
-          setDoc(doc(db, 'customers', user.uid, 'reservations', bookingId), bookingPayload),
-          setDoc(doc(db, 'users', user.uid, 'reservations', bookingId), bookingPayload)
-        ]);
-      }
+      await Promise.allSettled([
+        setDoc(doc(db, 'customers', verifiedUid, 'reservations', bookingId), bookingPayload),
+        setDoc(doc(db, 'users', verifiedUid, 'reservations', bookingId), bookingPayload)
+      ]);
 
       // 4. Fallback tenant write for legacy readers
       try {

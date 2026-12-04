@@ -19,6 +19,7 @@ import {
   IGoodsReceipt 
 } from '../../../shared/domain/inventory/types';
 import { vendorPurchaseOrderService } from '../../../shared/services/vendorPurchaseOrderService';
+import { escapeHtml } from '../../../shared/utils/htmlSanitize';
 
 import Button from '../../../components/ui/Button/Button';
 import Card from '../../../components/ui/Card/Card';
@@ -678,7 +679,7 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
         <!DOCTYPE html>
         <html>
           <head>
-            <title>Purchase Order ${po.poNumber}</title>
+            <title>Purchase Order ${escapeHtml(po.poNumber)}</title>
             <style>
               body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 20px; }
               @media print { body { margin: 0; } }

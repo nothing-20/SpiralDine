@@ -1,5 +1,6 @@
 import { IKitchenTicket } from '../domain/orders/types';
 import { kotService } from './kotService';
+import { escapeHtml } from '../utils/htmlSanitize';
 
 export interface IKotPrintResult {
   success: boolean;
@@ -42,19 +43,19 @@ export const kotPrintService = {
         <div class="item-left">
           <span class="item-num">${idx + 1}.</span>
           <span class="item-name ${item.isVeg ? 'item-veg' : 'item-nonveg'}">
-            ${item.isVeg ? '[V]' : '[NV]'} ${item.name}
+            ${item.isVeg ? '[V]' : '[NV]'} ${escapeHtml(item.name)}
           </span>
-          ${item.notes ? `<div class="item-notes">MOD: "${item.notes}"</div>` : ''}
-          ${item.station ? `<div class="item-station">Station: ${item.station}</div>` : ''}
+          ${item.notes ? `<div class="item-notes">MOD: "${escapeHtml(item.notes)}"</div>` : ''}
+          ${item.station ? `<div class="item-station">Station: ${escapeHtml(item.station)}</div>` : ''}
         </div>
-        <div class="item-qty">x${item.count}</div>
+        <div class="item-qty">x${escapeHtml(item.count)}</div>
       </div>
     `).join('');
 
     const specialInstructionsHtml = ticket.specialInstructions ? `
       <div class="special-instructions-box">
         <strong>SPECIAL INSTRUCTIONS:</strong><br/>
-        ${ticket.specialInstructions}
+        ${escapeHtml(ticket.specialInstructions)}
       </div>
     ` : '';
 
@@ -63,7 +64,7 @@ export const kotPrintService = {
       <html>
       <head>
         <meta charset="utf-8" />
-        <title>${ticket.ticketNumber} - Table ${ticket.tableNumber}</title>
+        <title>${escapeHtml(ticket.ticketNumber)} - Table ${escapeHtml(ticket.tableNumber)}</title>
         <style>
           @page {
             size: 80mm auto;
@@ -217,35 +218,35 @@ export const kotPrintService = {
       <body>
         ${reprintLabel}
         <div class="header">
-          <div class="restaurant-name">${restaurantName}</div>
-          <div class="doc-title">${ticket.ticketNumber}</div>
+          <div class="restaurant-name">${escapeHtml(restaurantName)}</div>
+          <div class="doc-title">${escapeHtml(ticket.ticketNumber)}</div>
           ${roundBadge}
         </div>
 
         <div class="table-highlight">
-          TABLE: ${ticket.tableNumber}
+          TABLE: ${escapeHtml(ticket.tableNumber)}
         </div>
 
         <div class="meta-grid">
           <div class="meta-row">
             <span class="meta-label">Date & Time:</span>
-            <span>${formattedDate} ${formattedTime}</span>
+            <span>${escapeHtml(formattedDate)} ${escapeHtml(formattedTime)}</span>
           </div>
           <div class="meta-row">
             <span class="meta-label">Order Ref:</span>
-            <span>#${ticket.orderId.substring(0, 10)}</span>
+            <span>#${escapeHtml(ticket.orderId.substring(0, 10))}</span>
           </div>
           <div class="meta-row">
             <span class="meta-label">Primary Station:</span>
-            <span>${ticket.station}</span>
+            <span>${escapeHtml(ticket.station)}</span>
           </div>
           <div class="meta-row">
             <span class="meta-label">Diner / Server:</span>
-            <span>${ticket.waiterName || ticket.customerName || 'Dine-In'}</span>
+            <span>${escapeHtml(ticket.waiterName || ticket.customerName || 'Dine-In')}</span>
           </div>
           <div class="meta-row">
             <span class="meta-label">Source:</span>
-            <span>${ticket.source.toUpperCase()}</span>
+            <span>${escapeHtml(ticket.source.toUpperCase())}</span>
           </div>
         </div>
 

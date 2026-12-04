@@ -1,13 +1,22 @@
 package com.spiralworld.spiraldine.data.repository
 
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.spiralworld.spiraldine.data.model.CustomerReservation
 import com.spiralworld.spiraldine.data.model.RestaurantTable
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -80,7 +89,8 @@ class ReservationRepository(
     }
 
     /**
-     * Streams reservations for a restaurant on a specific date to evaluate table availability.
+     * Fetches non-PII reservation slot availability for a restaurant on a specific date
+     * via the authoritative /api/reservations/availability endpoint.
      */
     fun getReservationsForDate(tenantId: String, date: String): Flow<List<CustomerReservation>> = callbackFlow {
         if (tenantId.isBlank() || date.isBlank()) {
@@ -89,25 +99,63 @@ class ReservationRepository(
             return@callbackFlow
         }
 
-        val listener = firestore.collection("restaurants")
-            .document(tenantId)
-            .collection("reservations")
-            .whereEqualTo("date", date)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) {
-                    trySend(emptyList())
-                    return@addSnapshotListener
-                }
-
-                val list = snapshot.documents.mapNotNull { doc ->
-                    if (doc.id.startsWith("LOCK_")) return@mapNotNull null
-                    mapDocToReservation(doc)
-                }
-
+        val job = launch(Dispatchers.IO) {
+            while (true) {
+                val list = fetchAvailabilitySlots(tenantId, date)
                 trySend(list)
+                delay(20_000L)
             }
+        }
 
-        awaitClose { listener.remove() }
+        awaitClose { job.cancel() }
+    }
+
+    private suspend fun fetchAvailabilitySlots(tenantId: String, date: String): List<CustomerReservation> = withContext(Dispatchers.IO) {
+        var conn: HttpURLConnection? = null
+        try {
+            val encodedTenant = URLEncoder.encode(tenantId.trim(), "UTF-8")
+            val encodedDate = URLEncoder.encode(date.trim(), "UTF-8")
+            val url = URL("https://dine.spiralworld.in/api/reservations/availability?tenantId=$encodedTenant&date=$encodedDate")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                setRequestProperty("Accept", "application/json")
+            }
+            if (conn.responseCode !in 200..299) {
+                return@withContext emptyList()
+            }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val json = JSONObject(body)
+            val slotsArray = json.optJSONArray("slots") ?: return@withContext emptyList()
+            val results = mutableListOf<CustomerReservation>()
+            for (i in 0 until slotsArray.length()) {
+                val item = slotsArray.optJSONObject(i) ?: continue
+                results.add(
+                    CustomerReservation(
+                        id = item.optString("id"),
+                        bookingId = item.optString("id"),
+                        customerId = "",
+                        customerName = "",
+                        customerPhone = "",
+                        customerEmail = "",
+                        restaurantId = tenantId,
+                        restaurantName = "",
+                        date = item.optString("date", date),
+                        time = item.optString("time", ""),
+                        guests = 2,
+                        tableId = item.optString("tableId", ""),
+                        tableNumber = item.optString("tableNumber", ""),
+                        status = item.optString("status", "Pending")
+                    )
+                )
+            }
+            results
+        } catch (_: Exception) {
+            emptyList()
+        } finally {
+            conn?.disconnect()
+        }
     }
 
     /**
@@ -172,6 +220,20 @@ class ReservationRepository(
             return Result.failure(IllegalArgumentException("Missing mandatory booking parameters."))
         }
 
+        val resolvedCustomerId = if (customerId.isNotBlank() && customerId != "guest-uid") {
+            customerId
+        } else {
+            try {
+                val auth = FirebaseAuth.getInstance()
+                auth.currentUser?.uid ?: auth.signInAnonymously().await().user?.uid ?: ""
+            } catch (_: Exception) {
+                ""
+            }
+        }
+        if (resolvedCustomerId.isBlank()) {
+            return Result.failure(IllegalStateException("Authentication session required to confirm reservation."))
+        }
+
         val cleanTimeKey = time.replace("[^a-zA-Z0-9]".toRegex(), "").lowercase(Locale.ROOT)
         val lockDocId = "LOCK_${tableId}_${date}_$cleanTimeKey"
         val bookingId = "RES-${(100000..999999).random()}"
@@ -221,7 +283,7 @@ class ReservationRepository(
                 val reservationPayload = hashMapOf<String, Any?>(
                     "id" to bookingId,
                     "bookingId" to bookingId,
-                    "customerId" to customerId.ifBlank { "guest-uid" },
+                    "customerId" to resolvedCustomerId,
                     "customerName" to customerName.ifBlank { "Guest Diner" },
                     "customerPhone" to customerPhone,
                     "customerEmail" to customerEmail,
@@ -255,7 +317,7 @@ class ReservationRepository(
                     "date" to date,
                     "time" to time,
                     "status" to "Pending",
-                    "customerId" to customerId.ifBlank { "guest-uid" },
+                    "customerId" to resolvedCustomerId,
                     "createdAt" to nowIso
                 )
 
@@ -270,19 +332,17 @@ class ReservationRepository(
                 transaction.set(resDocRef, reservationPayload)
 
                 // 3. Write customer and user history records if authenticated
-                if (customerId.isNotBlank() && customerId != "guest-uid") {
-                    val custDocRef = firestore.collection("customers")
-                        .document(customerId)
-                        .collection("reservations")
-                        .document(bookingId)
-                    transaction.set(custDocRef, reservationPayload)
+                val custDocRef = firestore.collection("customers")
+                    .document(resolvedCustomerId)
+                    .collection("reservations")
+                    .document(bookingId)
+                transaction.set(custDocRef, reservationPayload)
 
-                    val userDocRef = firestore.collection("users")
-                        .document(customerId)
-                        .collection("reservations")
-                        .document(bookingId)
-                    transaction.set(userDocRef, reservationPayload)
-                }
+                val userDocRef = firestore.collection("users")
+                    .document(resolvedCustomerId)
+                    .collection("reservations")
+                    .document(bookingId)
+                transaction.set(userDocRef, reservationPayload)
 
                 // 4. Send dashboard operational notification
                 val notifDocRef = firestore.collection("restaurants")

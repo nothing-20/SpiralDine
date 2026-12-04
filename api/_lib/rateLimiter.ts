@@ -31,16 +31,20 @@ function pruneExpiredBuckets(now: number): void {
 }
 
 export function getClientIp(req: VercelRequest): string {
+  const vercelForwarded = req.headers['x-vercel-forwarded-for'];
+  if (typeof vercelForwarded === 'string' && vercelForwarded.trim()) {
+    return vercelForwarded.split(',')[0].trim();
+  }
+  const realIp = req.headers['x-real-ip'];
+  if (typeof realIp === 'string' && realIp.trim()) {
+    return realIp.trim();
+  }
   const forwarded = req.headers['x-forwarded-for'];
   if (typeof forwarded === 'string' && forwarded.trim()) {
     return forwarded.split(',')[0].trim();
   }
   if (Array.isArray(forwarded) && forwarded.length > 0 && forwarded[0]) {
     return forwarded[0].split(',')[0].trim();
-  }
-  const realIp = req.headers['x-real-ip'];
-  if (typeof realIp === 'string' && realIp.trim()) {
-    return realIp.trim();
   }
   return req.socket?.remoteAddress || 'unknown';
 }

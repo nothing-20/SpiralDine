@@ -1,10 +1,13 @@
+import { escapeHtml, neutralizeCsvFormula } from './htmlSanitize';
+
 /**
  * Export tabular data as CSV file download
  */
 export function exportToCsv(filename: string, headers: string[], rows: (string | number | boolean | null | undefined)[][]): void {
   const sanitizeCell = (cell: any): string => {
     if (cell === null || cell === undefined) return '""';
-    const str = String(cell).replace(/"/g, '""');
+    const safeVal = neutralizeCsvFormula(String(cell));
+    const str = safeVal.replace(/"/g, '""');
     return `"${str}"`;
   };
 
@@ -104,11 +107,11 @@ export function printReportPreview(title: string, subtitle: string, headers: str
   const printWindow = window.open('', '_blank', 'width=900,height=700');
   if (!printWindow) return;
 
-  const tableHeadersHtml = headers.map(h => `<th style="padding: 10px 12px; text-align: left; background: #12352D; color: #FFFFFF; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 2px solid #C9533B;">${h}</th>`).join('');
+  const tableHeadersHtml = headers.map(h => `<th style="padding: 10px 12px; text-align: left; background: #12352D; color: #FFFFFF; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 2px solid #C9533B;">${escapeHtml(h)}</th>`).join('');
   
   const tableRowsHtml = rows.map((row, idx) => {
     const bg = idx % 2 === 0 ? '#FFFFFF' : '#F9F8F5';
-    const cells = row.map(val => `<td style="padding: 8px 12px; font-size: 12px; color: #17202A; border-bottom: 1px solid #E5E7EB;">${val ?? '-'}</td>`).join('');
+    const cells = row.map(val => `<td style="padding: 8px 12px; font-size: 12px; color: #17202A; border-bottom: 1px solid #E5E7EB;">${escapeHtml(val ?? '-')}</td>`).join('');
     return `<tr style="background: ${bg};">${cells}</tr>`;
   }).join('');
 
@@ -116,7 +119,7 @@ export function printReportPreview(title: string, subtitle: string, headers: str
     <!DOCTYPE html>
     <html>
       <head>
-        <title>${title} - SpiralDine Report</title>
+        <title>${escapeHtml(title)} - SpiralDine Report</title>
         <style>
           body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; margin: 30px; color: #17202A; }
           .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #12352D; padding-bottom: 16px; margin-bottom: 20px; }
@@ -135,8 +138,8 @@ export function printReportPreview(title: string, subtitle: string, headers: str
         <div class="header">
           <div>
             <div class="brand">Spiral<span>Dine</span> Owner Business Report</div>
-            <h1 style="font-size: 18px; margin: 6px 0 2px 0;">${title}</h1>
-            <div style="font-size: 12px; color: #6B7280;">${subtitle}</div>
+            <h1 style="font-size: 18px; margin: 6px 0 2px 0;">${escapeHtml(title)}</h1>
+            <div style="font-size: 12px; color: #6B7280;">${escapeHtml(subtitle)}</div>
           </div>
           <div class="meta">
             <div><strong>Generated:</strong> ${new Date().toLocaleString()}</div>

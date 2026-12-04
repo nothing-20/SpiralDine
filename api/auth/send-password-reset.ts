@@ -18,27 +18,54 @@ export interface PasswordResetHandlerDeps {
   dispatchEmail?: typeof dispatchCustomDomainPasswordReset;
 }
 
+const ALLOWED_PUBLIC_HOSTS = new Set([
+  'dine.spiralworld.in',
+  'www.spiralworld.in',
+  'spiral-dine.vercel.app',
+  'localhost',
+  '127.0.0.1',
+]);
+
 /**
- * Safely resolves the public application domain for custom link formatting.
+ * Safely resolves the public application domain from env or strict host allowlist
+ * to prevent Host/Origin header poisoning of password-reset links.
  */
 export function resolvePublicAppUrl(req?: VercelRequest): string {
   // 1. Explicit environment configurations
   const rawEnvUrl = process.env.APP_PUBLIC_URL || process.env.APP_URL || process.env.VITE_APP_URL;
   if (rawEnvUrl && rawEnvUrl.trim() && rawEnvUrl.trim() !== 'undefined' && rawEnvUrl.trim() !== 'null') {
-    return rawEnvUrl.trim().replace(/\/+$/, '');
+    try {
+      const parsed = new URL(rawEnvUrl.trim());
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.origin;
+      }
+    } catch {
+      // Fall through to allowlisted host check
+    }
   }
 
-  // 2. Request origin or forwarded host (for preview / localhost environments)
+  // 2. Allowlisted request origin or forwarded host only (never trust arbitrary hosts)
   if (req) {
     const origin = req.headers?.origin;
     if (typeof origin === 'string' && origin.startsWith('http')) {
-      return origin.replace(/\/+$/, '');
+      try {
+        const parsedOrigin = new URL(origin);
+        if (ALLOWED_PUBLIC_HOSTS.has(parsedOrigin.hostname.toLowerCase())) {
+          return parsedOrigin.origin;
+        }
+      } catch {
+        // Ignore malformed Origin
+      }
     }
 
     const host = req.headers?.['x-forwarded-host'] || req.headers?.host;
     if (typeof host === 'string' && host.trim()) {
-      const proto = req.headers['x-forwarded-proto'] === 'http' ? 'http' : 'https';
-      return `${proto}://${host.trim()}`.replace(/\/+$/, '');
+      const cleanHost = host.split(',')[0].trim();
+      const hostnameOnly = cleanHost.split(':')[0].toLowerCase();
+      if (ALLOWED_PUBLIC_HOSTS.has(hostnameOnly)) {
+        const proto = hostnameOnly === 'localhost' || hostnameOnly === '127.0.0.1' ? 'http' : 'https';
+        return `${proto}://${cleanHost}`;
+      }
     }
   }
 

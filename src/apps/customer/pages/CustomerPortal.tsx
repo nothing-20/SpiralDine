@@ -136,11 +136,16 @@ export const CustomerPortal: React.FC = () => {
     if (!tenantId) return;
     setIsCallingService(true);
     try {
+      const authUser = user?.uid ? user : await ensureGuestAuth();
+      if (!authUser?.uid) {
+        throw new Error('Authentication session required.');
+      }
       const requestId = `REQ-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
       const docRef = doc(db, 'restaurants', tenantId, 'waiterRequests', requestId);
       await setDoc(docRef, {
         id: requestId,
         requestId,
+        customerId: authUser.uid,
         tableNumber: tableId ? tableId.replace(/^TBL-/i, '') : 'Bar',
         tableNum: tableId ? tableId.replace(/^TBL-/i, '') : 'Bar',
         type,

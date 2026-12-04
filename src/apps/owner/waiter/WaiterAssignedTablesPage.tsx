@@ -8,6 +8,7 @@ import { formatPrice } from '../../../utils/format';
 import { logEvent } from '../../../services/eventEngine';
 import { tableService } from '../../../shared/services/tableService';
 import { reservationService } from '../../../shared/services/reservationService';
+import { escapeHtml } from '../../../shared/utils/htmlSanitize';
 import Card from '../../../components/ui/Card/Card';
 import Badge from '../../../components/ui/Badge/Badge';
 import Button from '../../../components/ui/Button/Button';
@@ -763,7 +764,7 @@ export const WaiterAssignedTablesPage: React.FC = () => {
       printWindow.document.write(`
         <html>
           <head>
-            <title>Receipt - Table ${table.number}</title>
+            <title>Receipt - Table ${escapeHtml(table.number)}</title>
             <style>
               body { font-family: monospace; padding: 20px; text-align: left; background: #fff; color: #000; }
               .header { text-align: center; margin-bottom: 20px; }
@@ -775,20 +776,20 @@ export const WaiterAssignedTablesPage: React.FC = () => {
           <body>
             <div class="header">
               <h2>Spiral Dine</h2>
-              <p>Table: ${table.number} | Order: ${activeOrder.orderId.substring(0, 8)}</p>
-              <p>Date: ${new Date(activeOrder.createdAt).toLocaleString()}</p>
+              <p>Table: ${escapeHtml(table.number)} | Order: ${escapeHtml(activeOrder.orderId.substring(0, 8))}</p>
+              <p>Date: ${escapeHtml(new Date(activeOrder.createdAt).toLocaleString())}</p>
             </div>
             <div class="divider"></div>
             ${activeOrder.items.map((it: any) => `
               <div class="item">
-                <span>${it.name} x${it.count}</span>
-                <span>${formatPrice(it.pricePerUnit * it.count)}</span>
+                <span>${escapeHtml(it.name)} x${escapeHtml(it.count)}</span>
+                <span>${escapeHtml(formatPrice(it.pricePerUnit * it.count))}</span>
               </div>
             `).join('')}
             <div class="divider"></div>
             <div class="total">
               <span>Grand Total:</span>
-              <span>${formatPrice(activeOrder.total)}</span>
+              <span>${escapeHtml(formatPrice(activeOrder.total))}</span>
             </div>
           </body>
         </html>

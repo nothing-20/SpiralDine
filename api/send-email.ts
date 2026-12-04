@@ -1,9 +1,15 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
+  AuthError,
   handleAuthError,
+  requireAuthenticatedUser,
   requireNonAnonymousUser,
   requireSuperAdmin,
+  type VerifiedAuthContext,
 } from './_lib/authMiddleware.js';
+import { constantTimeEqual } from './_lib/firebaseAdmin.js';
+import { escapeHtml, sanitizeSafeHttpUrl } from './_lib/htmlSanitize.js';
+import { enforceRateLimit } from './_lib/rateLimiter.js';
 import { sendMailWithLogging } from './_lib/resendHelper.js';
 import {
   getWelcomeTemplate,
@@ -16,6 +22,48 @@ import {
 } from '../src/services/email/emailTemplates.js';
 
 const OFFICIAL_SUPPORT_EMAIL = 'support@spiralworld.in';
+const STAFF_DISPATCH_ROLES = new Set([
+  'owner',
+  'restaurant_owner',
+  'admin',
+  'manager',
+  'cashier',
+  'waiter',
+  'staff',
+  'reception',
+]);
+
+function assertSelfOrTenantStaffDispatch(
+  authUser: VerifiedAuthContext,
+  recipientEmail: string,
+  tenantId?: string
+): void {
+  if (authUser.isSuperAdmin || authUser.role === 'super_admin') {
+    return;
+  }
+
+  const normalizedRole = (authUser.role || '').toLowerCase();
+  if (
+    tenantId &&
+    normalizedRole &&
+    STAFF_DISPATCH_ROLES.has(normalizedRole) &&
+    authUser.tenantId === tenantId
+  ) {
+    return;
+  }
+
+  const callerEmail = (authUser.email || '').trim().toLowerCase();
+  const cleanRecipient = recipientEmail.trim().toLowerCase();
+  if (!authUser.isAnonymous && callerEmail && cleanRecipient && constantTimeEqual(callerEmail, cleanRecipient)) {
+    return;
+  }
+
+  throw new AuthError(
+    403,
+    'INSUFFICIENT_ROLE',
+    'Forbidden: You are not authorized to dispatch email to this recipient.'
+  );
+}
 
 interface EmailRequestBody {
   type?: string;
@@ -56,6 +104,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
+  if (
+    !enforceRateLimit(req, res, {
+      keyPrefix: 'send_email_post',
+      maxRequests: 20,
+      windowMs: 60_000,
+    })
+  ) {
+    return;
+  }
+
   const queryType = typeof req.query.type === 'string' ? req.query.type : undefined;
   const body = (req.body || {}) as EmailRequestBody;
   const bodyType = typeof body.type === 'string' ? body.type : undefined;
@@ -63,16 +121,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     // -----------------------------------------------------------
-    // Case 1: Welcome Email
+    // Case 1: Welcome Email (Authenticated non-anonymous user for own email or Super Admin)
     // -----------------------------------------------------------
     if (
       emailType === 'welcome' ||
       (!emailType && body.fullName && body.restaurantName && !body.invoiceId && !body.orderNumber)
     ) {
+      let authUser: VerifiedAuthContext;
+      try {
+        authUser = await requireNonAnonymousUser(req);
+      } catch (authErr: unknown) {
+        return handleAuthError(res, authErr);
+      }
+
       const { email, fullName, restaurantName, tenantId } = body;
       if (!email || !fullName) {
         return res.status(400).json({ error: 'Missing required arguments: email and fullName.' });
       }
+      try {
+        assertSelfOrTenantStaffDispatch(authUser, email, tenantId);
+      } catch (authErr: unknown) {
+        return handleAuthError(res, authErr);
+      }
+
       const templateHtml = getWelcomeTemplate({ fullName, restaurantName });
       const emailRes = await sendMailWithLogging({
         to: email.trim(),
@@ -85,9 +156,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // -----------------------------------------------------------
-    // Case 2: Invoice Email
+    // Case 2: Invoice Email (Authorized restaurant staff, own verified email, or Super Admin)
     // -----------------------------------------------------------
     if (emailType === 'invoice' || body.invoiceId) {
+      let authUser: VerifiedAuthContext;
+      try {
+        authUser = await requireAuthenticatedUser(req, {
+          allowAnonymous: false,
+          checkRevoked: true,
+          loadUserProfile: true,
+        });
+      } catch (authErr: unknown) {
+        return handleAuthError(res, authErr);
+      }
+
       const { email, customerName, invoiceId, restaurantName, verificationUrl, items, subtotal, tax, total, tenantId } = body;
       if (
         !email ||
@@ -100,11 +182,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       ) {
         return res.status(400).json({ error: 'Missing required invoice config details.' });
       }
+      try {
+        assertSelfOrTenantStaffDispatch(authUser, email, tenantId);
+      } catch (authErr: unknown) {
+        return handleAuthError(res, authErr);
+      }
+
+      const safeVerifyUrl = sanitizeSafeHttpUrl(verificationUrl);
       const invoicePayload = {
         customerName,
         invoiceId,
         restaurantName: typeof restaurantName === 'string' && restaurantName.trim() ? restaurantName.trim() : undefined,
-        verificationUrl: typeof verificationUrl === 'string' && verificationUrl.trim() ? verificationUrl.trim() : undefined,
+        verificationUrl: safeVerifyUrl,
         date: new Date().toLocaleDateString(),
         items: items.map((item) => ({
           name: String(item.name),
@@ -142,13 +231,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // -----------------------------------------------------------
-    // Case 3: Order Confirmation Email
+    // Case 3: Order Confirmation Email (Authenticated staff or verified self email)
     // -----------------------------------------------------------
     if (emailType === 'order_confirmation' || body.orderNumber) {
+      let authUser: VerifiedAuthContext;
+      try {
+        authUser = await requireNonAnonymousUser(req);
+      } catch (authErr: unknown) {
+        return handleAuthError(res, authErr);
+      }
+
       const { email, customerName, orderNumber, restaurantName, total, tenantId } = body;
       if (!email || !customerName || !orderNumber || !restaurantName || total === undefined) {
         return res.status(400).json({ error: 'Missing required order configuration details.' });
       }
+      try {
+        assertSelfOrTenantStaffDispatch(authUser, email, tenantId);
+      } catch (authErr: unknown) {
+        return handleAuthError(res, authErr);
+      }
+
       const templateHtml = getOrderConfirmationTemplate({
         customerName,
         orderNumber,
@@ -167,14 +269,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // -----------------------------------------------------------
-    // Case 4: Reservation Confirmation Email
+    // Case 4: Reservation Confirmation Email (Authenticated staff or verified self email)
     // -----------------------------------------------------------
     if (emailType === 'reservation' || body.partySize) {
+      let authUser: VerifiedAuthContext;
+      try {
+        authUser = await requireNonAnonymousUser(req);
+      } catch (authErr: unknown) {
+        return handleAuthError(res, authErr);
+      }
+
       const { email, customerName, restaurantName, date, time, partySize, tableNumber, tenantId } =
         body;
       if (!email || !customerName || !restaurantName || !date || !time || !partySize) {
         return res.status(400).json({ error: 'Missing required reservation configuration details.' });
       }
+      try {
+        assertSelfOrTenantStaffDispatch(authUser, email, tenantId);
+      } catch (authErr: unknown) {
+        return handleAuthError(res, authErr);
+      }
+
       const templateHtml = getReservationTemplate({
         customerName,
         restaurantName,
@@ -260,15 +375,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               <span class="badge">Action Required &bull; Pending Review</span>
               <h2 style="margin: 0 0 12px 0; font-size: 18px; color: #17233D;">A new restaurant registration application was submitted.</h2>
               <table class="table-info">
-                <tr><td class="label">Restaurant:</td><td class="val">${cleanRestName}</td></tr>
-                <tr><td class="label">Owner:</td><td class="val">${cleanOwnerName}</td></tr>
-                <tr><td class="label">Email:</td><td class="val">${cleanOwnerEmail}</td></tr>
-                <tr><td class="label">App ID:</td><td class="val" style="font-family: monospace;">${cleanAppId}</td></tr>
-                <tr><td class="label">Location:</td><td class="val">${cleanCountry} &bull; ${cleanCurrency}</td></tr>
-                <tr><td class="label">Time:</td><td class="val">${new Date().toUTCString()}</td></tr>
+                <tr><td class="label">Restaurant:</td><td class="val">${escapeHtml(cleanRestName)}</td></tr>
+                <tr><td class="label">Owner:</td><td class="val">${escapeHtml(cleanOwnerName)}</td></tr>
+                <tr><td class="label">Email:</td><td class="val">${escapeHtml(cleanOwnerEmail)}</td></tr>
+                <tr><td class="label">App ID:</td><td class="val" style="font-family: monospace;">${escapeHtml(cleanAppId)}</td></tr>
+                <tr><td class="label">Location:</td><td class="val">${escapeHtml(cleanCountry)} &bull; ${escapeHtml(cleanCurrency)}</td></tr>
+                <tr><td class="label">Time:</td><td class="val">${escapeHtml(new Date().toUTCString())}</td></tr>
               </table>
               <div style="text-align: center; margin-top: 24px;">
-                <a href="${portalUrl}" class="btn" target="_blank">Review Application in Super Admin Portal &rarr;</a>
+                <a href="${escapeHtml(portalUrl)}" class="btn" target="_blank">Review Application in Super Admin Portal &rarr;</a>
               </div>
             </div>
             <div class="footer">&copy; ${new Date().getFullYear()} SpiralDine Platform. All rights reserved.</div>
