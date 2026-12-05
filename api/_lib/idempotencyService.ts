@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
+import { assertValidDocId } from './docIdValidator.js';
 
 /**
  * Standard Idempotency Retention Policy: 24 Hours.
@@ -191,11 +192,13 @@ export async function checkIdempotencyInTx(
     targetTableId?: string;
   }
 ): Promise<CheckIdempotencyResult> {
+  const cleanTenantId = assertValidDocId(params.tenantId, 'tenantId');
+  const cleanIdempKey = assertValidDocId(params.idempotencyKey, 'idempotencyKey');
   const docRef = db
     .collection('restaurants')
-    .doc(params.tenantId)
+    .doc(cleanTenantId)
     .collection('idempotency')
-    .doc(params.idempotencyKey);
+    .doc(cleanIdempKey);
 
   const snap = await tx.get(docRef);
   if (!snap.exists) {
@@ -220,11 +223,13 @@ export async function checkIdempotency(
     targetTableId?: string;
   }
 ): Promise<CheckIdempotencyResult> {
+  const cleanTenantId = assertValidDocId(params.tenantId, 'tenantId');
+  const cleanIdempKey = assertValidDocId(params.idempotencyKey, 'idempotencyKey');
   const docRef = db
     .collection('restaurants')
-    .doc(params.tenantId)
+    .doc(cleanTenantId)
     .collection('idempotency')
-    .doc(params.idempotencyKey);
+    .doc(cleanIdempKey);
 
   const snap = await docRef.get();
   if (!snap.exists) {
@@ -243,11 +248,13 @@ export function saveIdempotencyInTx(
   db: Firestore,
   record: IdempotencyRecord
 ): void {
+  const cleanTenantId = assertValidDocId(record.tenantId, 'tenantId');
+  const cleanIdempKey = assertValidDocId(record.idempotencyKey, 'idempotencyKey');
   const docRef = db
     .collection('restaurants')
-    .doc(record.tenantId)
+    .doc(cleanTenantId)
     .collection('idempotency')
-    .doc(record.idempotencyKey);
+    .doc(cleanIdempKey);
 
   tx.set(docRef, record);
 }
@@ -259,11 +266,13 @@ export async function saveIdempotency(
   db: Firestore,
   record: IdempotencyRecord
 ): Promise<void> {
+  const cleanTenantId = assertValidDocId(record.tenantId, 'tenantId');
+  const cleanIdempKey = assertValidDocId(record.idempotencyKey, 'idempotencyKey');
   const docRef = db
     .collection('restaurants')
-    .doc(record.tenantId)
+    .doc(cleanTenantId)
     .collection('idempotency')
-    .doc(record.idempotencyKey);
+    .doc(cleanIdempKey);
 
   await docRef.set(record);
 }

@@ -13,6 +13,7 @@ import {
   MutationError,
 } from '../../_lib/tableMutationHelper.js';
 import { getAdminDb } from '../../_lib/firebaseAdmin.js';
+import { assertValidDocId, isValidDocId, DocumentIdValidationError } from '../../_lib/docIdValidator.js';
 import type { Firestore } from 'firebase-admin/firestore';
 
 export interface TransferTableDependencies {
@@ -41,10 +42,24 @@ export default async function handleTransferTable(
 
   try {
     const body = req.body || {};
-    const tableId = (typeof body.tableId === 'string' ? body.tableId.trim() : '') ||
-      (typeof req.query.tableId === 'string' ? req.query.tableId.trim() : '');
+    const rawTableId = body.tableId !== undefined ? body.tableId : req.query.tableId;
+    const rawDestWaiterId = body.destinationWaiterId;
 
-    const destinationWaiterId = typeof body.destinationWaiterId === 'string' ? body.destinationWaiterId.trim() : '';
+    let tableId: string;
+    let destinationWaiterId: string;
+    try {
+      tableId = assertValidDocId(rawTableId, 'tableId');
+      destinationWaiterId = assertValidDocId(rawDestWaiterId, 'destinationWaiterId');
+      if (req.query.tenantId !== undefined && req.query.tenantId !== '') {
+        assertValidDocId(req.query.tenantId, 'tenantId');
+      }
+    } catch (idErr) {
+      if (idErr instanceof DocumentIdValidationError) {
+        throw new MutationError('INVALID_DOCUMENT_ID', idErr.message, 400);
+      }
+      throw idErr;
+    }
+
     const transferReason = typeof body.transferReason === 'string' ? body.transferReason.trim() : 'Shift handover';
     const expectedVersion = typeof body.expectedVersion === 'number' ? body.expectedVersion : undefined;
     const idempotencyKey = (typeof body.idempotencyKey === 'string' ? body.idempotencyKey.trim() : '') ||
@@ -61,10 +76,6 @@ export default async function handleTransferTable(
       },
       deps?.authDeps
     );
-
-    if (!destinationWaiterId) {
-      throw new MutationError('MISSING_DESTINATION_WAITER', 'Missing required parameter: destinationWaiterId.', 400);
-    }
 
     const db = deps?.db ?? getAdminDb();
 
@@ -132,7 +143,7 @@ export default async function handleTransferTable(
           const activeOrderId = (tableData.activeOrderId as string)?.trim() ||
             (tableData.currentOrderId as string)?.trim() || null;
 
-          if (activeOrderId) {
+          if (activeOrderId && isValidDocId(activeOrderId)) {
             const orderRef = db
               .collection('restaurants')
               .doc(ctx.tenantId)

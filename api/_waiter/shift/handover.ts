@@ -7,6 +7,7 @@ import {
   type VerifiedWaiterContext,
 } from '../../_lib/waiterAuthMiddleware.js';
 import type { AuthDependencies } from '../../_lib/authMiddleware.js';
+import { isValidDocId, validateDocIdOrSend400 } from '../../_lib/docIdValidator.js';
 
 export interface ShiftHandoverDependencies {
   authDeps?: AuthDependencies;
@@ -37,6 +38,11 @@ export default async function handleShiftHandover(
   try {
     const firestore = deps?.db || adminDb;
     const body = req.body || {};
+
+    if (body.tenantId !== undefined && body.tenantId !== null && body.tenantId !== '' && !validateDocIdOrSend400(res, body.tenantId, 'tenantId')) return;
+    if (body.branchId !== undefined && body.branchId !== null && body.branchId !== '' && !validateDocIdOrSend400(res, body.branchId, 'branchId')) return;
+    if (body.handoverId !== undefined && body.handoverId !== null && body.handoverId !== '' && !validateDocIdOrSend400(res, body.handoverId, 'handoverId')) return;
+    if (body.targetStaffId !== undefined && body.targetStaffId !== null && body.targetStaffId !== '' && !validateDocIdOrSend400(res, body.targetStaffId, 'targetStaffId')) return;
 
     const targetTenantId = typeof body.tenantId === 'string' ? body.tenantId.trim() : undefined;
     const targetBranchId = typeof body.branchId === 'string' ? body.branchId.trim() : undefined;
@@ -218,6 +224,7 @@ export default async function handleShiftHandover(
       // ACCEPT_HANDOVER: Reassign all tables to accepting waiter
       const tableIds = Array.isArray(data.tableIds) ? data.tableIds : [];
       for (const tId of tableIds) {
+        if (!isValidDocId(tId)) continue;
         try {
           const tRef = firestore.collection(`restaurants/${tenantId}/tables`).doc(tId);
           await tRef.update({

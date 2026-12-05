@@ -1,7 +1,9 @@
 import type { VercelResponse } from '@vercel/node';
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
 import crypto from 'node:crypto';
+import { assertValidDocId, DocumentIdValidationError } from './docIdValidator.js';
 import { getAdminDb } from './firebaseAdmin.js';
+import { sendInternalErrorResponse } from './errorResponse.js';
 import {
   computePayloadHash,
   checkIdempotencyInTx,
@@ -83,8 +85,21 @@ export async function executeTableMutation<TResponse extends Record<string, unkn
     throw new MutationError('INVALID_TABLE_ID', 'Missing or invalid tableId parameter.', 400);
   }
 
-  const cleanTableId = tableId.trim();
-  const cleanIdempKey = idempotencyKey?.trim() || null;
+  let cleanTableId: string;
+  let cleanTenantId: string;
+  let cleanIdempKey: string | null = null;
+  try {
+    cleanTableId = assertValidDocId(tableId.trim(), 'tableId');
+    cleanTenantId = assertValidDocId(ctx.tenantId, 'tenantId');
+    if (idempotencyKey && idempotencyKey.trim().length > 0) {
+      cleanIdempKey = assertValidDocId(idempotencyKey.trim(), 'idempotencyKey');
+    }
+  } catch (err) {
+    if (err instanceof DocumentIdValidationError) {
+      throw new MutationError('INVALID_DOCUMENT_ID', err.message, 400);
+    }
+    throw err;
+  }
 
   // Validate expectedVersion if provided: must be a positive integer
   if (expectedVersion !== undefined && expectedVersion !== null) {
@@ -108,7 +123,7 @@ export async function executeTableMutation<TResponse extends Record<string, unkn
 
   const tableRef = db
     .collection('restaurants')
-    .doc(ctx.tenantId)
+    .doc(cleanTenantId)
     .collection('tables')
     .doc(cleanTableId);
 
@@ -323,7 +338,7 @@ export function handleMutationError(res: VercelResponse, err: unknown): VercelRe
     return handleWaiterAuthError(res, err);
   }
 
-  if (typeof (err as any)?.statusCode === 'number' && (err as any).statusCode >= 400 && (err as any).statusCode < 600) {
+  if (typeof (err as any)?.statusCode === 'number' && (err as any).statusCode >= 400 && (err as any).statusCode < 500) {
     const status = (err as any).statusCode;
     return res.status(status).json({
       success: false,
@@ -335,13 +350,16 @@ export function handleMutationError(res: VercelResponse, err: unknown): VercelRe
     });
   }
 
-  const message = err instanceof Error ? err.message : 'Table mutation failed.';
-  console.error('[TableMutation] Unexpected error:', err);
-  return res.status(500).json({
-    success: false,
-    error: message,
-    code: 'MUTATION_INTERNAL_ERROR',
-    statusCode: 500,
-    timestamp,
-  });
+  return sendInternalErrorResponse(
+    res,
+    '[TableMutation] Unexpected error',
+    err,
+    'Unable to complete table operation right now. Please try again shortly.',
+    'MUTATION_INTERNAL_ERROR',
+    {
+      success: false,
+      statusCode: 500,
+      timestamp,
+    }
+  );
 }

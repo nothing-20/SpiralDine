@@ -5,6 +5,7 @@ import {
   requireTenantAccess,
   type VerifiedAuthContext,
 } from '../../../../_lib/authMiddleware.js';
+import { validateDocIdOrSend400 } from '../../../../_lib/docIdValidator.js';
 import {
   validateItemStatusTransition,
   calculateDerivedOrderStatus,
@@ -47,24 +48,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method Not Allowed. Only PATCH is permitted.' });
   }
 
-  const orderId = String(req.query.id || '').trim();
-  const targetItemId = String(req.query.itemId || '').trim();
   const body = (req.body || {}) as StatusUpdateBody;
-  const tenantId = typeof body.tenantId === 'string' ? body.tenantId.trim() : '';
   const requestedStatus = typeof body.status === 'string' ? body.status.trim() : '';
   const ifMatchStatus = typeof body.ifMatchStatus === 'string' ? body.ifMatchStatus.trim() : undefined;
 
-  if (!orderId) {
-    return res.status(400).json({ error: 'Missing required route parameter: order id.' });
-  }
+  const orderId = validateDocIdOrSend400(res, req.query.id, 'orderId');
+  if (!orderId) return;
 
-  if (!targetItemId) {
-    return res.status(400).json({ error: 'Missing required route parameter: itemId / orderItemId.' });
-  }
+  const targetItemId = validateDocIdOrSend400(res, req.query.itemId, 'itemId');
+  if (!targetItemId) return;
 
-  if (!tenantId) {
-    return res.status(400).json({ error: 'Missing required body field: tenantId is required.' });
-  }
+  const tenantId = validateDocIdOrSend400(res, body.tenantId, 'tenantId');
+  if (!tenantId) return;
 
   if (!requestedStatus) {
     return res.status(400).json({ error: 'Missing required body field: status is required.' });

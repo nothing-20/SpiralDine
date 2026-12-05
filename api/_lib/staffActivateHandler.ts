@@ -10,6 +10,7 @@ import {
   requireAuthenticatedUser,
 } from './authMiddleware.js';
 import { enforceRateLimit } from './rateLimiter.js';
+import { sendInternalErrorResponse } from './errorResponse.js';
 
 const ALLOWED_STAFF_ROLES = new Set([
   'waiter',
@@ -330,8 +331,11 @@ export async function handleStaffActivate(req: VercelRequest, res: VercelRespons
     if (err instanceof AuthError || err instanceof FirebaseAdminInitError) {
       return handleAuthError(res, err);
     }
-    const message = err instanceof Error ? err.message : 'Unable to complete staff activation.';
-    console.error('[api/staff/activate POST] Error:', err);
-    return res.status(500).json({ error: message });
+    return sendInternalErrorResponse(
+      res,
+      '[api/staff/activate POST] Error',
+      err,
+      'Unable to complete staff activation.'
+    );
   }
 }

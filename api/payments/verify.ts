@@ -6,6 +6,8 @@ import { PaymentFactory } from '../_lib/payments/paymentFactory.js';
 import { authorizePaymentActor } from '../_lib/payments/paymentAuthorization.js';
 import { serverBillingService } from '../_lib/payments/serverBillingService.js';
 import { handleReservationAvailability } from '../_lib/reservationAvailability.js';
+import { validateDocIdOrSend400 } from '../_lib/docIdValidator.js';
+import { sendInternalErrorResponse } from '../_lib/errorResponse.js';
 import type { IBill } from '../../src/shared/domain/billing/types';
 
 interface VerifyBody {
@@ -200,8 +202,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       cancelled,
     } = (req.body || {}) as VerifyBody;
 
-    const tenantId = typeof rawTenantId === 'string' ? rawTenantId.trim() : '';
-    const orderId = typeof rawOrderId === 'string' ? rawOrderId.trim() : '';
     const cleanIncomingProviderOrderId =
       typeof incomingProviderOrderId === 'string' ? incomingProviderOrderId.trim() : '';
     const cleanRazorpayOrderId =
@@ -218,21 +218,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    const providerOrderId = cleanIncomingProviderOrderId || cleanRazorpayOrderId;
+    const rawProviderOrderId = cleanIncomingProviderOrderId || cleanRazorpayOrderId;
 
-    if (!tenantId || !orderId || !providerOrderId) {
-      return res
-        .status(400)
-        .json({ error: 'tenantId, orderId, and providerOrderId are required.' });
-    }
+    const tenantId = validateDocIdOrSend400(res, rawTenantId, 'tenantId');
+    if (!tenantId) return;
+
+    const orderId = validateDocIdOrSend400(res, rawOrderId, 'orderId');
+    if (!orderId) return;
+
+    const providerOrderId = validateDocIdOrSend400(res, rawProviderOrderId, 'providerOrderId');
+    if (!providerOrderId) return;
 
     const cleanIncomingBillId =
       typeof incomingBillId === 'string' && incomingBillId.trim() ? incomingBillId.trim() : '';
+    if (incomingBillId !== undefined && incomingBillId !== null && incomingBillId !== '') {
+      if (!validateDocIdOrSend400(res, cleanIncomingBillId, 'billId')) return;
+    }
     const billId =
       cleanIncomingBillId ||
       (orderId.toUpperCase().startsWith('BILL-')
         ? orderId.toUpperCase()
         : `BILL-${orderId.toUpperCase()}`);
+    if (!validateDocIdOrSend400(res, billId, 'billId')) return;
 
     // 1. Fetch Authoritative Bill via Admin SDK
     const billRef = adminDb.collection('restaurants').doc(tenantId).collection('bills').doc(billId);
@@ -421,10 +428,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (err instanceof AuthError || err instanceof FirebaseAdminInitError) {
       return handleAuthError(res, err);
     }
-    const message = err instanceof Error ? err.message : 'Payment verification failed.';
-    console.error('[API /payments/verify] Error:', err);
-    return res.status(500).json({
-      error: message,
-    });
+    return sendInternalErrorResponse(
+      res,
+      '[API /payments/verify] Error',
+      err,
+      'Unable to verify payment right now. Please try again shortly.'
+    );
   }
 }

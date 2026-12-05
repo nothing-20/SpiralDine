@@ -12,6 +12,7 @@ import {
   canonicalizeWaiterRole,
   resolveBranchAuthorization,
 } from '../_lib/waiterAuthMiddleware.js';
+import { validateDocIdOrSend400 } from '../_lib/docIdValidator.js';
 
 const AUTHORIZED_CRM_ROLES = new Set([
   'owner',
@@ -123,6 +124,13 @@ export default async function handler(
       error: `Forbidden: Role '${authUser.role || 'unassigned'}' is not authorized to access tenant CRM.`,
       code: 'INSUFFICIENT_ROLE',
     });
+  }
+
+  if (req.query.tenantId !== undefined && req.query.tenantId !== '') {
+    if (!validateDocIdOrSend400(res, req.query.tenantId, 'tenantId')) return;
+  }
+  if (req.query.branchId !== undefined && req.query.branchId !== '') {
+    if (!validateDocIdOrSend400(res, req.query.branchId, 'branchId')) return;
   }
 
   const queryTenant = typeof req.query.tenantId === 'string' ? req.query.tenantId.trim() : '';

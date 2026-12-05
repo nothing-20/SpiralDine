@@ -46,6 +46,7 @@ export interface VerifiedAuthContext {
   isSuperAdmin: boolean;
   userStatus: string | null;
   decodedToken: DecodedIdToken;
+  userDoc?: Record<string, unknown> | null;
 }
 
 export interface VerifyAuthOptions {
@@ -380,6 +381,7 @@ export async function verifyRequestAuth(
     isSuperAdmin,
     userStatus: dbStatus,
     decodedToken: decoded,
+    userDoc: loadUserProfile ? userDoc : undefined,
   };
 }
 
@@ -472,7 +474,7 @@ export async function requireTenantAccess(
     deps
   );
 
-  if (options.allowSuperAdmin !== false && ctx.isSuperAdmin) {
+  if (options.allowSuperAdmin !== false && ctx.isSuperAdmin && ctx.role === 'super_admin') {
     return ctx;
   }
 

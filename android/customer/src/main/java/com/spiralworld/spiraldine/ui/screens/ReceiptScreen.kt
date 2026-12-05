@@ -154,7 +154,11 @@ fun ReceiptScreen(
         try {
             val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
             if (printManager != null) {
-                val webView = WebView(context)
+                val webView = WebView(context).apply {
+                    settings.javaScriptEnabled = false
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                }
                 val html = generatePrintableHtml(order, restaurantName, restaurantAddress, billId, paymentStatusLabel, paymentMethodLabel, tableLabel)
                 webView.webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView?, url: String?) {
@@ -618,7 +622,25 @@ private fun generateReceiptQrBitmap(content: String, sizePx: Int = 360): Bitmap?
     }
 }
 
-private fun generatePrintableHtml(
+internal object ReceiptHtmlEscaper {
+    fun escapeHtml(input: String): String {
+        if (input.isEmpty()) return input
+        val sb = StringBuilder(input.length + 16)
+        for (ch in input) {
+            when (ch) {
+                '&' -> sb.append("&amp;")
+                '<' -> sb.append("&lt;")
+                '>' -> sb.append("&gt;")
+                '"' -> sb.append("&quot;")
+                '\'' -> sb.append("&#x27;")
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+}
+
+internal fun generatePrintableHtml(
     order: OrderRecord,
     restaurantName: String,
     restaurantAddress: String,
@@ -627,21 +649,40 @@ private fun generatePrintableHtml(
     paymentMethod: String,
     tableLabel: String
 ): String {
+    val esc = ReceiptHtmlEscaper::escapeHtml
+    val safeOrderId = esc(order.orderId)
+    val safeRestaurantName = esc(restaurantName)
+    val safeRestaurantAddress = esc(restaurantAddress)
+    val safeBillId = esc(billId)
+    val safeTableLabel = esc(tableLabel)
+    val safeStatus = esc(order.status)
+    val safePaymentStatus = esc(paymentStatus)
+    val safePaymentMethod = esc(paymentMethod)
+    val safeCreatedAt = esc(order.createdAt)
+
     val itemsHtml = order.items.joinToString("") {
+        val safeItemName = esc(it.name)
+        val safeLinePrice = esc(CurrencyFormatter.formatPrice(it.pricePerUnit * it.count))
         """
         <tr>
-            <td style="padding: 6px 0; border-bottom: 1px solid #eee;">${it.name} x ${it.count}</td>
-            <td style="padding: 6px 0; border-bottom: 1px solid #eee; text-align: right; font-family: monospace;">${CurrencyFormatter.formatPrice(it.pricePerUnit * it.count)}</td>
+            <td style="padding: 6px 0; border-bottom: 1px solid #eee;">$safeItemName x ${it.count}</td>
+            <td style="padding: 6px 0; border-bottom: 1px solid #eee; text-align: right; font-family: monospace;">$safeLinePrice</td>
         </tr>
         """.trimIndent()
     }
+
+    val safeSubtotal = esc(CurrencyFormatter.formatPrice(order.subtotal))
+    val safeDiscount = esc(CurrencyFormatter.formatPrice(order.discount))
+    val safeTax = esc(CurrencyFormatter.formatPrice(order.tax))
+    val safeServiceCharge = esc(CurrencyFormatter.formatPrice(order.serviceCharge))
+    val safeTotal = esc(CurrencyFormatter.formatPrice(order.total))
 
     return """
     <!DOCTYPE html>
     <html>
     <head>
         <meta charset="utf-8">
-        <title>Receipt #${order.orderId}</title>
+        <title>Receipt #$safeOrderId</title>
         <style>
             body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 20px; color: #202124; }
             .header { text-align: center; margin-bottom: 20px; }
@@ -657,14 +698,14 @@ private fun generatePrintableHtml(
     </head>
     <body>
         <div class="header">
-            <h1 class="restaurant-name">$restaurantName</h1>
-            <div class="address">$restaurantAddress</div>
+            <h1 class="restaurant-name">$safeRestaurantName</h1>
+            <div class="address">$safeRestaurantAddress</div>
             <div style="margin-top: 8px; font-size: 12px; font-weight: bold;">OFFICIAL ORDER RECEIPT</div>
         </div>
         <table class="meta-table">
-            <tr><td><strong>Order ID:</strong> #${order.orderId}</td><td style="text-align: right;"><strong>Bill ID:</strong> $billId</td></tr>
-            <tr><td><strong>Context:</strong> $tableLabel</td><td style="text-align: right;"><strong>Status:</strong> ${order.status} ($paymentStatus)</td></tr>
-            <tr><td><strong>Date:</strong> ${order.createdAt}</td><td style="text-align: right;"><strong>Payment:</strong> $paymentMethod</td></tr>
+            <tr><td><strong>Order ID:</strong> #$safeOrderId</td><td style="text-align: right;"><strong>Bill ID:</strong> $safeBillId</td></tr>
+            <tr><td><strong>Context:</strong> $safeTableLabel</td><td style="text-align: right;"><strong>Status:</strong> $safeStatus ($safePaymentStatus)</td></tr>
+            <tr><td><strong>Date:</strong> $safeCreatedAt</td><td style="text-align: right;"><strong>Payment:</strong> $safePaymentMethod</td></tr>
         </table>
         <hr style="border: 0; border-top: 1px solid #E5DCD5; margin-bottom: 12px;">
         <table class="items-table">
@@ -679,11 +720,11 @@ private fun generatePrintableHtml(
             </tbody>
         </table>
         <table class="totals-table">
-            <tr><td>Subtotal:</td><td style="text-align: right; font-family: monospace;">${CurrencyFormatter.formatPrice(order.subtotal)}</td></tr>
-            ${if (order.discount > 0) "<tr><td>Discount:</td><td style='text-align: right; font-family: monospace;'>-${CurrencyFormatter.formatPrice(order.discount)}</td></tr>" else ""}
-            <tr><td>Taxes & GST:</td><td style="text-align: right; font-family: monospace;">${CurrencyFormatter.formatPrice(order.tax)}</td></tr>
-            <tr><td>Service Charge:</td><td style="text-align: right; font-family: monospace;">${CurrencyFormatter.formatPrice(order.serviceCharge)}</td></tr>
-            <tr class="grand-total"><td>Grand Total:</td><td style="text-align: right; font-family: monospace;">${CurrencyFormatter.formatPrice(order.total)}</td></tr>
+            <tr><td>Subtotal:</td><td style="text-align: right; font-family: monospace;">$safeSubtotal</td></tr>
+            ${if (order.discount > 0) "<tr><td>Discount:</td><td style='text-align: right; font-family: monospace;'>-$safeDiscount</td></tr>" else ""}
+            <tr><td>Taxes & GST:</td><td style="text-align: right; font-family: monospace;">$safeTax</td></tr>
+            <tr><td>Service Charge:</td><td style="text-align: right; font-family: monospace;">$safeServiceCharge</td></tr>
+            <tr class="grand-total"><td>Grand Total:</td><td style="text-align: right; font-family: monospace;">$safeTotal</td></tr>
         </table>
         <div style="text-align: center; margin-top: 24px; font-size: 10px; color: #756B64;">
             Thank you for dining with us! Powered by SpiralDine.

@@ -9,6 +9,8 @@ import {
   calculateMembershipDiscount,
   resolveEligibleSpecialBenefit,
 } from '../_lib/specialBenefitsService.js';
+import { validateDocIdOrSend400 } from '../_lib/docIdValidator.js';
+import { sendInternalErrorResponse } from '../_lib/errorResponse.js';
 
 /**
  * /api/special-benefits/eligibility
@@ -54,8 +56,28 @@ export default async function handler(
 
   try {
     const body = req.body || {};
-    const tenantId = typeof body.tenantId === 'string' ? body.tenantId.trim() : '';
-    const subtotal = typeof body.subtotal === 'number' && body.subtotal > 0 ? body.subtotal : 0;
+    let tenantId = '';
+    if (body.tenantId !== undefined && body.tenantId !== null && body.tenantId !== '') {
+      const validTenantId = validateDocIdOrSend400(res, body.tenantId, 'tenantId');
+      if (!validTenantId) return;
+      tenantId = validTenantId;
+    }
+    const MAX_ELIGIBILITY_SUBTOTAL = 10_000_000;
+    let subtotal = 0;
+    if (body.subtotal !== undefined && body.subtotal !== null) {
+      if (
+        typeof body.subtotal !== 'number' ||
+        !Number.isFinite(body.subtotal) ||
+        body.subtotal < 0 ||
+        body.subtotal > MAX_ELIGIBILITY_SUBTOTAL
+      ) {
+        return res.status(400).json({
+          error: `Invalid subtotal: must be a finite number between 0 and ${MAX_ELIGIBILITY_SUBTOTAL}.`,
+          code: 'INVALID_SUBTOTAL',
+        });
+      }
+      subtotal = body.subtotal;
+    }
 
     // Resolve verified phone and cryptographically verified email from decoded token only
     const phone =
@@ -97,11 +119,14 @@ export default async function handler(
       maxDiscountPerOrder: benefit.maxDiscountPerOrder || null,
     });
   } catch (error: unknown) {
-    console.error('[SpecialBenefitsEligibility] Error:', error);
     if (error instanceof AuthError) {
       return handleAuthError(res, error);
     }
-    const message = error instanceof Error ? error.message : 'Internal server error';
-    return res.status(500).json({ error: message });
+    return sendInternalErrorResponse(
+      res,
+      '[SpecialBenefitsEligibility] Error',
+      error,
+      'Unable to check special benefit eligibility right now.'
+    );
   }
 }

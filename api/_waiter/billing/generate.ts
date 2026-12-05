@@ -1,8 +1,14 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { Firestore } from 'firebase-admin/firestore';
 import { adminDb, FirebaseAdminInitError, deepSanitize } from '../../_lib/firebaseAdmin.js';
-import { AuthError, handleAuthError, requireAuthenticatedUser, normalizeRole, type AuthDependencies } from '../../_lib/authMiddleware.js';
-import { resolveBranchAuthorization } from '../../_lib/waiterAuthMiddleware.js';
+import { AuthError, handleAuthError, type AuthDependencies } from '../../_lib/authMiddleware.js';
+import { requireBillingAccess, assertBillingRecordScope } from '../../_lib/billingAuth.js';
+import {
+  assertValidDocId,
+  DocumentIdValidationError,
+  validateTableNumberInput,
+} from '../../_lib/docIdValidator.js';
+import { sendInternalErrorResponse } from '../../_lib/errorResponse.js';
 import type { IBill } from '../../../src/shared/domain/billing/types';
 
 export function getCanonicalBillId(orderId: string): string {
@@ -18,17 +24,6 @@ interface GenerateBillBody {
   sessionId?: unknown;
   orderId?: unknown;
 }
-
-const AUTHORIZED_BILLING_ROLES = new Set([
-  'waiter',
-  'captain',
-  'cashier',
-  'manager',
-  'owner',
-  'restaurant_owner',
-  'admin',
-  'super_admin',
-]);
 
 export default async function handler(
   req: VercelRequest,
@@ -47,55 +42,43 @@ export default async function handler(
   }
 
   try {
-    const authUser = await requireAuthenticatedUser(
-      req,
-      {
-        allowAnonymous: false,
-        checkRevoked: true,
-        loadUserProfile: true,
-      },
-      authDeps
-    );
-
     const body = (req.body || {}) as GenerateBillBody;
-    const cleanTenantId = typeof body.tenantId === 'string' ? body.tenantId.trim() : '';
-    const cleanBranchId = typeof body.branchId === 'string' ? body.branchId.trim() : '';
-    const cleanTableId = typeof body.tableId === 'string' ? body.tableId.trim() : '';
-    const cleanTableNumber = typeof body.tableNumber === 'string' ? body.tableNumber.trim() : '';
-    const cleanSessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
-    const cleanOrderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
+    const rawTenantId = typeof body.tenantId === 'string' ? body.tenantId.trim() : body.tenantId;
+    const rawBranchId = typeof body.branchId === 'string' ? body.branchId.trim() : body.branchId;
+    const rawTableId = typeof body.tableId === 'string' ? body.tableId.trim() : body.tableId;
+    const rawSessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : body.sessionId;
+    const rawOrderId = typeof body.orderId === 'string' ? body.orderId.trim() : body.orderId;
 
-    if (!cleanTenantId) {
+    if (rawTenantId === undefined || rawTenantId === null || rawTenantId === '') {
       return res.status(400).json({ error: 'tenantId is required.' });
     }
 
-    // Role & branch authorization check
-    const userRole = normalizeRole(authUser.role);
-    if (!userRole || !AUTHORIZED_BILLING_ROLES.has(userRole)) {
-      return res.status(403).json({
-        error: `Forbidden: Role '${authUser.role || 'unassigned'}' cannot generate bills.`,
-        code: 'INSUFFICIENT_ROLE_FOR_BILLING',
-      });
+    const cleanTenantId = assertValidDocId(rawTenantId, 'tenantId');
+    const cleanBranchId = rawBranchId !== undefined && rawBranchId !== null && rawBranchId !== ''
+      ? assertValidDocId(rawBranchId, 'branchId')
+      : '';
+    const cleanTableId = rawTableId !== undefined && rawTableId !== null && rawTableId !== ''
+      ? assertValidDocId(rawTableId, 'tableId')
+      : '';
+    const cleanSessionId = rawSessionId !== undefined && rawSessionId !== null && rawSessionId !== ''
+      ? assertValidDocId(rawSessionId, 'sessionId')
+      : '';
+    const cleanOrderId = rawOrderId !== undefined && rawOrderId !== null && rawOrderId !== ''
+      ? assertValidDocId(rawOrderId, 'orderId')
+      : '';
+
+    let cleanTableNumber = '';
+    if (body.tableNumber !== undefined && body.tableNumber !== null && body.tableNumber !== '') {
+      const tblParsed = validateTableNumberInput(body.tableNumber);
+      if (!tblParsed.ok) {
+        return res.status(400).json({ error: tblParsed.error, code: 'INVALID_DOCUMENT_ID' });
+      }
+      cleanTableNumber = tblParsed.cleanTableNum;
     }
 
-    if (userRole !== 'super_admin' && authUser.tenantId && authUser.tenantId !== cleanTenantId) {
-      return res.status(403).json({
-        error: 'Forbidden: Cross-tenant billing access is prohibited.',
-        code: 'TENANT_MISMATCH',
-      });
-    }
-
-    const branchAuth = resolveBranchAuthorization(
-      { branchId: authUser.branchId },
-      cleanBranchId || 'main',
-      userRole
-    );
-    if (!branchAuth.isAuthorized) {
-      return res.status(403).json({
-        error: `Forbidden: Staff not authorized for branch '${cleanBranchId}'.`,
-        code: 'BRANCH_ACCESS_DENIED',
-      });
-    }
+    // Enforce strict tenant, role, and branch authorization BEFORE accessing restaurant docs
+    const billingCtx = await requireBillingAccess(req, cleanTenantId, cleanBranchId || undefined, authDeps);
+    const { authUser } = billingCtx;
 
     const restaurantRef = firestore.collection('restaurants').doc(cleanTenantId);
     const restaurantSnap = await restaurantRef.get();
@@ -140,11 +123,15 @@ export default async function handler(
       });
     }
 
-    // Sort chronologically
+    // Sort chronologically and verify tenant/branch scope on matched orders
+    targetOrders = targetOrders.filter((ord) => {
+      assertBillingRecordScope(billingCtx, cleanTenantId, ord, 'order');
+      return true;
+    });
     targetOrders.sort((a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime());
     const primaryOrder = targetOrders[0];
     const authoritativeOrderId = primaryOrder.primaryOrderId || primaryOrder.orderId;
-    const canonicalBillId = getCanonicalBillId(authoritativeOrderId);
+    const canonicalBillId = assertValidDocId(getCanonicalBillId(String(authoritativeOrderId || '')), 'billId');
 
     // Consolidate billable items in integer minor units
     const billItems: Array<{
@@ -206,6 +193,7 @@ export default async function handler(
 
     if (existingBillSnap.exists) {
       const existing = existingBillSnap.data() as IBill;
+      assertBillingRecordScope(billingCtx, cleanTenantId, existing as unknown as Record<string, unknown>, 'bill');
       if (existing.paymentStatus === 'paid') {
         return res.status(200).json({
           success: true,
@@ -275,11 +263,19 @@ export default async function handler(
       alreadySettled: false,
     });
   } catch (err: unknown) {
+    if (err instanceof DocumentIdValidationError) {
+      return res.status(400).json({ error: err.message, code: err.code });
+    }
     if (err instanceof AuthError || err instanceof FirebaseAdminInitError) {
       return handleAuthError(res, err);
     }
-    const message = err instanceof Error ? err.message : 'Bill generation failed.';
-    console.error('[API /api/waiter/billing/generate] Error:', err);
-    return res.status(400).json({ success: false, error: message });
+    return sendInternalErrorResponse(
+      res,
+      '[API /api/waiter/billing/generate] Error',
+      err,
+      'Unable to generate bill right now. Please try again shortly.',
+      'BILL_GENERATE_INTERNAL_ERROR',
+      { success: false }
+    );
   }
 }

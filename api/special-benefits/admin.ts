@@ -12,16 +12,104 @@ import {
   handleAuthError,
   requireSuperAdmin,
   AuthError,
+  type AuthDependencies,
 } from '../_lib/authMiddleware.js';
 import {
   normalizeMemberEmail,
   normalizeMemberPhone,
 } from '../_lib/specialBenefitsService.js';
+import { assertValidDocId, DocumentIdValidationError, validateDocIdOrSend400 } from '../_lib/docIdValidator.js';
+import { sendInternalErrorResponse } from '../_lib/errorResponse.js';
 import handleEligibility from './_eligibility.js';
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+class BenefitValidationError extends Error {
+  readonly code: string;
+  constructor(message: string, code = 'INVALID_BENEFIT_INPUT') {
+    super(message);
+    this.name = 'BenefitValidationError';
+    this.code = code;
+  }
+}
+
+function parseOptionalIsoDate(raw: unknown, fieldName: string): string | undefined {
+  if (raw === undefined || raw === null || raw === '') {
+    return undefined;
+  }
+  if (typeof raw !== 'string') {
+    throw new BenefitValidationError(`Invalid ${fieldName}: expected a valid date string.`, 'INVALID_DATE');
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  if (trimmed.length > 64) {
+    throw new BenefitValidationError(`Invalid ${fieldName}: date string is too long.`, 'INVALID_DATE');
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new BenefitValidationError(`Invalid ${fieldName}: '${trimmed}' is not a valid date.`, 'INVALID_DATE');
+  }
+  const year = parsed.getUTCFullYear();
+  if (year < 1970 || year > 2100) {
+    throw new BenefitValidationError(`Invalid ${fieldName}: year must be between 1970 and 2100.`, 'INVALID_DATE');
+  }
+  return parsed.toISOString();
+}
+
+function parseOptionalPositiveInt(raw: unknown, fieldName: string, max: number): number | null {
+  if (raw === undefined || raw === null || raw === '') {
+    return null;
+  }
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 1 || raw > max) {
+    throw new BenefitValidationError(
+      `Invalid ${fieldName}: expected a finite positive number between 1 and ${max}.`,
+      'INVALID_NUMERIC_BOUND'
+    );
+  }
+  return Math.round(raw);
+}
+
+function parseBoundedNumber(
+  raw: unknown,
+  fieldName: string,
+  min: number,
+  max: number,
+  defaultValue: number
+): number {
+  if (raw === undefined || raw === null) {
+    return defaultValue;
+  }
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < min || raw > max) {
+    throw new BenefitValidationError(
+      `Invalid ${fieldName}: expected a finite number between ${min} and ${max}.`,
+      'INVALID_NUMERIC_BOUND'
+    );
+  }
+  return Math.round(raw);
+}
+
+function parseApplicableTenants(raw: unknown): string[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new BenefitValidationError(
+      'Please select at least one restaurant when scope is restricted to selected restaurants.',
+      'INVALID_TENANT_SCOPE'
+    );
+  }
+  if (raw.length > 500) {
+    throw new BenefitValidationError('applicableTenantIds cannot exceed 500 entries.', 'INVALID_TENANT_SCOPE');
+  }
+  return raw.map((t) => assertValidDocId(typeof t === 'string' ? t.trim() : t, 'tenantId'));
+}
+
+export default async function handler(
+  req: VercelRequest,
+  res: VercelResponse,
+  deps?: { db?: any; authDeps?: AuthDependencies }
+) {
+  const firestore = deps?.db || adminDb;
+
   if (req.query.action === 'eligibility' || req.url?.includes('/special-benefits/eligibility')) {
-    return handleEligibility(req, res);
+    return handleEligibility(req, res, deps?.authDeps ? { authDeps: deps.authDeps } : undefined);
   }
 
   if (req.method === 'OPTIONS') {
@@ -30,7 +118,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   let adminCtx;
   try {
-    adminCtx = await requireSuperAdmin(req);
+    adminCtx = await requireSuperAdmin(req, deps?.authDeps);
   } catch (authErr) {
     return handleAuthError(res, authErr);
   }
@@ -40,10 +128,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // GET: List all benefits or retrieve a single benefit with redemptions
     // -------------------------------------------------------------------------
     if (req.method === 'GET') {
-      const benefitId = typeof req.query.id === 'string' ? req.query.id.trim() : null;
-
-      if (benefitId) {
-        const docSnap = await adminDb.collection('specialBenefits').doc(benefitId).get();
+      if (req.query.id !== undefined && req.query.id !== '') {
+        const benefitId = validateDocIdOrSend400(res, req.query.id, 'benefitId');
+        if (!benefitId) return;
+        const docSnap = await firestore.collection('specialBenefits').doc(benefitId).get();
         if (!docSnap.exists) {
           return res.status(404).json({ error: 'Special benefit record not found.' });
         }
@@ -51,7 +139,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const benefit = { id: docSnap.id, ...docSnap.data() } as ISpecialBenefit;
 
         // Fetch recent redemptions
-        const redemptionsSnap = await adminDb
+        const redemptionsSnap = await firestore
           .collection('specialBenefits')
           .doc(benefitId)
           .collection('redemptions')
@@ -60,14 +148,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .get();
 
         const redemptions: ISpecialBenefitRedemption[] = redemptionsSnap.docs.map(
-          (d) => ({ id: d.id, ...d.data() } as ISpecialBenefitRedemption)
+          (d: any) => ({ id: d.id, ...d.data() } as ISpecialBenefitRedemption)
         );
 
         return res.status(200).json({ benefit, redemptions });
       }
 
       // List query
-      let queryRef: FirebaseFirestore.Query = adminDb.collection('specialBenefits');
+      let queryRef: FirebaseFirestore.Query = firestore.collection('specialBenefits');
       const statusFilter = typeof req.query.status === 'string' ? req.query.status.trim() : null;
 
       if (statusFilter && (statusFilter === 'active' || statusFilter === 'inactive')) {
@@ -76,7 +164,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const snapshot = await queryRef.orderBy('createdAt', 'desc').limit(100).get();
       const benefits: ISpecialBenefit[] = snapshot.docs.map(
-        (d) => ({ id: d.id, ...d.data() } as ISpecialBenefit)
+        (d: any) => ({ id: d.id, ...d.data() } as ISpecialBenefit)
       );
 
       return res.status(200).json({ benefits });
@@ -94,6 +182,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!memberName) {
         return res.status(400).json({ error: 'Member administrative name is required.' });
       }
+      if (memberName.length > 120) {
+        return res.status(400).json({ error: 'Member administrative name must be 120 characters or fewer.' });
+      }
 
       const memberEmail = rawEmail ? normalizeMemberEmail(rawEmail) : undefined;
       const memberPhone = rawPhone ? normalizeMemberPhone(rawPhone) : undefined;
@@ -104,12 +195,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
-      const discountPercentage =
-        typeof body.discountPercentage === 'number' &&
-        body.discountPercentage >= 1 &&
-        body.discountPercentage <= 100
-          ? Math.round(body.discountPercentage)
-          : 50;
+      const discountPercentage = parseBoundedNumber(body.discountPercentage, 'discountPercentage', 1, 100, 50);
 
       const status: TSpecialBenefitStatus =
         body.status === 'inactive' ? 'inactive' : 'active';
@@ -119,14 +205,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       let applicableTenantIds: string[] | undefined = undefined;
       if (scope === 'selected_restaurants') {
-        if (!Array.isArray(body.applicableTenantIds) || body.applicableTenantIds.length === 0) {
-          return res.status(400).json({
-            error: 'Please select at least one restaurant when scope is restricted to selected restaurants.',
-          });
-        }
-        applicableTenantIds = body.applicableTenantIds
-          .filter((t: unknown): t is string => typeof t === 'string' && t.trim().length > 0)
-          .map((t: string) => t.trim());
+        applicableTenantIds = parseApplicableTenants(body.applicableTenantIds);
       }
 
       const fundingModel: TSpecialBenefitFunding =
@@ -140,10 +219,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         platformContributionPercent = 0;
         restaurantContributionPercent = 100;
       } else if (fundingModel === 'joint_funded') {
-        platformContributionPercent =
-          typeof body.platformContributionPercent === 'number'
-            ? Math.min(100, Math.max(0, body.platformContributionPercent))
-            : 50;
+        platformContributionPercent = parseBoundedNumber(
+          body.platformContributionPercent,
+          'platformContributionPercent',
+          0,
+          100,
+          50
+        );
         restaurantContributionPercent = 100 - platformContributionPercent;
       }
 
@@ -154,27 +236,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           ? body.usageFrequency
           : 'once_per_day';
 
-      const maxUsageTotal =
-        typeof body.maxUsageTotal === 'number' && body.maxUsageTotal > 0
-          ? Math.round(body.maxUsageTotal)
-          : null;
+      const maxUsageTotal = parseOptionalPositiveInt(body.maxUsageTotal, 'maxUsageTotal', 1_000_000);
+      const maxDiscountPerOrder = parseOptionalPositiveInt(body.maxDiscountPerOrder, 'maxDiscountPerOrder', 10_000_000);
 
-      const maxDiscountPerOrder =
-        typeof body.maxDiscountPerOrder === 'number' && body.maxDiscountPerOrder > 0
-          ? Math.round(body.maxDiscountPerOrder)
-          : null;
+      const startDate = parseOptionalIsoDate(body.startDate, 'startDate');
+      const expiryDate = parseOptionalIsoDate(body.expiryDate, 'expiryDate');
+      if (startDate && expiryDate && new Date(startDate).getTime() > new Date(expiryDate).getTime()) {
+        return res.status(400).json({
+          error: 'startDate cannot be later than expiryDate.',
+          code: 'INVALID_DATE_RANGE',
+        });
+      }
 
-      const startDate =
-        typeof body.startDate === 'string' && body.startDate.trim()
-          ? new Date(body.startDate).toISOString()
-          : undefined;
-
-      const expiryDate =
-        typeof body.expiryDate === 'string' && body.expiryDate.trim()
-          ? new Date(body.expiryDate).toISOString()
-          : undefined;
-
+      if (typeof body.notes !== 'undefined' && typeof body.notes !== 'string') {
+        return res.status(400).json({ error: 'notes must be a string.' });
+      }
       const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
+      if (notes.length > 1000) {
+        return res.status(400).json({ error: 'notes must be 1000 characters or fewer.' });
+      }
 
       const benefitId = `BENEFIT-${Date.now().toString(36).toUpperCase()}-${Math.random()
         .toString(36)
@@ -208,7 +288,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         updatedAt: now,
       };
 
-      await adminDb.collection('specialBenefits').doc(benefitId).set(newBenefit);
+      await firestore.collection('specialBenefits').doc(benefitId).set(newBenefit);
 
       return res.status(201).json({
         message: 'Special benefit registered successfully.',
@@ -221,15 +301,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // -------------------------------------------------------------------------
     if (req.method === 'PUT') {
       const body = req.body || {};
-      const benefitId =
-        (typeof req.query.id === 'string' ? req.query.id.trim() : '') ||
-        (typeof body.id === 'string' ? body.id.trim() : '');
+      const rawBenefitId = req.query.id !== undefined && req.query.id !== '' ? req.query.id : body.id;
+      const benefitId = validateDocIdOrSend400(res, rawBenefitId, 'benefitId');
+      if (!benefitId) return;
 
-      if (!benefitId) {
-        return res.status(400).json({ error: 'Special benefit ID is required for update.' });
-      }
-
-      const docRef = adminDb.collection('specialBenefits').doc(benefitId);
+      const docRef = firestore.collection('specialBenefits').doc(benefitId);
       const docSnap = await docRef.get();
       if (!docSnap.exists) {
         return res.status(404).json({ error: 'Special benefit record not found.' });
@@ -240,7 +316,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       };
 
       if (typeof body.memberName === 'string' && body.memberName.trim()) {
-        updates.memberName = body.memberName.trim();
+        const trimmedName = body.memberName.trim();
+        if (trimmedName.length > 120) {
+          return res.status(400).json({ error: 'Member administrative name must be 120 characters or fewer.' });
+        }
+        updates.memberName = trimmedName;
       }
       if (typeof body.memberEmail !== 'undefined') {
         updates.memberEmail = body.memberEmail
@@ -252,22 +332,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           ? normalizeMemberPhone(body.memberPhone)
           : undefined;
       }
-      if (
-        typeof body.discountPercentage === 'number' &&
-        body.discountPercentage >= 1 &&
-        body.discountPercentage <= 100
-      ) {
-        updates.discountPercentage = Math.round(body.discountPercentage);
+      if (typeof body.discountPercentage !== 'undefined') {
+        updates.discountPercentage = parseBoundedNumber(
+          body.discountPercentage,
+          'discountPercentage',
+          1,
+          100,
+          50
+        );
       }
       if (body.status === 'active' || body.status === 'inactive') {
         updates.status = body.status;
       }
       if (body.scope === 'all_restaurants' || body.scope === 'selected_restaurants') {
         updates.scope = body.scope;
-        if (body.scope === 'selected_restaurants' && Array.isArray(body.applicableTenantIds)) {
-          updates.applicableTenantIds = body.applicableTenantIds
-            .filter((t: unknown): t is string => typeof t === 'string' && t.trim().length > 0)
-            .map((t: string) => t.trim());
+        if (body.scope === 'selected_restaurants' && typeof body.applicableTenantIds !== 'undefined') {
+          updates.applicableTenantIds = parseApplicableTenants(body.applicableTenantIds);
         } else if (body.scope === 'all_restaurants') {
           updates.applicableTenantIds = [];
         }
@@ -285,10 +365,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           updates.platformContributionPercent = 0;
           updates.restaurantContributionPercent = 100;
         } else if (body.fundingModel === 'joint_funded') {
-          const plat =
-            typeof body.platformContributionPercent === 'number'
-              ? Math.min(100, Math.max(0, body.platformContributionPercent))
-              : 50;
+          const plat = parseBoundedNumber(
+            body.platformContributionPercent,
+            'platformContributionPercent',
+            0,
+            100,
+            50
+          );
           updates.platformContributionPercent = plat;
           updates.restaurantContributionPercent = 100 - plat;
         }
@@ -302,29 +385,39 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         updates.usageFrequency = body.usageFrequency;
       }
       if (typeof body.maxUsageTotal !== 'undefined') {
-        updates.maxUsageTotal =
-          typeof body.maxUsageTotal === 'number' && body.maxUsageTotal > 0
-            ? Math.round(body.maxUsageTotal)
-            : null;
+        updates.maxUsageTotal = parseOptionalPositiveInt(body.maxUsageTotal, 'maxUsageTotal', 1_000_000);
       }
       if (typeof body.maxDiscountPerOrder !== 'undefined') {
-        updates.maxDiscountPerOrder =
-          typeof body.maxDiscountPerOrder === 'number' && body.maxDiscountPerOrder > 0
-            ? Math.round(body.maxDiscountPerOrder)
-            : null;
+        updates.maxDiscountPerOrder = parseOptionalPositiveInt(
+          body.maxDiscountPerOrder,
+          'maxDiscountPerOrder',
+          10_000_000
+        );
       }
       if (typeof body.startDate !== 'undefined') {
-        updates.startDate = body.startDate
-          ? new Date(body.startDate).toISOString()
-          : undefined;
+        updates.startDate = parseOptionalIsoDate(body.startDate, 'startDate');
       }
       if (typeof body.expiryDate !== 'undefined') {
-        updates.expiryDate = body.expiryDate
-          ? new Date(body.expiryDate).toISOString()
-          : undefined;
+        updates.expiryDate = parseOptionalIsoDate(body.expiryDate, 'expiryDate');
       }
-      if (typeof body.notes === 'string') {
-        updates.notes = body.notes.trim();
+      const existingData = docSnap.data() as ISpecialBenefit;
+      const effectiveStart = updates.startDate !== undefined ? updates.startDate : existingData.startDate;
+      const effectiveExpiry = updates.expiryDate !== undefined ? updates.expiryDate : existingData.expiryDate;
+      if (effectiveStart && effectiveExpiry && new Date(effectiveStart).getTime() > new Date(effectiveExpiry).getTime()) {
+        return res.status(400).json({
+          error: 'startDate cannot be later than expiryDate.',
+          code: 'INVALID_DATE_RANGE',
+        });
+      }
+      if (typeof body.notes !== 'undefined') {
+        if (typeof body.notes !== 'string') {
+          return res.status(400).json({ error: 'notes must be a string.' });
+        }
+        const trimmedNotes = body.notes.trim();
+        if (trimmedNotes.length > 1000) {
+          return res.status(400).json({ error: 'notes must be 1000 characters or fewer.' });
+        }
+        updates.notes = trimmedNotes;
       }
 
       await docRef.update(updates);
@@ -339,12 +432,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // DELETE: Inactivate or delete special benefit
     // -------------------------------------------------------------------------
     if (req.method === 'DELETE') {
-      const benefitId = typeof req.query.id === 'string' ? req.query.id.trim() : '';
-      if (!benefitId) {
-        return res.status(400).json({ error: 'Special benefit ID is required for deletion.' });
-      }
+      const benefitId = validateDocIdOrSend400(res, req.query.id, 'benefitId');
+      if (!benefitId) return;
 
-      const docRef = adminDb.collection('specialBenefits').doc(benefitId);
+      const docRef = firestore.collection('specialBenefits').doc(benefitId);
       const docSnap = await docRef.get();
       if (!docSnap.exists) {
         return res.status(404).json({ error: 'Special benefit record not found.' });
@@ -376,11 +467,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     return res.status(405).json({ error: 'Method not allowed.' });
   } catch (error: unknown) {
-    console.error('[SpecialBenefitsAdmin] API Error:', error);
     if (error instanceof AuthError) {
       return handleAuthError(res, error);
     }
-    const message = error instanceof Error ? error.message : 'Internal server error';
-    return res.status(500).json({ error: message });
+    if (error instanceof BenefitValidationError || error instanceof DocumentIdValidationError) {
+      return res.status(400).json({ error: error.message, code: error.code });
+    }
+    return sendInternalErrorResponse(res, '[SpecialBenefitsAdmin] API Error', error);
   }
 }

@@ -3,6 +3,8 @@ import { adminDb, FirebaseAdminInitError } from '../../_lib/firebaseAdmin.js';
 import { enforceRateLimit } from '../../_lib/rateLimiter.js';
 import { PaymentFactory } from '../../_lib/payments/paymentFactory.js';
 import { serverBillingService } from '../../_lib/payments/serverBillingService.js';
+import { isValidDocId } from '../../_lib/docIdValidator.js';
+import { sendInternalErrorResponse } from '../../_lib/errorResponse.js';
 import type { IBill } from '../../../src/shared/domain/billing/types';
 
 export const config = {
@@ -107,8 +109,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let attemptData: Record<string, unknown> | null = null;
     let attemptRef: FirebaseFirestore.DocumentReference | null = null;
 
-    if (providerOrderId) {
-      if (tenantId) {
+    if (providerOrderId && isValidDocId(providerOrderId)) {
+      if (tenantId && isValidDocId(tenantId)) {
         const candidateRef = adminDb
           .collection('restaurants')
           .doc(tenantId)
@@ -163,17 +165,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    if (!tenantId || !billId) {
+    if (!tenantId || !billId || !isValidDocId(tenantId)) {
       console.error(
-        `[Razorpay Webhook] Could not resolve tenantId or billId for order ${providerOrderId}`
+        `[Razorpay Webhook] Could not resolve valid tenantId or billId for order ${providerOrderId}`
       );
       return res
         .status(400)
-        .json({ error: 'Could not resolve tenant or bill for provider order.' });
+        .json({ error: 'Could not resolve valid tenant or bill for provider order.', code: 'INVALID_DOCUMENT_ID' });
     }
 
     // Verify attempt binding if attempt doc exists (protects against spoofed notes)
     const cleanBillId = billId.startsWith('BILL-') ? billId : `BILL-${billId}`;
+    if (!isValidDocId(cleanBillId)) {
+      return res.status(400).json({ error: 'Invalid bill identifier in webhook payload.', code: 'INVALID_DOCUMENT_ID' });
+    }
     if (attemptData) {
       const attemptTenant = String(attemptData.tenantId || '');
       const attemptBill = String(attemptData.billId || '');
@@ -242,8 +247,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         code: err.code,
       });
     }
-    const message = err instanceof Error ? err.message : 'Webhook processing failed.';
-    console.error('[Razorpay Webhook] Unexpected error:', err);
-    return res.status(500).json({ error: message });
+    return sendInternalErrorResponse(
+      res,
+      '[Razorpay Webhook] Unexpected error',
+      err,
+      'Unable to process webhook event.'
+    );
   }
 }

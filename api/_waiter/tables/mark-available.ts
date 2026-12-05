@@ -11,6 +11,7 @@ import {
   MutationError,
 } from '../../_lib/tableMutationHelper.js';
 import { getAdminDb } from '../../_lib/firebaseAdmin.js';
+import { isValidDocId } from '../../_lib/docIdValidator.js';
 import type { Firestore } from 'firebase-admin/firestore';
 
 export interface MarkAvailableDependencies {
@@ -74,7 +75,7 @@ export default async function handleMarkAvailable(
             (tableData.currentOrderId as string)?.trim() || null;
 
           // Safety check: Cannot mark available if active unpaid orders exist
-          if (activeOrderId) {
+          if (activeOrderId && isValidDocId(activeOrderId)) {
             const orderRef = db
               .collection('restaurants')
               .doc(ctx.tenantId)

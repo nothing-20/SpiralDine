@@ -9,6 +9,8 @@ import {
   verifyFirebaseIdTokenDirect,
   type AuthDependencies,
 } from './authMiddleware.js';
+import { isValidDocId } from './docIdValidator.js';
+import { sendInternalErrorResponse } from './errorResponse.js';
 
 export const CANONICAL_WAITER_ROLES = [
   'waiter',
@@ -272,6 +274,9 @@ export async function requireActiveWaiterContext(
 
   if (options.targetTenantId) {
     const cleanTargetTenant = options.targetTenantId.trim();
+    if (!isValidDocId(cleanTargetTenant)) {
+      throw new AuthError(400, 'INVALID_DOCUMENT_ID' as AuthErrorCode, 'Invalid tenantId format.');
+    }
     if (canonicalRole !== 'super_admin' && effectiveTenantId !== cleanTargetTenant) {
       throw new AuthError(
         403,
@@ -279,6 +284,10 @@ export async function requireActiveWaiterContext(
         'Forbidden: Cross-tenant access is denied.'
       );
     }
+  }
+
+  if (!isValidDocId(effectiveTenantId)) {
+    throw new AuthError(400, 'INVALID_DOCUMENT_ID' as AuthErrorCode, 'Invalid restaurant tenant identifier.');
   }
 
   // 6. Branch assignment & multi-branch resolution
@@ -343,11 +352,15 @@ export function handleWaiterAuthError(res: VercelResponse, err: unknown): Vercel
     });
   }
 
-  const message = err instanceof Error ? err.message : 'Internal authentication error.';
-  return res.status(500).json({
-    error: message,
-    code: 'INTERNAL_AUTH_ERROR',
-    statusCode: 500,
-    timestamp,
-  });
+  return sendInternalErrorResponse(
+    res,
+    '[waiterAuthMiddleware] Unexpected auth error',
+    err,
+    'Internal authentication error.',
+    'INTERNAL_AUTH_ERROR',
+    {
+      statusCode: 500,
+      timestamp,
+    }
+  );
 }

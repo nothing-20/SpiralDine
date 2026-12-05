@@ -22,39 +22,82 @@ import handleOrderCancel from './_orders/[id]/cancel.js';
 import handleOrderBulkStatus from './_orders/[id]/items/bulk-status.js';
 import handleOrderItemStatus from './_orders/[id]/items/[itemId]/status.js';
 import handleOrderKotReprint from './_orders/[id]/kot/reprint.js';
+import { validateRawUrlPathSegment } from './_lib/docIdValidator.js';
 
-function resolveNormalizedRoute(req: VercelRequest): string {
+interface RouteResolution {
+  route: string;
+  invalidParamError?: string;
+}
+
+function resolveNormalizedRoute(req: VercelRequest): RouteResolution {
   const queryRoute = typeof req.query.route === 'string' ? req.query.route.trim() : '';
+
+  // Reject encoded path-traversal sequences in query route or rewritten IDs before dispatch
   if (queryRoute) {
-    return queryRoute.replace(/^\/+|\/+$/g, '').toLowerCase();
+    if (queryRoute.includes('%') || queryRoute.includes('..') || queryRoute.includes('\\')) {
+      return { route: '', invalidParamError: 'Invalid encoded characters in route path.' };
+    }
+    if (req.query.id !== undefined) {
+      const validId = validateRawUrlPathSegment(req.query.id);
+      if (!validId) {
+        return { route: '', invalidParamError: 'Invalid order identifier in route.' };
+      }
+      req.query.id = validId;
+    }
+    if (req.query.itemId !== undefined) {
+      const validItemId = validateRawUrlPathSegment(req.query.itemId);
+      if (!validItemId) {
+        return { route: '', invalidParamError: 'Invalid item identifier in route.' };
+      }
+      req.query.itemId = validItemId;
+    }
+    return { route: queryRoute.replace(/^\/+|\/+$/g, '').toLowerCase() };
   }
 
   const rawUrl = (req.url || '').split('?')[0].replace(/^\/+|\/+$/g, '');
-  if (rawUrl.startsWith('api/waiter/')) {
-    return rawUrl.slice('api/waiter/'.length).toLowerCase();
+  if (rawUrl.includes('%') || rawUrl.includes('\\')) {
+    return { route: '', invalidParamError: 'Encoded or malformed characters are forbidden in API URL path.' };
   }
 
-  // Dynamic /api/orders/:id/* paths
+  if (rawUrl.startsWith('api/waiter/')) {
+    return { route: rawUrl.slice('api/waiter/'.length).toLowerCase() };
+  }
+
+  // Dynamic /api/orders/:id/* paths (never decodeURIComponent raw %2F into slash separators)
   const parts = rawUrl.split('/');
   if (parts[0] === 'api' && parts[1] === 'orders' && parts.length >= 4) {
-    const orderId = parts[2];
-    if (orderId && !req.query.id) {
-      req.query.id = decodeURIComponent(orderId);
+    const rawOrderId = parts[2];
+    const validOrderId = validateRawUrlPathSegment(rawOrderId);
+    if (!validOrderId) {
+      return { route: '', invalidParamError: 'Invalid order identifier in URL path.' };
     }
-    if (parts[3] === 'cancel') return 'orders/cancel';
-    if (parts[3] === 'kot' && parts[4] === 'reprint') return 'orders/kot/reprint';
+    if (!req.query.id) {
+      req.query.id = validOrderId;
+    } else if (!validateRawUrlPathSegment(req.query.id)) {
+      return { route: '', invalidParamError: 'Invalid order identifier in query.' };
+    }
+
+    if (parts[3] === 'cancel') return { route: 'orders/cancel' };
+    if (parts[3] === 'kot' && parts[4] === 'reprint') return { route: 'orders/kot/reprint' };
     if (parts[3] === 'items') {
-      if (parts[4] === 'bulk-status') return 'orders/items/bulk-status';
+      if (parts[4] === 'bulk-status') return { route: 'orders/items/bulk-status' };
       if (parts.length >= 6 && parts[5] === 'status') {
-        if (!req.query.itemId) {
-          req.query.itemId = decodeURIComponent(parts[4]);
+        const rawItemId = parts[4];
+        const validItemId = validateRawUrlPathSegment(rawItemId);
+        if (!validItemId) {
+          return { route: '', invalidParamError: 'Invalid item identifier in URL path.' };
         }
-        return 'orders/items/status';
+        if (!req.query.itemId) {
+          req.query.itemId = validItemId;
+        } else if (!validateRawUrlPathSegment(req.query.itemId)) {
+          return { route: '', invalidParamError: 'Invalid item identifier in query.' };
+        }
+        return { route: 'orders/items/status' };
       }
     }
   }
 
-  return '';
+  return { route: '' };
 }
 
 /**
@@ -72,7 +115,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).end();
   }
 
-  const route = resolveNormalizedRoute(req);
+  const { route, invalidParamError } = resolveNormalizedRoute(req);
+  if (invalidParamError) {
+    return res.status(400).json({
+      success: false,
+      error: invalidParamError,
+      code: 'INVALID_DOCUMENT_ID',
+    });
+  }
 
   switch (route) {
     case 'menu':

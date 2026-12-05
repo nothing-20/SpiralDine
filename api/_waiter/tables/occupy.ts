@@ -11,6 +11,7 @@ import {
   MutationError,
 } from '../../_lib/tableMutationHelper.js';
 import type { Firestore, DocumentSnapshot } from 'firebase-admin/firestore';
+import { assertValidDocId, DocumentIdValidationError } from '../../_lib/docIdValidator.js';
 
 export interface OccupyTableDependencies {
   authDeps?: AuthDependencies;
@@ -38,13 +39,28 @@ export default async function handleOccupyTable(
 
   try {
     const body = req.body || {};
-    const tableId = (typeof body.tableId === 'string' ? body.tableId.trim() : '') ||
-      (typeof req.query.tableId === 'string' ? req.query.tableId.trim() : '');
+    const rawTableId = body.tableId !== undefined ? body.tableId : req.query.tableId;
+
+    let tableId: string;
+    let reservationId: string | null = null;
+    try {
+      tableId = assertValidDocId(rawTableId, 'tableId');
+      if (body.reservationId !== undefined && body.reservationId !== null && body.reservationId !== '') {
+        reservationId = assertValidDocId(body.reservationId, 'reservationId');
+      }
+      if (req.query.tenantId !== undefined && req.query.tenantId !== '') {
+        assertValidDocId(req.query.tenantId, 'tenantId');
+      }
+    } catch (idErr) {
+      if (idErr instanceof DocumentIdValidationError) {
+        throw new MutationError('INVALID_DOCUMENT_ID', idErr.message, 400);
+      }
+      throw idErr;
+    }
 
     const guestsCount = Number(body.guestsCount ?? 2);
     const customerName = typeof body.customerName === 'string' ? body.customerName.trim() : '';
     const tableNotes = typeof body.tableNotes === 'string' ? body.tableNotes.trim() : '';
-    const reservationId = typeof body.reservationId === 'string' ? body.reservationId.trim() : null;
     const managerOverride = Boolean(body.managerOverride);
 
     const expectedVersion = typeof body.expectedVersion === 'number' ? body.expectedVersion : undefined;

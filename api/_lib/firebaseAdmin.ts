@@ -324,14 +324,24 @@ function createLazyAdminProxy<T extends object>(resolveTarget: () => T): T {
 export const adminDb: Firestore = createLazyAdminProxy<Firestore>(() => getAdminDb());
 export const adminAuth: Auth = createLazyAdminProxy<Auth>(() => getAdminAuth());
 
+const DANGEROUS_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 export function deepSanitize<T>(val: T): T {
   if (val === null || val === undefined) return val;
+  if (typeof val === 'number') {
+    return (Number.isFinite(val) ? val : null) as unknown as T;
+  }
   if (Array.isArray(val)) {
     return val.map((v) => deepSanitize(v)) as unknown as T;
   }
-  if (typeof val === 'object' && val.constructor === Object) {
+  if (typeof val === 'object') {
+    const proto = Object.getPrototypeOf(val);
+    if (proto !== Object.prototype && proto !== null) {
+      return val;
+    }
     const clean: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(val)) {
+      if (DANGEROUS_OBJECT_KEYS.has(k)) continue;
       if (v !== undefined) {
         clean[k] = deepSanitize(v);
       }

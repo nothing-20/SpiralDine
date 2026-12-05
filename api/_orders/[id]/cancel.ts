@@ -5,6 +5,7 @@ import {
   requireTenantAccess,
   type VerifiedAuthContext,
 } from '../../_lib/authMiddleware.js';
+import { validateDocIdOrSend400 } from '../../_lib/docIdValidator.js';
 import {
   prepareBatchRestockInTx,
   applyBatchRestocksInTx,
@@ -41,18 +42,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method Not Allowed. Only POST or PATCH is permitted.' });
   }
 
-  const orderId = String(req.query.id || '').trim();
   const body = (req.body || {}) as CancelOrderBody;
-  const tenantId = typeof body.tenantId === 'string' ? body.tenantId.trim() : '';
   const reason = typeof body.reason === 'string' ? body.reason.trim() : 'Cancelled by staff';
 
-  if (!orderId) {
-    return res.status(400).json({ error: 'Missing required route parameter: order id.' });
-  }
+  const orderId = validateDocIdOrSend400(res, req.query.id, 'orderId');
+  if (!orderId) return;
 
-  if (!tenantId) {
-    return res.status(400).json({ error: 'Missing required body field: tenantId is required.' });
-  }
+  const tenantId = validateDocIdOrSend400(res, body.tenantId, 'tenantId');
+  if (!tenantId) return;
 
   // 1. Authenticate & Verify Tenant Access
   let authCtx: VerifiedAuthContext;

@@ -7,6 +7,7 @@ import {
   type VerifiedWaiterContext,
 } from '../../_lib/waiterAuthMiddleware.js';
 import type { AuthDependencies } from '../../_lib/authMiddleware.js';
+import { validateDocIdOrSend400 } from '../../_lib/docIdValidator.js';
 import {
   checkIdempotency,
   saveIdempotency,
@@ -44,6 +45,10 @@ export default async function handleShiftClocker(
     const firestore = deps?.db || adminDb;
     const body = req.body || {};
 
+    if (body.tenantId !== undefined && body.tenantId !== null && body.tenantId !== '' && !validateDocIdOrSend400(res, body.tenantId, 'tenantId')) return;
+    if (body.branchId !== undefined && body.branchId !== null && body.branchId !== '' && !validateDocIdOrSend400(res, body.branchId, 'branchId')) return;
+    if (body.shiftId !== undefined && body.shiftId !== null && body.shiftId !== '' && !validateDocIdOrSend400(res, body.shiftId, 'shiftId')) return;
+
     const targetTenantId = typeof body.tenantId === 'string' ? body.tenantId.trim() : undefined;
     const targetBranchId = typeof body.branchId === 'string' ? body.branchId.trim() : undefined;
     const action = String(body.action || '').trim().toUpperCase() as ShiftClockerAction;
@@ -51,6 +56,7 @@ export default async function handleShiftClocker(
 
     const idempotencyKey = (typeof body.idempotencyKey === 'string' ? body.idempotencyKey.trim() : '') ||
       (typeof req.headers['x-idempotency-key'] === 'string' ? req.headers['x-idempotency-key'].trim() : '');
+    if (idempotencyKey && !validateDocIdOrSend400(res, idempotencyKey, 'idempotencyKey')) return;
 
     // 1. Authenticate caller (waiter, captain, manager, owner, super_admin)
     const ctx: VerifiedWaiterContext = await requireActiveWaiterContext(

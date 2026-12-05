@@ -5,6 +5,7 @@ import {
   requireTenantAccess,
   type VerifiedAuthContext,
 } from '../../../_lib/authMiddleware.js';
+import { isValidDocId, validateDocIdOrSend400 } from '../../../_lib/docIdValidator.js';
 import {
   validateItemStatusTransition,
   calculateDerivedOrderStatus,
@@ -52,9 +53,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method Not Allowed. Only PATCH is permitted.' });
   }
 
-  const orderId = String(req.query.id || '').trim();
   const body = (req.body || {}) as BulkStatusUpdateBody;
-  const tenantId = typeof body.tenantId === 'string' ? body.tenantId.trim() : '';
   const requestedStatus = typeof body.status === 'string' ? body.status.trim() : '';
   const rawItemIds = Array.isArray(body.itemIds)
     ? (body.itemIds as unknown[])
@@ -63,13 +62,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     : [];
   const itemIds = rawItemIds;
 
-  if (!orderId) {
-    return res.status(400).json({ error: 'Missing required route parameter: order id.' });
-  }
+  const orderId = validateDocIdOrSend400(res, req.query.id, 'orderId');
+  if (!orderId) return;
 
-  if (!tenantId) {
-    return res.status(400).json({ error: 'Missing required body field: tenantId is required.' });
-  }
+  const tenantId = validateDocIdOrSend400(res, body.tenantId, 'tenantId');
+  if (!tenantId) return;
 
   if (!requestedStatus) {
     return res.status(400).json({ error: 'Missing required body field: status is required.' });
@@ -79,12 +76,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: 'Missing required body field: non-empty itemIds array is required.' });
   }
 
-  const cleanItemIds = itemIds
-    .map((id) => (typeof id === 'string' ? id.trim() : ''))
-    .filter((id) => Boolean(id));
+  const cleanItemIds = itemIds.filter((id): id is string => isValidDocId(id));
 
-  if (cleanItemIds.length === 0) {
-    return res.status(400).json({ error: 'itemIds array must contain valid non-empty string IDs.' });
+  if (cleanItemIds.length !== itemIds.length || cleanItemIds.length === 0) {
+    return res.status(400).json({ error: 'itemIds array must contain valid canonical IDs.', code: 'INVALID_DOCUMENT_ID' });
   }
 
   // 1. Authenticate & Verify Tenant Membership

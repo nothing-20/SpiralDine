@@ -4,6 +4,8 @@ import {
   requireTenantAccess,
   type VerifiedAuthContext,
 } from '../../../_lib/authMiddleware.js';
+import { validateDocIdOrSend400 } from '../../../_lib/docIdValidator.js';
+import { sendInternalErrorResponse } from '../../../_lib/errorResponse.js';
 import {
   createReprintPrintJobs,
   type CanonicalPrintJob,
@@ -47,18 +49,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method Not Allowed. Only POST is permitted.' });
   }
 
-  const orderId = String(req.query.id || '').trim();
-  if (!orderId) {
-    return res.status(400).json({ error: 'Order ID is required in the path parameter.' });
-  }
+  const orderId = validateDocIdOrSend400(res, req.query.id, 'orderId');
+  if (!orderId) return;
 
   const body = (req.body || {}) as ReprintRequestBody;
-  const tenantId = typeof body.tenantId === 'string' ? body.tenantId.trim() : '';
-  const ticketId = typeof body.ticketId === 'string' ? body.ticketId.trim() : undefined;
   const reason = typeof body.reason === 'string' ? body.reason.trim() : 'Manual kitchen reprint';
 
-  if (!tenantId) {
-    return res.status(400).json({ error: 'tenantId is required in request body.' });
+  const tenantId = validateDocIdOrSend400(res, body.tenantId, 'tenantId');
+  if (!tenantId) return;
+
+  let ticketId: string | undefined;
+  if (body.ticketId !== undefined && body.ticketId !== null && body.ticketId !== '') {
+    const validTicketId = validateDocIdOrSend400(res, body.ticketId, 'ticketId');
+    if (!validTicketId) return;
+    ticketId = validTicketId;
   }
 
   // 1. Authenticate & Authorize Tenant Access with staff roles
@@ -112,10 +116,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       reprintedAt: new Date().toISOString(),
     });
   } catch (error: any) {
-    const message = error?.message || 'Failed to create reprint print jobs.';
+    const message = error?.message || '';
     if (message.includes('not found')) {
       return res.status(404).json({ error: message });
     }
-    return res.status(500).json({ error: message });
+    return sendInternalErrorResponse(
+      res,
+      '[API /orders/kot/reprint] Error',
+      error,
+      'Failed to create reprint print jobs.'
+    );
   }
 }

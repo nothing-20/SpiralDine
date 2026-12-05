@@ -6,6 +6,7 @@ import {
   type VerifiedWaiterContext,
 } from '../../_lib/waiterAuthMiddleware.js';
 import type { AuthDependencies } from '../../_lib/authMiddleware.js';
+import { validateDocIdOrSend400 } from '../../_lib/docIdValidator.js';
 
 export interface TableDetailsDependencies {
   authDeps?: AuthDependencies;
@@ -45,16 +46,17 @@ export async function handleGetTableDetails(
   }
 
   try {
-    const tableId = (typeof req.query.tableId === 'string' ? req.query.tableId.trim() : '') ||
-      (typeof req.query.id === 'string' ? req.query.id.trim() : '');
+    const rawTableId = req.query.tableId !== undefined ? req.query.tableId : req.query.id;
+    const tableId = validateDocIdOrSend400(res, rawTableId, 'tableId', {
+      statusCode: 400,
+      timestamp: Date.now(),
+    });
+    if (!tableId) return;
 
-    if (!tableId) {
-      return res.status(400).json({
-        error: 'Missing required query parameter: tableId.',
-        code: 'MISSING_TABLE_ID',
-        statusCode: 400,
-        timestamp: Date.now(),
-      });
+    if (req.query.tenantId !== undefined && req.query.tenantId !== '') {
+      if (!validateDocIdOrSend400(res, req.query.tenantId, 'tenantId', { statusCode: 400, timestamp: Date.now() })) {
+        return;
+      }
     }
 
     const queryTenantId = typeof req.query.tenantId === 'string' ? req.query.tenantId.trim() : undefined;

@@ -11,6 +11,8 @@ import {
   getRestaurantApprovalText,
 } from '../../src/services/email/approvalEmailTemplate.js';
 import handleSetup from './_setup.js';
+import { validateDocIdOrSend400 } from '../_lib/docIdValidator.js';
+import { sendInternalErrorResponse } from '../_lib/errorResponse.js';
 
 const OFFICIAL_SUPPORT_EMAIL = 'support@spiralworld.in';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -256,6 +258,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .json({ error: 'Missing required parameters: applicationId and action.' });
   }
 
+  const validAppId = validateDocIdOrSend400(res, applicationId, 'applicationId');
+  if (!validAppId) return;
+
   if (!['approve', 'reject', 'request_info', 'resend_email'].includes(action)) {
     return res
       .status(400)
@@ -264,7 +269,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     // 2. Retrieve application document from authoritative collection (restaurants), fallback to restaurantApplications
-    const cleanAppId = String(applicationId).trim();
+    const cleanAppId = validAppId;
     const restDocRef = adminDb.collection('restaurants').doc(cleanAppId);
     const appDocRef = adminDb.collection('restaurantApplications').doc(cleanAppId);
 
@@ -814,10 +819,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (err instanceof FirebaseAdminInitError) {
       return handleAuthError(res, err);
     }
-    const message = err instanceof Error ? err.message : 'Unknown error';
-    console.error('[review-application] Execution error:', err);
-    return res
-      .status(500)
-      .json({ error: 'Internal server error processing application review: ' + message });
+    return sendInternalErrorResponse(
+      res,
+      '[review-application] Execution error',
+      err,
+      'Internal server error processing application review.'
+    );
   }
 }

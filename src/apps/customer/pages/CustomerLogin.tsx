@@ -12,6 +12,7 @@ import { useToastStore } from '../../../components/ui/Toast/Toast';
 import { cn } from '../../../utils/cn';
 import { resolveAuthenticatedUser } from '../../../shared/services/roleResolver';
 import { getUserFriendlyError } from '../../../shared/utils/userFriendlyError';
+import { resolveSafeCustomerRedirect } from '../../../shared/utils/redirectValidation';
 import { SpiralDineLogo } from '../../../shared/ui/brand/SpiralDineLogo';
 
 // Decorative food imagery
@@ -77,13 +78,14 @@ export const CustomerLogin: React.FC = () => {
 
   const getSuccessRedirect = () => {
     const from = (location.state as any)?.from;
-    if (from?.pathname) {
-      return `${from.pathname}${from.search || ''}`;
+    if (from?.pathname && typeof from.pathname === 'string') {
+      const candidate = `${from.pathname}${typeof from.search === 'string' ? from.search : ''}`;
+      return resolveSafeCustomerRedirect(candidate, '/customer/home');
     }
     const searchParams = new URLSearchParams(location.search);
     const redirectParam = searchParams.get('redirect');
     if (redirectParam) {
-      return redirectParam;
+      return resolveSafeCustomerRedirect(redirectParam, '/customer/home');
     }
     return '/customer/home';
   };

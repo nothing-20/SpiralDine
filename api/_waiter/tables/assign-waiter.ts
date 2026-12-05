@@ -13,6 +13,7 @@ import {
   MutationError,
 } from '../../_lib/tableMutationHelper.js';
 import { getAdminDb } from '../../_lib/firebaseAdmin.js';
+import { assertValidDocId, DocumentIdValidationError } from '../../_lib/docIdValidator.js';
 import type { Firestore } from 'firebase-admin/firestore';
 
 export interface AssignWaiterDependencies {
@@ -41,10 +42,24 @@ export default async function handleAssignWaiter(
 
   try {
     const body = req.body || {};
-    const tableId = (typeof body.tableId === 'string' ? body.tableId.trim() : '') ||
-      (typeof req.query.tableId === 'string' ? req.query.tableId.trim() : '');
+    const rawTableId = body.tableId !== undefined ? body.tableId : req.query.tableId;
+    const rawTargetWaiterId = body.targetWaiterId;
 
-    const targetWaiterId = typeof body.targetWaiterId === 'string' ? body.targetWaiterId.trim() : '';
+    let tableId: string;
+    let targetWaiterId: string;
+    try {
+      tableId = assertValidDocId(rawTableId, 'tableId');
+      targetWaiterId = assertValidDocId(rawTargetWaiterId, 'targetWaiterId');
+      if (req.query.tenantId !== undefined && req.query.tenantId !== '') {
+        assertValidDocId(req.query.tenantId, 'tenantId');
+      }
+    } catch (idErr) {
+      if (idErr instanceof DocumentIdValidationError) {
+        throw new MutationError('INVALID_DOCUMENT_ID', idErr.message, 400);
+      }
+      throw idErr;
+    }
+
     const expectedVersion = typeof body.expectedVersion === 'number' ? body.expectedVersion : undefined;
     const idempotencyKey = (typeof body.idempotencyKey === 'string' ? body.idempotencyKey.trim() : '') ||
       (typeof req.headers['x-idempotency-key'] === 'string' ? req.headers['x-idempotency-key'].trim() : undefined);
@@ -60,10 +75,6 @@ export default async function handleAssignWaiter(
       },
       deps?.authDeps
     );
-
-    if (!targetWaiterId) {
-      throw new MutationError('MISSING_TARGET_WAITER', 'Missing required parameter: targetWaiterId.', 400);
-    }
 
     const db = deps?.db ?? getAdminDb();
 

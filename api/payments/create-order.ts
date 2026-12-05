@@ -4,6 +4,8 @@ import { AuthError, handleAuthError } from '../_lib/authMiddleware.js';
 import { enforceRateLimit } from '../_lib/rateLimiter.js';
 import { PaymentFactory } from '../_lib/payments/paymentFactory.js';
 import { authorizePaymentActor } from '../_lib/payments/paymentAuthorization.js';
+import { validateDocIdOrSend400 } from '../_lib/docIdValidator.js';
+import { sendInternalErrorResponse } from '../_lib/errorResponse.js';
 import type { IBill } from '../../src/shared/domain/billing/types';
 import type { IPaymentAttempt } from '../../src/shared/domain/payments/types';
 
@@ -60,23 +62,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       customer,
     } = (req.body || {}) as CreateOrderBody;
 
-    const cleanCoverId = typeof rawCoverId === 'string' ? rawCoverId.trim() : '';
-
-    const tenantId = typeof rawTenantId === 'string' ? rawTenantId.trim() : '';
-    const orderId = typeof rawOrderId === 'string' ? rawOrderId.trim() : '';
-
-    if (!tenantId || !orderId) {
-      return res.status(400).json({ error: 'tenantId and orderId are required.' });
+    const rawCoverIdTrimmed = typeof rawCoverId === 'string' ? rawCoverId.trim() : '';
+    if (rawCoverId !== undefined && rawCoverId !== null && rawCoverId !== '') {
+      if (!validateDocIdOrSend400(res, rawCoverIdTrimmed, 'coverId')) return;
     }
+    const cleanCoverId = rawCoverIdTrimmed;
+
+    const tenantId = validateDocIdOrSend400(res, rawTenantId, 'tenantId');
+    if (!tenantId) return;
+
+    const orderId = validateDocIdOrSend400(res, rawOrderId, 'orderId');
+    if (!orderId) return;
 
     // 1. Resolve canonical bill ID
     const cleanIncomingBillId =
       typeof incomingBillId === 'string' && incomingBillId.trim() ? incomingBillId.trim() : '';
+    if (incomingBillId !== undefined && incomingBillId !== null && incomingBillId !== '') {
+      if (!validateDocIdOrSend400(res, cleanIncomingBillId, 'billId')) return;
+    }
     const billId =
       cleanIncomingBillId ||
       (orderId.toUpperCase().startsWith('BILL-')
         ? orderId.toUpperCase()
         : `BILL-${orderId.toUpperCase()}`);
+    if (!validateDocIdOrSend400(res, billId, 'billId')) return;
 
     // 2. Fetch canonical bill or order from Firestore via Admin SDK
     const billRef = adminDb.collection('restaurants').doc(tenantId).collection('bills').doc(billId);
@@ -282,10 +291,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (err instanceof AuthError || err instanceof FirebaseAdminInitError) {
       return handleAuthError(res, err);
     }
-    const message = err instanceof Error ? err.message : 'Failed to create payment order.';
-    console.error('[API /payments/create-order] Error:', err);
-    return res.status(500).json({
-      error: message,
-    });
+    return sendInternalErrorResponse(
+      res,
+      '[API /payments/create-order] Error',
+      err,
+      'Unable to create payment order right now. Please try again shortly.'
+    );
   }
 }

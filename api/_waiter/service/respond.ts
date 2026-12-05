@@ -7,6 +7,7 @@ import {
   type VerifiedWaiterContext,
 } from '../../_lib/waiterAuthMiddleware.js';
 import type { AuthDependencies } from '../../_lib/authMiddleware.js';
+import { isValidDocId, validateDocIdOrSend400 } from '../../_lib/docIdValidator.js';
 import {
   checkIdempotency,
   saveIdempotency,
@@ -49,12 +50,18 @@ export default async function handleServiceRespond(
     const targetTenantId = typeof body.tenantId === 'string' ? body.tenantId.trim() : undefined;
     const targetBranchId = typeof body.branchId === 'string' ? body.branchId.trim() : undefined;
 
+    if (body.tenantId !== undefined && body.tenantId !== '' && !validateDocIdOrSend400(res, body.tenantId, 'tenantId')) return;
+    if (body.branchId !== undefined && body.branchId !== '' && !validateDocIdOrSend400(res, body.branchId, 'branchId')) return;
+    if (body.alertId !== undefined && body.alertId !== null && body.alertId !== '' && !validateDocIdOrSend400(res, body.alertId, 'alertId')) return;
+    if (body.orderId !== undefined && body.orderId !== null && body.orderId !== '' && !validateDocIdOrSend400(res, body.orderId, 'orderId')) return;
+
     const action = String(body.action || '').trim().toUpperCase() as ServiceAlertAction;
     const alertId = typeof body.alertId === 'string' ? body.alertId.trim() : '';
     const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
 
     const idempotencyKey = (typeof body.idempotencyKey === 'string' ? body.idempotencyKey.trim() : '') ||
       (typeof req.headers['x-idempotency-key'] === 'string' ? req.headers['x-idempotency-key'].trim() : '');
+    if (idempotencyKey && !validateDocIdOrSend400(res, idempotencyKey, 'idempotencyKey')) return;
 
     // 1. Authenticate caller (waiter, captain, manager, owner, super_admin)
     const ctx: VerifiedWaiterContext = await requireActiveWaiterContext(
@@ -262,7 +269,7 @@ export default async function handleServiceRespond(
             }
           });
 
-          if (!hasRemainingActive) {
+          if (!hasRemainingActive && isValidDocId(tableId)) {
             const tableRef = firestore.collection(`restaurants/${tenantId}/tables`).doc(tableId);
             const tableSnap = await tableRef.get();
             if (tableSnap.exists) {

@@ -1,8 +1,15 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { Firestore } from 'firebase-admin/firestore';
 import { adminDb, FirebaseAdminInitError, deepSanitize } from '../../_lib/firebaseAdmin.js';
-import { AuthError, handleAuthError, requireAuthenticatedUser, normalizeRole, type AuthDependencies } from '../../_lib/authMiddleware.js';
-import { resolveBranchAuthorization } from '../../_lib/waiterAuthMiddleware.js';
+import { AuthError, handleAuthError, type AuthDependencies } from '../../_lib/authMiddleware.js';
+import { requireBillingAccess, assertBillingRecordScope } from '../../_lib/billingAuth.js';
+import { assertValidDocId, isValidDocId, DocumentIdValidationError } from '../../_lib/docIdValidator.js';
+import { sendInternalErrorResponse } from '../../_lib/errorResponse.js';
+
+const ALLOWED_SPLIT_TYPES = new Set(['EQUAL', 'CUSTOM_AMOUNT', 'BY_ITEM', 'BY_SEAT', 'CLEAR']);
+const DANGEROUS_ASSIGNMENT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_SPLIT_COVERS = 20;
+const MAX_SPLIT_AMOUNT_CENTS = 100_000_000;
 import type { IBill } from '../../../src/shared/domain/billing/types';
 
 export interface ICoverSplitItem {
@@ -40,17 +47,6 @@ interface SplitBillBody {
   seatAssignments?: unknown; // Record<string, number> -> orderItemId: seatNumber
 }
 
-const AUTHORIZED_BILLING_ROLES = new Set([
-  'waiter',
-  'captain',
-  'cashier',
-  'manager',
-  'owner',
-  'restaurant_owner',
-  'admin',
-  'super_admin',
-]);
-
 export default async function handler(
   req: VercelRequest,
   res: VercelResponse,
@@ -68,45 +64,30 @@ export default async function handler(
   }
 
   try {
-    const authUser = await requireAuthenticatedUser(
-      req,
-      {
-        allowAnonymous: false,
-        checkRevoked: true,
-        loadUserProfile: true,
-      },
-      authDeps
-    );
-
     const body = (req.body || {}) as SplitBillBody;
-    const cleanTenantId = typeof body.tenantId === 'string' ? body.tenantId.trim() : '';
-    const cleanBranchId = typeof body.branchId === 'string' ? body.branchId.trim() : '';
-    const cleanBillId = typeof body.billId === 'string' ? body.billId.trim() : '';
-    const splitType = body.splitType || 'EQUAL';
+    const rawTenantId = typeof body.tenantId === 'string' ? body.tenantId.trim() : body.tenantId;
+    const rawBranchId = typeof body.branchId === 'string' ? body.branchId.trim() : body.branchId;
+    const rawBillId = typeof body.billId === 'string' ? body.billId.trim() : body.billId;
+    const splitType = body.splitType === undefined || body.splitType === null ? 'EQUAL' : body.splitType;
 
-    if (!cleanTenantId || !cleanBillId) {
+    if (typeof splitType !== 'string' || !ALLOWED_SPLIT_TYPES.has(splitType)) {
+      return res.status(400).json({
+        error: 'Invalid splitType. Allowed values: EQUAL, CUSTOM_AMOUNT, BY_ITEM, BY_SEAT, CLEAR.',
+        code: 'INVALID_SPLIT_TYPE',
+      });
+    }
+
+    if (rawTenantId === undefined || rawTenantId === null || rawTenantId === '' || rawBillId === undefined || rawBillId === null || rawBillId === '') {
       return res.status(400).json({ error: 'tenantId and billId are required.' });
     }
 
-    const userRole = normalizeRole(authUser.role);
-    if (!userRole || !AUTHORIZED_BILLING_ROLES.has(userRole)) {
-      return res.status(403).json({
-        error: `Forbidden: Role '${authUser.role || 'unassigned'}' cannot split bills.`,
-        code: 'INSUFFICIENT_ROLE_FOR_BILLING',
-      });
-    }
+    const cleanTenantId = assertValidDocId(rawTenantId, 'tenantId');
+    const cleanBillId = assertValidDocId(rawBillId, 'billId');
+    const cleanBranchId = rawBranchId !== undefined && rawBranchId !== null && rawBranchId !== ''
+      ? assertValidDocId(rawBranchId, 'branchId')
+      : '';
 
-    const branchAuth = resolveBranchAuthorization(
-      { branchId: authUser.branchId },
-      cleanBranchId || 'main',
-      userRole
-    );
-    if (!branchAuth.isAuthorized) {
-      return res.status(403).json({
-        error: `Forbidden: Staff not authorized for branch '${cleanBranchId}'.`,
-        code: 'BRANCH_ACCESS_DENIED',
-      });
-    }
+    const billingCtx = await requireBillingAccess(req, cleanTenantId, cleanBranchId || undefined, authDeps);
 
     const restaurantRef = firestore.collection('restaurants').doc(cleanTenantId);
     const billRef = restaurantRef.collection('bills').doc(cleanBillId);
@@ -117,6 +98,7 @@ export default async function handler(
     }
 
     const bill = billSnap.data() as IBill;
+    assertBillingRecordScope(billingCtx, cleanTenantId, bill as unknown as Record<string, unknown>, 'bill');
     if (bill.paymentStatus === 'paid') {
       return res.status(400).json({
         error: 'Cannot split an already paid and finalized bill.',
@@ -151,7 +133,21 @@ export default async function handler(
     }
 
     if (splitType === 'EQUAL') {
-      const numCovers = Math.max(2, Math.min(20, Number(body.coversCount) || 2));
+      let numCovers = 2;
+      if (body.coversCount !== undefined && body.coversCount !== null) {
+        if (
+          typeof body.coversCount !== 'number' ||
+          !Number.isSafeInteger(body.coversCount) ||
+          body.coversCount < 2 ||
+          body.coversCount > MAX_SPLIT_COVERS
+        ) {
+          return res.status(400).json({
+            error: `coversCount must be an integer between 2 and ${MAX_SPLIT_COVERS}.`,
+            code: 'INVALID_NUMERIC_BOUND',
+          });
+        }
+        numCovers = body.coversCount;
+      }
       const baseShare = Math.floor(totalBillCents / numCovers);
       const remainder = totalBillCents % numCovers;
 
@@ -169,16 +165,21 @@ export default async function handler(
         });
       }
     } else if (splitType === 'CUSTOM_AMOUNT') {
-      const amounts = Array.isArray(body.customAmountsCents) ? body.customAmountsCents.map(Number) : [];
-      if (amounts.length < 2) {
-        return res.status(400).json({ error: 'At least 2 custom cover amounts must be provided.' });
+      if (!Array.isArray(body.customAmountsCents)) {
+        return res.status(400).json({ error: 'customAmountsCents must be an array.' });
+      }
+      if (body.customAmountsCents.length < 2 || body.customAmountsCents.length > MAX_SPLIT_COVERS) {
+        return res.status(400).json({
+          error: `Between 2 and ${MAX_SPLIT_COVERS} custom cover amounts must be provided.`,
+        });
       }
 
       let sumAllocated = 0;
-      for (let i = 0; i < amounts.length; i++) {
-        const amt = amounts[i];
-        if (amt <= 0 || !Number.isInteger(amt)) {
-          return res.status(400).json({ error: `Invalid amount for Cover ${i + 1}: ${amt}` });
+      for (let i = 0; i < body.customAmountsCents.length; i++) {
+        const rawAmt = body.customAmountsCents[i];
+        const amt = typeof rawAmt === 'number' ? rawAmt : Number.NaN;
+        if (!Number.isSafeInteger(amt) || amt <= 0 || amt > MAX_SPLIT_AMOUNT_CENTS) {
+          return res.status(400).json({ error: `Invalid amount for Cover ${i + 1}: ${String(rawAmt)}` });
         }
         sumAllocated += amt;
         calculatedCovers.push({
@@ -205,10 +206,15 @@ export default async function handler(
         });
       }
     } else if (splitType === 'BY_ITEM') {
-      const assignments = (body.itemAssignments || {}) as Record<string, string[]>;
-      const coverIds = Object.keys(assignments);
-      if (coverIds.length < 2) {
-        return res.status(400).json({ error: 'At least 2 covers must have assigned items.' });
+      if (!body.itemAssignments || typeof body.itemAssignments !== 'object' || Array.isArray(body.itemAssignments)) {
+        return res.status(400).json({ error: 'itemAssignments must be a valid cover assignment map.' });
+      }
+      const assignments = body.itemAssignments as Record<string, unknown>;
+      const coverIds = Object.keys(assignments).filter((k) => !DANGEROUS_ASSIGNMENT_KEYS.has(k));
+      if (coverIds.length < 2 || coverIds.length > MAX_SPLIT_COVERS) {
+        return res.status(400).json({
+          error: `Between 2 and ${MAX_SPLIT_COVERS} covers must have assigned items.`,
+        });
       }
 
       // Map bill items
@@ -223,13 +229,21 @@ export default async function handler(
       const allocatedItemIds = new Set<string>();
       let coverIdx = 1;
 
-      for (const [coverKey, itemIds] of Object.entries(assignments)) {
+      for (const coverKey of coverIds) {
+        if (!isValidDocId(coverKey)) {
+          return res.status(400).json({ error: `Invalid cover key '${coverKey}'.` });
+        }
+        const itemIds = assignments[coverKey];
         if (!Array.isArray(itemIds) || itemIds.length === 0) continue;
 
         let coverSubtotalCents = 0;
         const coverItems: ICoverSplitItem[] = [];
 
-        for (const orderItemId of itemIds) {
+        for (const rawOrderItemId of itemIds) {
+          if (typeof rawOrderItemId !== 'string' || !rawOrderItemId) {
+            return res.status(400).json({ error: 'Assigned item IDs must be non-empty strings.' });
+          }
+          const orderItemId = rawOrderItemId;
           if (allocatedItemIds.has(orderItemId)) {
             return res.status(400).json({
               error: `Item '${orderItemId}' is assigned to multiple covers. Each item can only be assigned once.`,
@@ -287,22 +301,45 @@ export default async function handler(
         calculatedCovers[calculatedCovers.length - 1].allocatedAmountCents += diff;
       }
     } else if (splitType === 'BY_SEAT') {
+      if (
+        body.seatAssignments !== undefined &&
+        body.seatAssignments !== null &&
+        (typeof body.seatAssignments !== 'object' || Array.isArray(body.seatAssignments))
+      ) {
+        return res.status(400).json({ error: 'seatAssignments must be a valid object map.' });
+      }
       const seatOverrides = (body.seatAssignments && typeof body.seatAssignments === 'object'
         ? body.seatAssignments
         : {}) as Record<string, unknown>;
       const seatBuckets = new Map<number, Array<{ id: string; item: any; lineTotal: number }>>();
 
-      (bill.items || []).forEach((itm: any, idx: number) => {
+      const billItemsList = bill.items || [];
+      for (let idx = 0; idx < billItemsList.length; idx++) {
+        const itm: any = billItemsList[idx];
         const key = String(itm.orderItemId || itm.id || itm.itemId || `ITEM-${idx}`);
-        const rawSeat = Number(seatOverrides[key] ?? itm.seatNumber ?? (idx + 1));
-        const seatNum = Number.isInteger(rawSeat) && rawSeat >= 1 ? rawSeat : 1;
+        const hasOverride =
+          !DANGEROUS_ASSIGNMENT_KEYS.has(key) &&
+          Object.prototype.hasOwnProperty.call(seatOverrides, key) &&
+          seatOverrides[key] !== undefined &&
+          seatOverrides[key] !== null;
+        if (hasOverride) {
+          const overrideVal = seatOverrides[key];
+          if (typeof overrideVal !== 'number' || !Number.isSafeInteger(overrideVal) || overrideVal < 1 || overrideVal > 100) {
+            return res.status(400).json({
+              error: `Invalid seat number for item '${key}': expected an integer between 1 and 100.`,
+              code: 'INVALID_NUMERIC_BOUND',
+            });
+          }
+        }
+        const rawSeat = hasOverride ? Number(seatOverrides[key]) : Number(itm.seatNumber ?? (idx + 1));
+        const seatNum = Number.isInteger(rawSeat) && rawSeat >= 1 && rawSeat <= 100 ? rawSeat : 1;
         const count = Number(itm.count || itm.quantity || 1);
         const unitPriceCents = Number(itm.unitPriceCents ?? itm.pricePerUnit ?? itm.price ?? 0);
         const lineTotal = Number(itm.totalPriceCents || unitPriceCents * count);
         const list = seatBuckets.get(seatNum) || [];
         list.push({ id: key, item: itm, lineTotal });
         seatBuckets.set(seatNum, list);
-      });
+      }
 
       if (seatBuckets.size < 2) {
         return res.status(400).json({ error: 'Assign items to at least 2 distinct seats for Seat-wise split.' });
@@ -362,11 +399,19 @@ export default async function handler(
       covers: deepSanitize(calculatedCovers),
     });
   } catch (err: unknown) {
+    if (err instanceof DocumentIdValidationError) {
+      return res.status(400).json({ success: false, error: err.message, code: err.code });
+    }
     if (err instanceof AuthError || err instanceof FirebaseAdminInitError) {
       return handleAuthError(res, err);
     }
-    const message = err instanceof Error ? err.message : 'Split bill failed.';
-    console.error('[API /api/waiter/billing/split] Error:', err);
-    return res.status(400).json({ success: false, error: message });
+    return sendInternalErrorResponse(
+      res,
+      '[API /api/waiter/billing/split] Error',
+      err,
+      'Unable to split bill right now. Please try again shortly.',
+      'BILL_SPLIT_INTERNAL_ERROR',
+      { success: false }
+    );
   }
 }

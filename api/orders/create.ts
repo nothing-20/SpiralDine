@@ -31,7 +31,14 @@ import {
   IdempotencyResourceMismatchError,
   IdempotencyExpiredError,
 } from '../_lib/idempotencyService.js';
+import {
+  assertValidDocId,
+  isValidDocId,
+  DocumentIdValidationError,
+  validateTableNumberInput,
+} from '../_lib/docIdValidator.js';
 import { resolveBranchAuthorization } from '../_lib/waiterAuthMiddleware.js';
+import { sendInternalErrorResponse } from '../_lib/errorResponse.js';
 
 interface OrderItemInput {
   itemId?: unknown;
@@ -139,11 +146,12 @@ export default async function handler(
   const body = (req.body || {}) as OrderCreateBody;
   const { tenantId, tableNumber, items, customerId } = body;
 
-  // 1. Structural argument validation
+  // 1. Structural & canonical document ID validation
   if (
-    typeof tenantId !== 'string' ||
-    !tenantId.trim() ||
-    !tableNumber ||
+    tenantId === undefined ||
+    tenantId === null ||
+    tableNumber === undefined ||
+    tableNumber === null ||
     !items ||
     !Array.isArray(items) ||
     items.length === 0
@@ -154,7 +162,127 @@ export default async function handler(
     });
   }
 
-  const cleanTenantId = tenantId.trim();
+  if (items.length > 200) {
+    return res.status(400).json({
+      error: 'Order creation rejected: An order cannot exceed 200 line items.',
+      code: 'MAX_ITEMS_EXCEEDED',
+    });
+  }
+
+  if (body.discount !== undefined && body.discount !== null) {
+    if (typeof body.discount !== 'number' || !Number.isFinite(body.discount) || body.discount < 0 || body.discount > 10_000_000) {
+      return res.status(400).json({
+        error: 'Order creation rejected: discount must be a finite non-negative number.',
+        code: 'INVALID_NUMERIC_INPUT',
+      });
+    }
+  }
+
+  if (body.orderSequence !== undefined && body.orderSequence !== null) {
+    if (
+      typeof body.orderSequence !== 'number' ||
+      !Number.isSafeInteger(body.orderSequence) ||
+      body.orderSequence < 1 ||
+      body.orderSequence > 1000
+    ) {
+      return res.status(400).json({
+        error: 'Order creation rejected: orderSequence must be an integer between 1 and 1000.',
+        code: 'INVALID_NUMERIC_INPUT',
+      });
+    }
+  }
+
+  if (body.couponCode !== undefined && body.couponCode !== null && (typeof body.couponCode !== 'string' || body.couponCode.trim().length > 64)) {
+    return res.status(400).json({
+      error: 'Order creation rejected: couponCode must be a string of 64 characters or fewer.',
+      code: 'INVALID_INPUT_LENGTH',
+    });
+  }
+
+  if (body.customerName !== undefined && body.customerName !== null && (typeof body.customerName !== 'string' || body.customerName.trim().length > 120)) {
+    return res.status(400).json({
+      error: 'Order creation rejected: customerName must be a string of 120 characters or fewer.',
+      code: 'INVALID_INPUT_LENGTH',
+    });
+  }
+
+  if (body.phone !== undefined && body.phone !== null && (typeof body.phone !== 'string' || body.phone.trim().length > 32)) {
+    return res.status(400).json({
+      error: 'Order creation rejected: phone must be a string of 32 characters or fewer.',
+      code: 'INVALID_INPUT_LENGTH',
+    });
+  }
+
+  if (body.tableName !== undefined && body.tableName !== null && (typeof body.tableName !== 'string' || body.tableName.trim().length > 64)) {
+    return res.status(400).json({
+      error: 'Order creation rejected: tableName must be a string of 64 characters or fewer.',
+      code: 'INVALID_INPUT_LENGTH',
+    });
+  }
+
+  if (body.specialInstructions !== undefined && body.specialInstructions !== null && (typeof body.specialInstructions !== 'string' || body.specialInstructions.length > 500)) {
+    return res.status(400).json({
+      error: 'Order creation rejected: specialInstructions must be a string of 500 characters or fewer.',
+      code: 'INVALID_INPUT_LENGTH',
+    });
+  }
+
+  let cleanTenantId: string;
+  try {
+    cleanTenantId = assertValidDocId(tenantId, 'tenantId');
+    if (body.branchId !== undefined && body.branchId !== null && body.branchId !== '') {
+      assertValidDocId(body.branchId, 'branchId');
+    }
+    if (body.tableId !== undefined && body.tableId !== null && body.tableId !== '') {
+      assertValidDocId(body.tableId, 'tableId');
+    }
+    if (body.orderId !== undefined && body.orderId !== null && body.orderId !== '') {
+      assertValidDocId(body.orderId, 'orderId');
+    }
+    if (body.sessionId !== undefined && body.sessionId !== null && body.sessionId !== '') {
+      assertValidDocId(body.sessionId, 'sessionId');
+    }
+    if (body.primaryOrderId !== undefined && body.primaryOrderId !== null && body.primaryOrderId !== '') {
+      assertValidDocId(body.primaryOrderId, 'primaryOrderId');
+    }
+    if (body.idempotencyKey !== undefined && body.idempotencyKey !== null && body.idempotencyKey !== '') {
+      assertValidDocId(body.idempotencyKey, 'idempotencyKey');
+    }
+    if (typeof req.headers['x-idempotency-key'] === 'string' && req.headers['x-idempotency-key'] !== '') {
+      assertValidDocId(req.headers['x-idempotency-key'], 'x-idempotency-key');
+    }
+    if (body.customerId !== undefined && body.customerId !== null && body.customerId !== '') {
+      assertValidDocId(body.customerId, 'customerId');
+    }
+    for (const rawItem of items) {
+      const itm = (rawItem && typeof rawItem === 'object' ? rawItem : {}) as OrderItemInput;
+      assertValidDocId(itm.itemId, 'itemId');
+      if (itm.variantId !== undefined && itm.variantId !== null && itm.variantId !== '') {
+        assertValidDocId(itm.variantId, 'variantId');
+      }
+      if (Array.isArray(itm.addonIds)) {
+        for (const addonId of itm.addonIds) {
+          if (addonId !== undefined && addonId !== null && addonId !== '') {
+            assertValidDocId(addonId, 'addonId');
+          }
+        }
+      }
+    }
+  } catch (idErr) {
+    if (idErr instanceof DocumentIdValidationError) {
+      return res.status(400).json({ success: false, error: idErr.message, code: idErr.code });
+    }
+    throw idErr;
+  }
+
+  const parsedTableNum = validateTableNumberInput(tableNumber);
+  if (!parsedTableNum.ok) {
+    return res.status(400).json({
+      success: false,
+      error: parsedTableNum.error,
+      code: 'INVALID_DOCUMENT_ID',
+    });
+  }
 
   // 2. Cryptographic Authentication & Dual-Path Verification
   // Guest QR diners authenticate via Firebase Anonymous Auth; allowAnonymous=true is intentional.
@@ -167,6 +295,8 @@ export default async function handler(
 
   // Determine if the caller is an active, verified staff member of this restaurant
   let isStaffCaller = false;
+  let staffUserDoc: Record<string, unknown> | null = null;
+  let staffCanonicalRole = 'waiter';
   let serverStaffAttribution: {
     staffId: string;
     staffRole: string;
@@ -186,7 +316,9 @@ export default async function handler(
           (typeof userData.restaurantId === 'string' && userData.restaurantId) ||
           null;
 
-        const isSuperAdmin = authUser.isSuperAdmin || normalizedUserRole === 'super_admin';
+        const isSuperAdmin =
+          (authUser.isSuperAdmin && normalizedUserRole === 'super_admin') ||
+          normalizedUserRole === 'super_admin';
         const isTenantStaff = userTenantId === cleanTenantId || isSuperAdmin;
         const isUserActive =
           userData.status !== 'inactive' &&
@@ -208,6 +340,8 @@ export default async function handler(
           }
 
           isStaffCaller = true;
+          staffUserDoc = userData;
+          staffCanonicalRole = normalizedUserRole;
           serverStaffAttribution = {
             staffId: authUser.uid,
             staffRole: normalizedUserRole,
@@ -298,16 +432,16 @@ export default async function handler(
       });
     }
 
-    const rawTableNum = String(tableNumber || '').trim();
-    const cleanTableNum = rawTableNum.replace(/^(table|tbl)[-\s]*/i, '').trim();
+    const { cleanTableNum } = parsedTableNum;
     const isWalkInNoTable = cleanTableNum.toLowerCase() === 'walk-in' || cleanTableNum.toLowerCase() === 'walkin';
 
+    const derivedFallbackSlug = cleanTableNum.replace(/\s+/g, '-').replace(/[^A-Za-z0-9_-]/g, '');
     let resolvedTableId =
       typeof body.tableId === 'string' && body.tableId.trim()
-        ? body.tableId.trim()
+        ? assertValidDocId(body.tableId, 'tableId')
         : isWalkInNoTable
           ? 'TBL-WALKIN'
-          : `TBL-${cleanTableNum}`;
+          : assertValidDocId(`TBL-${derivedFallbackSlug || 'TABLE'}`, 'tableId');
     let existingTableData: Record<string, unknown> = {};
     let resolvedTableDocRef: FirebaseFirestore.DocumentReference | null = null;
 
@@ -363,14 +497,16 @@ export default async function handler(
       }
     }
 
-    // 5. Idempotency Check
+    // 5. Idempotency Check & Authorized Duplicate Order Verification (P3-F02)
     const cleanIdempotencyKey =
-      (typeof body.idempotencyKey === 'string' ? body.idempotencyKey.trim() : '') ||
-      (typeof req.headers['x-idempotency-key'] === 'string' ? req.headers['x-idempotency-key'].trim() : '');
+      (typeof body.idempotencyKey === 'string' && body.idempotencyKey) ||
+      (typeof req.headers['x-idempotency-key'] === 'string' ? req.headers['x-idempotency-key'] : '');
 
     const payloadHash = computePayloadHash(body);
+    let verifiedIdempRecordMatches = false;
 
     if (cleanIdempotencyKey) {
+      assertValidDocId(cleanIdempotencyKey, 'idempotencyKey');
       const idempCheck = await checkIdempotency(firestore, {
         tenantId: cleanTenantId,
         idempotencyKey: cleanIdempotencyKey,
@@ -381,12 +517,13 @@ export default async function handler(
       });
 
       if (idempCheck.isReplay && idempCheck.responseBody) {
+        verifiedIdempRecordMatches = true;
         return res.status(idempCheck.statusCode || 200).json(idempCheck.responseBody);
       }
     }
 
     const rawOrderId =
-      (typeof body.orderId === 'string' ? body.orderId.trim() : '') ||
+      (typeof body.orderId === 'string' ? assertValidDocId(body.orderId, 'orderId') : '') ||
       cleanIdempotencyKey;
     const targetOrderId =
       rawOrderId ||
@@ -394,6 +531,40 @@ export default async function handler(
         .toString(36)
         .substring(2, 8)
         .toUpperCase()}`;
+
+    assertValidDocId(targetOrderId, 'orderId');
+
+    const canAccessExistingOrder = (existingData: Record<string, unknown>): boolean => {
+      const existingTenant =
+        typeof existingData.tenantId === 'string' ? existingData.tenantId.trim() : '';
+      if (existingTenant && existingTenant !== cleanTenantId) {
+        return false;
+      }
+
+      if (isStaffCaller && staffUserDoc) {
+        const existingBranch =
+          typeof existingData.branchId === 'string' && existingData.branchId.trim()
+            ? existingData.branchId.trim()
+            : undefined;
+        return resolveBranchAuthorization(
+          staffUserDoc,
+          existingBranch,
+          staffCanonicalRole as any
+        ).isAuthorized;
+      }
+
+      const existingOwnerUid =
+        typeof existingData.customerId === 'string' ? existingData.customerId.trim() : '';
+      if (!authUser.isAnonymous && existingOwnerUid.length > 0 && existingOwnerUid === authUser.uid) {
+        return true;
+      }
+
+      if (verifiedIdempRecordMatches) {
+        return true;
+      }
+
+      return false;
+    };
 
     const existingOrderRef = firestore
       .collection('restaurants')
@@ -404,6 +575,14 @@ export default async function handler(
 
     if (existingOrderSnap.exists) {
       const existingData = (existingOrderSnap.data() as Record<string, unknown>) || {};
+      if (!canAccessExistingOrder(existingData)) {
+        return res.status(409).json({
+          success: false,
+          code: 'ORDER_ID_ALREADY_EXISTS',
+          error: 'Order ID already exists.',
+        });
+      }
+
       return res.status(200).json({
         success: true,
         orderId: targetOrderId,
@@ -425,12 +604,16 @@ export default async function handler(
     for (let idx = 0; idx < items.length; idx++) {
       const rawItem = items[idx];
       const itemReq = (rawItem || {}) as OrderItemInput;
-      if (typeof itemReq.itemId !== 'string' || !itemReq.itemId.trim()) {
+      if (!isValidDocId(itemReq.itemId)) {
         return res
           .status(400)
-          .json({ error: 'Order creation rejected: Each item must contain a valid itemId.' });
+          .json({
+            success: false,
+            error: 'Order creation rejected: Each item must contain a valid canonical itemId.',
+            code: 'INVALID_DOCUMENT_ID',
+          });
       }
-      const itemId = itemReq.itemId.trim();
+      const itemId = itemReq.itemId;
 
       if (typeof itemReq.tenantId === 'string' && itemReq.tenantId && itemReq.tenantId !== cleanTenantId) {
         return res.status(400).json({
@@ -438,8 +621,21 @@ export default async function handler(
         });
       }
 
+      if (typeof itemReq.notes === 'string' && itemReq.notes.length > 300) {
+        return res.status(400).json({
+          error: `Order creation rejected: notes for item "${itemId}" must be 300 characters or fewer.`,
+          code: 'INVALID_INPUT_LENGTH',
+        });
+      }
+      if (typeof itemReq.specialInstructions === 'string' && itemReq.specialInstructions.length > 300) {
+        return res.status(400).json({
+          error: `Order creation rejected: specialInstructions for item "${itemId}" must be 300 characters or fewer.`,
+          code: 'INVALID_INPUT_LENGTH',
+        });
+      }
+
       const count = Number(itemReq.count);
-      if (!count || !Number.isInteger(count) || count <= 0) {
+      if (typeof itemReq.count !== 'number' || !Number.isSafeInteger(count) || count <= 0) {
         return res.status(400).json({
           error: `Order creation rejected: Invalid quantity (${String(
             itemReq.count
@@ -508,9 +704,10 @@ export default async function handler(
 
       // Variant validation if specified
       let selectedVariant: { id: string; name: string; price: number } | undefined = undefined;
-      const rawVariantId = typeof itemReq.variantId === 'string' && itemReq.variantId.trim()
-        ? itemReq.variantId.trim()
-        : undefined;
+      const rawVariantId =
+        itemReq.variantId !== undefined && itemReq.variantId !== null && itemReq.variantId !== ''
+          ? assertValidDocId(itemReq.variantId, 'variantId')
+          : undefined;
 
       if (rawVariantId) {
         const variantRef = firestore
@@ -570,8 +767,8 @@ export default async function handler(
 
       if (rawAddonIds.length > 0) {
         for (const addonId of rawAddonIds) {
-          if (typeof addonId !== 'string' || !addonId.trim()) continue;
-          const cleanAddonId = addonId.trim();
+          if (addonId === undefined || addonId === null || addonId === '') continue;
+          const cleanAddonId = assertValidDocId(addonId, 'addonId');
 
           const addonRef = firestore
             .collection('restaurants')
@@ -711,7 +908,7 @@ export default async function handler(
     // 7b. Restaurant Coupon Evaluation (Non-stacking)
     let couponDiscount = 0;
     let matchedPromotionId: string | null = null;
-    const rawDiscount = Number(body.discount || 0);
+    const rawDiscount = typeof body.discount === 'number' ? body.discount : 0;
     const hasCouponCode = typeof body.couponCode === 'string' && body.couponCode.trim().length > 0;
 
     if (rawDiscount > 0 || hasCouponCode) {
@@ -737,7 +934,7 @@ export default async function handler(
         if (!promoSnapAlt.empty) {
           promoData = promoSnapAlt.docs[0].data() as Record<string, unknown>;
           matchedPromotionId = promoSnapAlt.docs[0].id;
-        } else {
+        } else if (isValidDocId(rawCode)) {
           const couponRef = firestore
             .collection('restaurants')
             .doc(cleanTenantId)
@@ -895,7 +1092,9 @@ export default async function handler(
     const authoritativeTotal = taxableBase + authoritativeTax + authoritativeServiceCharge;
 
     const sessionId =
-      (typeof body.sessionId === 'string' && body.sessionId.trim()) ||
+      (typeof body.sessionId === 'string' && body.sessionId
+        ? assertValidDocId(body.sessionId, 'sessionId')
+        : '') ||
       `SES-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random()
         .toString(36)
         .substring(2, 8)
@@ -904,7 +1103,9 @@ export default async function handler(
     const seqNum = typeof body.orderSequence === 'number' ? body.orderSequence : 0;
     const isAdditional = Boolean(body.isAdditionalOrder || seqNum > 1);
     const primaryOrderId =
-      (typeof body.primaryOrderId === 'string' && body.primaryOrderId.trim()) || targetOrderId;
+      (typeof body.primaryOrderId === 'string' && body.primaryOrderId
+        ? assertValidDocId(body.primaryOrderId, 'primaryOrderId')
+        : '') || targetOrderId;
     const orderSequence = seqNum || (isAdditional ? 2 : 1);
     const nowIso = new Date().toISOString();
 
@@ -991,8 +1192,44 @@ export default async function handler(
 
     const sanitizedOrder = deepSanitize(validatedOrder);
 
-    // 8. Persist Order to Firestore
-    await existingOrderRef.set(sanitizedOrder);
+    // 8. Persist Order atomically to prevent concurrent duplicate IDOR/overwrite races
+    if (typeof (firestore as any).runTransaction === 'function') {
+      const txResult = await (firestore as any).runTransaction(async (tx: any) => {
+        const snap = await tx.get(existingOrderRef);
+        if (snap.exists) {
+          return {
+            alreadyExists: true,
+            data: (snap.data() as Record<string, unknown>) || {},
+          };
+        }
+        tx.set(existingOrderRef, sanitizedOrder);
+        return { alreadyExists: false, data: sanitizedOrder };
+      });
+
+      if (txResult.alreadyExists) {
+        if (!canAccessExistingOrder(txResult.data)) {
+          return res.status(409).json({
+            success: false,
+            code: 'ORDER_ID_ALREADY_EXISTS',
+            error: 'Order ID already exists.',
+          });
+        }
+        return res.status(200).json({
+          success: true,
+          orderId: targetOrderId,
+          order: { ...txResult.data, id: targetOrderId, orderId: targetOrderId },
+          primaryOrderId:
+            (typeof txResult.data.primaryOrderId === 'string' && txResult.data.primaryOrderId) ||
+            targetOrderId,
+          sessionId:
+            (typeof txResult.data.sessionId === 'string' && txResult.data.sessionId) ||
+            sessionId,
+          isDuplicate: true,
+        });
+      }
+    } else {
+      await existingOrderRef.set(sanitizedOrder);
+    }
 
     // 8a. Update Table document status & session linkage
     if (!isWalkInNoTable) {
@@ -1213,6 +1450,9 @@ export default async function handler(
       kotTicketId: canonicalKotTicketId,
     });
   } catch (err: unknown) {
+    if (err instanceof DocumentIdValidationError) {
+      return res.status(400).json({ success: false, error: err.message, code: err.code });
+    }
     if (err instanceof FirebaseAdminInitError) {
       return handleAuthError(res, err);
     }
@@ -1229,11 +1469,13 @@ export default async function handler(
     if (err instanceof IdempotencyExpiredError) {
       return res.status(410).json({ success: false, error: err.message, code: err.code });
     }
-    const message = err instanceof Error ? err.message : 'Order validation failed.';
-    console.error('[API /api/orders/create] Validation failed:', err);
-    return res.status(400).json({
-      success: false,
-      error: message,
-    });
+    return sendInternalErrorResponse(
+      res,
+      '[API /api/orders/create] Unexpected error',
+      err,
+      'Unable to process order right now. Please try again shortly.',
+      'ORDER_CREATION_INTERNAL_ERROR',
+      { success: false }
+    );
   }
 }

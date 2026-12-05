@@ -11,6 +11,7 @@ import {
   MutationError,
 } from '../../_lib/tableMutationHelper.js';
 import { getAdminDb } from '../../_lib/firebaseAdmin.js';
+import { isValidDocId } from '../../_lib/docIdValidator.js';
 import type { Firestore } from 'firebase-admin/firestore';
 
 export interface StartCleaningDependencies {
@@ -76,7 +77,7 @@ export default async function handleStartCleaning(
             (tableData.currentOrderId as string)?.trim() || null;
 
           // Safety Invariant: Check that orders are settled before starting cleaning
-          if (activeOrderId && !managerOverride) {
+          if (activeOrderId && !managerOverride && isValidDocId(activeOrderId)) {
             const orderRef = db
               .collection('restaurants')
               .doc(ctx.tenantId)

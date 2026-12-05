@@ -6,6 +6,7 @@ import {
   adminDb,
   constantTimeEqual,
 } from '../_lib/firebaseAdmin.js';
+import { sendInternalErrorResponse } from '../_lib/errorResponse.js';
 
 interface SetupBody {
   fullName?: unknown;
@@ -284,10 +285,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    const message = err instanceof Error ? err.message : 'Failed to create Super Admin account.';
-    console.error('[super-admin/setup:POST] Creation error:', message);
-    return res.status(500).json({
-      error: message,
-    });
+    return sendInternalErrorResponse(
+      res,
+      '[super-admin/setup:POST] Creation error',
+      err,
+      'Failed to create Super Admin account.'
+    );
   }
 }
