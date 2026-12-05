@@ -220,9 +220,7 @@ open class WaiterServiceRemoteDataSource(
                 try {
                     val root = JSONObject(responseText)
                     if (!root.optBoolean("success", true)) {
-                        val fallback = fetchServiceAlertsFromFirestore(tenantId, branchId)
-                        if (fallback.isSuccess) return fallback
-                        return Result.failure(IllegalStateException(root.optString("error", "Failed to fetch service alerts.")))
+                        return@fold Result.failure(IllegalStateException(root.optString("error", "Failed to fetch service alerts.")))
                     }
 
                     val alertsList = mutableListOf<WaiterServiceAlert>()
@@ -304,21 +302,11 @@ open class WaiterServiceRemoteDataSource(
 
                     Result.success(alertsList)
                 } catch (e: Exception) {
-                    val fallback = fetchServiceAlertsFromFirestore(tenantId, branchId)
-                    if (fallback.isSuccess) {
-                        fallback
-                    } else {
-                        Result.failure(IllegalStateException("Failed to parse alerts response: ${e.message}", e))
-                    }
+                    Result.failure(IllegalStateException("Failed to parse alerts response: ${e.message}", e))
                 }
             },
             onFailure = {
-                val fallback = fetchServiceAlertsFromFirestore(tenantId, branchId)
-                if (fallback.isSuccess) {
-                    fallback
-                } else {
-                    Result.failure(it)
-                }
+                Result.failure(it)
             }
         )
     }
@@ -374,8 +362,6 @@ open class WaiterServiceRemoteDataSource(
 
         val apiResult = apiClient.post("/api/waiter/service/respond", payload.toString())
         if (apiResult.isFailure) {
-            val fallback = claimAlertInFirestore(tenantId, branchId, alertId)
-            if (fallback.isSuccess) return fallback
             return Result.failure(apiResult.exceptionOrNull() ?: Exception("Failed to claim alert"))
         }
 
@@ -384,9 +370,7 @@ open class WaiterServiceRemoteDataSource(
                 try {
                     val root = JSONObject(responseText)
                     if (!root.optBoolean("success", true)) {
-                        val fallback = claimAlertInFirestore(tenantId, branchId, alertId)
-                        if (fallback.isSuccess) return@fold fallback
-                        return Result.failure(IllegalStateException(root.optString("error", "Failed to claim alert.")))
+                        return@fold Result.failure(IllegalStateException(root.optString("error", "Failed to claim alert.")))
                     }
 
                     val claimedBy = root.optString("claimedBy")
@@ -410,13 +394,11 @@ open class WaiterServiceRemoteDataSource(
                     )
                     Result.success(alert)
                 } catch (e: Exception) {
-                    val fallback = claimAlertInFirestore(tenantId, branchId, alertId)
-                    if (fallback.isSuccess) fallback else Result.failure(IllegalStateException("Failed to parse claim response: ${e.message}", e))
+                    Result.failure(IllegalStateException("Failed to parse claim response: ${e.message}", e))
                 }
             },
             onFailure = {
-                val fallback = claimAlertInFirestore(tenantId, branchId, alertId)
-                if (fallback.isSuccess) fallback else Result.failure(it)
+                Result.failure(it)
             }
         )
     }
@@ -437,8 +419,6 @@ open class WaiterServiceRemoteDataSource(
 
         val apiResult = apiClient.post("/api/waiter/service/respond", payload.toString())
         if (apiResult.isFailure) {
-            val fallback = resolveAlertInFirestore(tenantId, branchId, alertId)
-            if (fallback.isSuccess) return fallback
             return Result.failure(apiResult.exceptionOrNull() ?: Exception("Failed to resolve alert"))
         }
 
@@ -447,9 +427,7 @@ open class WaiterServiceRemoteDataSource(
                 try {
                     val root = JSONObject(responseText)
                     if (!root.optBoolean("success", true)) {
-                        val fallback = resolveAlertInFirestore(tenantId, branchId, alertId)
-                        if (fallback.isSuccess) return@fold fallback
-                        return Result.failure(IllegalStateException(root.optString("error", "Failed to resolve alert.")))
+                        return@fold Result.failure(IllegalStateException(root.optString("error", "Failed to resolve alert.")))
                     }
 
                     val resolvedBy = root.optString("resolvedBy")
@@ -469,13 +447,11 @@ open class WaiterServiceRemoteDataSource(
                     )
                     Result.success(alert)
                 } catch (e: Exception) {
-                    val fallback = resolveAlertInFirestore(tenantId, branchId, alertId)
-                    if (fallback.isSuccess) fallback else Result.failure(IllegalStateException("Failed to parse resolve response: ${e.message}", e))
+                    Result.failure(IllegalStateException("Failed to parse resolve response: ${e.message}", e))
                 }
             },
             onFailure = {
-                val fallback = resolveAlertInFirestore(tenantId, branchId, alertId)
-                if (fallback.isSuccess) fallback else Result.failure(it)
+                Result.failure(it)
             }
         )
     }
@@ -496,8 +472,6 @@ open class WaiterServiceRemoteDataSource(
 
         val apiResult = apiClient.post("/api/waiter/service/respond", payload.toString())
         if (apiResult.isFailure) {
-            val fallback = markOrderDeliveredInFirestore(tenantId, branchId, orderId)
-            if (fallback.isSuccess) return fallback
             return Result.failure(apiResult.exceptionOrNull() ?: Exception("Failed to mark order delivered"))
         }
 
@@ -506,19 +480,15 @@ open class WaiterServiceRemoteDataSource(
                 try {
                     val root = JSONObject(responseText)
                     if (!root.optBoolean("success", true)) {
-                        val fallback = markOrderDeliveredInFirestore(tenantId, branchId, orderId)
-                        if (fallback.isSuccess) return@fold fallback
-                        return Result.failure(IllegalStateException(root.optString("error", "Failed to mark order delivered.")))
+                        return@fold Result.failure(IllegalStateException(root.optString("error", "Failed to mark order delivered.")))
                     }
                     Result.success(Unit)
                 } catch (e: Exception) {
-                    val fallback = markOrderDeliveredInFirestore(tenantId, branchId, orderId)
-                    if (fallback.isSuccess) fallback else Result.failure(IllegalStateException("Failed to parse deliver response: ${e.message}", e))
+                    Result.failure(IllegalStateException("Failed to parse deliver response: ${e.message}", e))
                 }
             },
             onFailure = {
-                val fallback = markOrderDeliveredInFirestore(tenantId, branchId, orderId)
-                if (fallback.isSuccess) fallback else Result.failure(it)
+                Result.failure(it)
             }
         )
     }

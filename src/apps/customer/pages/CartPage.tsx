@@ -4,7 +4,7 @@ import { useCart } from '../../../context/CartContext';
 import { useAuth } from '../../../context/AuthContext';
 import { useCurrency } from '../../../context/CurrencyContext';
 import { doc, getDoc, setDoc, collection, getDocs, onSnapshot, query, where } from 'firebase/firestore';
-import { db, auth } from '../../../config/firebase';
+import { db } from '../../../config/firebase';
 import { generateUniqueOrderId, isOrderActive } from '../../../shared/utils/orderUtils';
 import { getMenuItemPath } from '../../../shared/firebase/collections';
 import TableSelectionModal, { ITableData } from '../components/TableSelectionModal';
@@ -16,7 +16,6 @@ import {
 } from '../../../shared/utils/diningSession';
 import { tableService } from '../../../shared/services/tableService';
 import { orderService } from '../../../shared/services/orderService';
-import { kotService } from '../../../shared/services/kotService';
 import { 
   ShoppingBag, Trash2, ArrowLeft, ArrowRight, Minus, Plus, 
   Tag, Check, Sparkles, ShieldCheck, Utensils, Heart, 
@@ -131,33 +130,47 @@ export const CartPage: React.FC = () => {
   // Table selection modal state for Dine-In ordering
   const [isChangeTableOpen, setIsChangeTableOpen] = useState(false);
 
-  const handleTableChange = (table: ITableData) => {
+  const handleTableChange = async (table: ITableData) => {
     const tNum = String(table.tableNumber || table.number || '').replace(/^TBL-/i, '');
     const tId = table.tableId || table.id;
     const prevTable = tableNumber || session?.tableNumber || session?.tableId;
 
     if (prevTable && prevTable !== tNum && prevTable !== tId && activeTenantId) {
       tableService.releaseTableBrowsing(activeTenantId, prevTable, {
+        sessionId: session?.sessionId,
         customerId: user?.uid,
         customerName: user?.displayName || undefined
       }).catch(err => console.warn('Failed to release previous table browsing:', err));
     }
 
+    const authUser = await ensureGuestAuth().catch(() => null);
+    const authUid = authUser?.uid || user?.uid || '';
+
     const newSession = {
+      sessionId: generateSessionId(),
       restaurantId: activeTenantId,
       tenantId: activeTenantId,
       branchId: table.branchId || 'main',
       tableId: tId,
       tableNumber: tNum,
       tableName: table.tableName || `Table ${tNum}`,
-      orderSource: 'app',
+      customerId: authUid,
+      orderSource: 'app' as const,
       isLocked: false,
+      status: 'active' as const,
       startedAt: new Date().toISOString()
     };
     setSession(newSession);
     setTableNumber(tNum);
-    sessionStorage.setItem('restaurantos_dining_session', JSON.stringify(newSession));
-    localStorage.setItem('restaurantos_dining_session', JSON.stringify(newSession));
+    saveActiveDiningSession(newSession);
+    syncDiningSessionToFirestore(newSession)
+      .then(() =>
+        tableService.setTableBrowsing(activeTenantId, tNum, 'app', {
+          sessionId: newSession.sessionId,
+          customerId: authUid
+        })
+      )
+      .catch(() => {});
     setIsChangeTableOpen(false);
     toast.success(`Table updated to Table ${tNum}`);
   };
@@ -349,55 +362,21 @@ export const CartPage: React.FC = () => {
       }
       try {
         setIsLoadingBenefit(true);
-
-        // 1. Direct authoritative evaluation via client Firestore
-        const directResult = await clientSpecialBenefitsService.checkEligibility(
+        const result = await clientSpecialBenefitsService.checkEligibility(
           user,
           activeTenantId,
           cartSubtotal
         );
 
-        if (directResult.eligible && !isCancelled) {
-          setSpecialBenefit(directResult);
-          setAppliedPromotion(null);
-          setAppliedCouponCode('');
-          setCouponDiscountVal(0);
-          return;
-        }
-
-        // 2. Secondary API fallback
-        const idToken = await auth.currentUser?.getIdToken();
-        if (!idToken) {
-          if (!isCancelled) setSpecialBenefit(null);
-          return;
-        }
-
-        const res = await fetch('/api/special-benefits/eligibility', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({
-            tenantId: activeTenantId,
-            subtotal: cartSubtotal,
-          }),
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          if (!isCancelled) {
-            if (data.eligible) {
-              setSpecialBenefit(data);
-              setAppliedPromotion(null);
-              setAppliedCouponCode('');
-              setCouponDiscountVal(0);
-            } else {
-              setSpecialBenefit(null);
-            }
+        if (!isCancelled) {
+          if (result.eligible) {
+            setSpecialBenefit(result);
+            setAppliedPromotion(null);
+            setAppliedCouponCode('');
+            setCouponDiscountVal(0);
+          } else {
+            setSpecialBenefit(null);
           }
-        } else {
-          if (!isCancelled) setSpecialBenefit(null);
         }
       } catch (err) {
         console.warn('[CartPage] Special benefit check notice:', err);
@@ -638,9 +617,14 @@ export const CartPage: React.FC = () => {
 
       // Ensure authentic guest authentication UID before session and order submission
       const authUser = await ensureGuestAuth();
-      const authenticUid = authUser?.uid || user?.uid || 'guest-uid';
+      const authenticUid = authUser?.uid || user?.uid;
+      if (!authenticUid) {
+        toast.error('Unable to initialize dining session. Please refresh and try again.');
+        setIsPlacingOrder(false);
+        return;
+      }
 
-      // Ensure active dining session exists and has a valid sessionId
+      // Ensure active dining session exists, has a valid sessionId, and is synced to Firestore
       let currentSession = session || getActiveDiningSession(tenantId);
       if (!currentSession || !currentSession.sessionId) {
         currentSession = {
@@ -658,10 +642,11 @@ export const CartPage: React.FC = () => {
         };
         setSession(currentSession);
         saveActiveDiningSession(currentSession);
-        syncDiningSessionToFirestore(currentSession).catch(() => {});
       } else if (!currentSession.customerId || currentSession.customerId === 'guest-uid') {
         currentSession.customerId = authenticUid;
+        saveActiveDiningSession(currentSession);
       }
+      await syncDiningSessionToFirestore(currentSession);
 
       // Check existing active orders in the current dining session
       let existingCount = 0;
@@ -683,7 +668,9 @@ export const CartPage: React.FC = () => {
             }
           });
         }
-      } catch (_) {}
+      } catch (err) {
+        console.warn('[CartPage] Session active order query notice:', err);
+      }
 
       const orderSequence = existingCount + 1;
       const isAdditional = existingCount > 0;
@@ -741,41 +728,13 @@ export const CartPage: React.FC = () => {
         });
       }
 
-      // If Special Benefit was applied, auto-bind memberUid and record redemption
-      if (specialBenefit?.eligible && specialBenefit.benefitId && authenticUid) {
-        clientSpecialBenefitsService.bindMemberUid(specialBenefit.benefitId, authenticUid).catch((bErr) => {
-          console.warn('[CartPage] Bind member UID notice:', bErr);
-        });
-        clientSpecialBenefitsService.recordRedemption(specialBenefit.benefitId, {
-          benefitId: specialBenefit.benefitId,
-          orderId,
-          tenantId,
-          restaurantName: restaurantName || restaurantData?.name || tenantId,
-          customerUid: authenticUid,
-          customerEmail: user?.email || '',
-          customerPhone: user?.phoneNumber || '',
-          originalSubtotal: subtotal,
-          discountPercentage: specialBenefit.discountPercentage || 50,
-          discountAmount: memberBenefitDiscount,
-          finalPayableAmount: grandTotal,
-          fundingModel: (specialBenefit as any).fundingModel || 'platform_funded',
-          platformFundedAmount: (specialBenefit as any).fundingModel === 'platform_funded' ? memberBenefitDiscount : 0,
-          restaurantFundedAmount: (specialBenefit as any).fundingModel === 'restaurant_funded' ? memberBenefitDiscount : 0,
-          status: 'reserved',
-          reservedAt: new Date().toISOString(),
-        }).catch((rErr) => {
-          console.warn('[CartPage] Record redemption notice:', rErr);
-        });
-      }
-
-      // Update dining session metadata with primaryOrderId and activeOrderIds
+      // Update dining session metadata locally (authoritative session, benefits & table status updated by /api/orders/create)
       currentSession.primaryOrderId = primaryOrderId;
       currentSession.activeOrderIds = Array.from(new Set([...(currentSession.activeOrderIds || []), orderId]));
       saveActiveDiningSession(currentSession);
-      syncDiningSessionToFirestore(currentSession).catch(() => {});
 
-      // Persist order reference to customer profile if authenticated
-      if (user?.uid) {
+      // Persist order reference to signed-in non-anonymous customer profile
+      if (user?.uid && !user.isAnonymous) {
         try {
           await setDoc(doc(db, 'customers', user.uid, 'orders', orderId), {
             id: orderId,
@@ -826,24 +785,6 @@ export const CartPage: React.FC = () => {
         window.dispatchEvent(new Event('storage'));
       } catch (storageErr) {
         console.warn('[CartPage] Failed to update local recent orders index:', storageErr);
-      }
-
-      // Robust canonical update to table status: transitions table to Occupied
-      if (tenantId && (session?.tableId || tableNumber)) {
-        try {
-          await tableService.setTableOccupiedWithOrder(
-            tenantId,
-            session?.tableId || tableNumber,
-            primaryOrderId,
-            {
-              total: grandTotal,
-              itemsCount: cartItems.length,
-              customerName: session?.customerName || user?.displayName || 'Guest Diner'
-            }
-          );
-        } catch (tableErr) {
-          console.warn('[CartPage] Table status occupation warning:', tableErr);
-        }
       }
 
       toast.success('Order successfully routed to kitchen!');

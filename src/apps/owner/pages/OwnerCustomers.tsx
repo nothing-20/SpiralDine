@@ -1,14 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { 
-  collection, 
-  onSnapshot,
-  query, 
-  where, 
-  limit 
-} from 'firebase/firestore';
-import { db } from '../../../config/firebase';
+import { auth } from '../../../config/firebase';
 import { useAuth } from '../../../context/AuthContext';
-import { ICustomerProfile, IOrder } from '../../../types';
 import { useCurrency } from '../../../context/CurrencyContext';
 import { formatCurrency } from '../../../utils/format';
 
@@ -76,212 +68,80 @@ export const OwnerCustomers: React.FC = () => {
   const [selectedCustomer, setSelectedCustomer] = useState<ICustomerAggregated | null>(null);
   const [activeProfileTab, setActiveProfileTab] = useState<'info' | 'orders' | 'reservations' | 'feedback' | 'rewards'>('info');
 
-  // 1. Live real-time CRM subscriptions across customers, orders, reservations & reviews
+  const [crmError, setCrmError] = useState<string | null>(null);
+
+  // 1. Load tenant-scoped CRM customers via authenticated server API (/api/owner/customers)
   useEffect(() => {
     if (!user) return;
+    let isCancelled = false;
     setIsLoading(true);
+    setCrmError(null);
 
-    const targetTenant = tenantId || 'default';
-    let rootCustomers: any[] = [];
-    let rawOrders: any[] = [];
-    let rawReservations: any[] = [];
-    let rawFeedbacks: any[] = [];
-
-    const recomputeCrm = () => {
-      const customerMap = new Map<string, Partial<ICustomerAggregated> & { orderCount: number }>();
-
-      rootCustomers.forEach((data: any) => {
-        const phone = data.phoneNumber || '';
-        const email = data.email || '';
-        const key = data.uid || phone || email;
-        if (key) {
-          customerMap.set(key, {
-            id: data.id,
-            name: data.fullName || data.displayName || 'Customer',
-            phone,
-            email,
-            loyaltyPoints: data.loyaltyPoints || data.walletBalance || 0,
-            orderCount: 0,
-            totalSpend: 0,
-            orders: [],
-            reservations: [],
-            feedback: []
-          });
-        }
-      });
-
-      rawOrders.forEach((order: any) => {
-        if (order.id?.startsWith('ORD-SEED') || (order.orderId && order.orderId.startsWith('ORD-SEED'))) {
-          return;
-        }
-        const rawName = (order.customerName || '').trim();
-        const lowerName = rawName.toLowerCase();
-        const isAnonymousPlaceholder = !order.customerId && !order.phone && !order.customerPhone && (
-          !rawName ||
-          ['guest diner', 'guest', 'walk-in guest', 'walk-in', 'diner guest'].includes(lowerName)
-        );
-        if (isAnonymousPlaceholder) return;
-
-        const key = order.customerId || order.phone || order.customerPhone || rawName;
-        if (!key) return;
-
-        let existing = customerMap.get(key);
-        if (!existing) {
-          existing = {
-            id: key,
-            name: rawName || 'Customer',
-            phone: order.phone || order.customerPhone || '',
-            email: order.email || '',
-            loyaltyPoints: 0,
-            orderCount: 0,
-            totalSpend: 0,
-            orders: [],
-            reservations: [],
-            feedback: []
-          };
-          customerMap.set(key, existing);
+    const loadCustomers = async () => {
+      try {
+        const token = await auth.currentUser?.getIdToken();
+        if (!token) {
+          throw new Error('Authentication session required to view customer records.');
         }
 
-        const total = Number(order.total || 0);
-        existing.totalSpend = (existing.totalSpend || 0) + total;
-        existing.orderCount = (existing.orderCount || 0) + 1;
-        existing.orders?.push(order);
-
-        const orderDate = order.createdAt || order.updatedAt;
-        if (orderDate && (!existing.lastVisit || new Date(orderDate) > new Date(existing.lastVisit))) {
-          existing.lastVisit = orderDate;
+        const params = new URLSearchParams({ limit: '100' });
+        if (tenantId) {
+          params.set('tenantId', tenantId);
         }
-      });
 
-      rawReservations.forEach((res: any) => {
-        const key = res.customerId || res.customerPhone || res.customerName;
-        if (!key) return;
-        const existing = customerMap.get(key);
-        if (existing) {
-          existing.reservations?.push(res);
-          if (res.date && (!existing.lastVisit || new Date(res.date) > new Date(existing.lastVisit))) {
-            existing.lastVisit = res.date;
-          }
-        }
-      });
-
-      rawFeedbacks.forEach((rev: any) => {
-        const key = rev.submittedBy || rev.submittedByName;
-        if (!key) return;
-        const existing = customerMap.get(key);
-        if (existing) {
-          existing.feedback?.push(rev);
-        }
-      });
-
-      const tenantDiners = Array.from(customerMap.values()).filter((c) => {
-        const hasOrders = (c.orderCount || 0) > 0;
-        const hasReservations = (c.reservations && c.reservations.length > 0);
-        const hasFeedback = (c.feedback && c.feedback.length > 0);
-        return hasOrders || hasReservations || hasFeedback;
-      });
-
-      const nowMs = Date.now();
-      const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
-
-      const aggregated: ICustomerAggregated[] = tenantDiners.map((c) => {
-        const visits = c.orderCount || 0;
-        const spend = c.totalSpend || 0;
-        const aov = visits > 0 ? Math.round(spend / visits) : 0;
-
-        const itemCounts: Record<string, number> = {};
-        c.orders?.forEach((o) => {
-          o.items?.forEach((item: any) => {
-            const name = item.name || item.itemName;
-            if (name) {
-              itemCounts[name] = (itemCounts[name] || 0) + (item.count || item.quantity || 1);
-            }
-          });
+        const res = await fetch(`/api/owner/customers?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` }
         });
-        const sortedItems = Object.entries(itemCounts)
-          .sort((a, b) => b[1] - a[1])
-          .map(([name]) => name)
-          .slice(0, 3);
 
-        const lastVisitMs = c.lastVisit ? new Date(c.lastVisit).getTime() : 0;
-        const isInactive = lastVisitMs > 0 && nowMs - lastVisitMs > thirtyDaysMs;
-
-        let segment: 'New' | 'Returning' | 'Frequent' | 'Inactive' = 'New';
-        if (isInactive) {
-          segment = 'Inactive';
-        } else if (visits >= 5 || spend > 250) {
-          segment = 'Frequent';
-        } else if (visits >= 2) {
-          segment = 'Returning';
-        } else {
-          segment = 'New';
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg =
+            res.status === 401
+              ? 'Session expired. Please sign in again.'
+              : res.status === 403
+                ? payload.error || 'You do not have permission to view tenant customer records.'
+                : res.status === 404
+                  ? 'Customer directory service is unavailable.'
+                  : payload.error || `Failed to load customers (${res.status}).`;
+          throw new Error(msg);
         }
 
-        return {
-          id: c.id || `CUST-${Math.random().toString(36).substr(2, 6)}`,
+        if (isCancelled) return;
+        const rows: ICustomerAggregated[] = (payload.customers || []).map((c: any) => ({
+          id: c.id || c.customerUid || `CUST-${Math.random().toString(36).slice(2, 8)}`,
           name: c.name || 'Customer',
           phone: c.phone || '',
           email: c.email || '',
-          totalVisits: visits,
-          totalSpend: spend,
-          averageOrderValue: aov,
-          lastVisit: c.lastVisit ? new Date(c.lastVisit).toLocaleDateString() : '—',
+          totalVisits: Number(c.totalVisits || 0),
+          totalSpend: Number(c.totalSpend || 0),
+          averageOrderValue: Number(c.averageOrderValue || 0),
+          lastVisit: c.lastVisit || '—',
           favoriteRestaurant: '',
-          topItems: sortedItems,
-          loyaltyPoints: c.loyaltyPoints || 0,
-          segment,
-          orders: c.orders || [],
-          reservations: c.reservations || [],
-          feedback: c.feedback || []
-        };
-      });
+          topItems: Array.isArray(c.topItems) ? c.topItems : [],
+          loyaltyPoints: Number(c.loyaltyPoints || 0),
+          segment: c.segment || 'New',
+          orders: Array.isArray(c.orders) ? c.orders : [],
+          reservations: Array.isArray(c.reservations) ? c.reservations : [],
+          feedback: Array.isArray(c.feedback) ? c.feedback : []
+        }));
 
-      aggregated.sort((a, b) => b.totalSpend - a.totalSpend);
-      setCustomers(aggregated);
-      setIsLoading(false);
+        setCustomers(rows);
+      } catch (err: any) {
+        if (!isCancelled) {
+          console.warn('[OwnerCustomers] Failed to load tenant CRM:', err);
+          setCrmError(err?.message || 'Unable to load customer records.');
+          setCustomers([]);
+        }
+      } finally {
+        if (!isCancelled) {
+          setIsLoading(false);
+        }
+      }
     };
 
-    const unsubCust = onSnapshot(
-      query(collection(db, 'customers'), limit(150)),
-      (snap) => {
-        rootCustomers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        recomputeCrm();
-      },
-      () => {}
-    );
-
-    const unsubOrders = onSnapshot(
-      query(collection(db, 'restaurants', targetTenant, 'orders'), limit(300)),
-      (snap) => {
-        rawOrders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        recomputeCrm();
-      },
-      () => setIsLoading(false)
-    );
-
-    const unsubRes = onSnapshot(
-      collection(db, 'restaurants', targetTenant, 'reservations'),
-      (snap) => {
-        rawReservations = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        recomputeCrm();
-      },
-      () => {}
-    );
-
-    const unsubFeed = onSnapshot(
-      collection(db, 'restaurants', targetTenant, 'satisfactionRatings'),
-      (snap) => {
-        rawFeedbacks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        recomputeCrm();
-      },
-      () => {}
-    );
-
+    loadCustomers();
     return () => {
-      unsubCust();
-      unsubOrders();
-      unsubRes();
-      unsubFeed();
+      isCancelled = true;
     };
   }, [user, tenantId]);
 

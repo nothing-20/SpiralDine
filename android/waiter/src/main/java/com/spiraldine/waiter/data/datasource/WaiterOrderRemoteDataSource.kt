@@ -64,17 +64,34 @@ open class WaiterOrderRemoteDataSource(
                         )
                     )
                 } else {
-                    Log.w(TAG, "API order creation returned unsuccess: $responseJson. Falling back to Firestore...")
+                    val errMsg = root.optString("error", "Order creation failed on server.")
+                    return Result.failure(IllegalStateException(errMsg))
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to parse API order creation response. Falling back to Firestore...", e)
+                return Result.failure(IllegalStateException("Malformed server response while creating order.", e))
             }
-        } else {
-            Log.w(TAG, "API /api/orders/create failed with: ${apiResult.exceptionOrNull()?.message}. Falling back to Firestore...")
         }
 
-        // Resilient Fallback: Create order and canonical KOT directly in Firestore with verified staff authorization
-        return submitOrderInFirestore(request)
+        val err = apiResult.exceptionOrNull()
+        if (err is com.spiraldine.waiter.data.api.ApiException) {
+            val parsedError = try {
+                err.responseBody?.takeIf { it.isNotBlank() }?.let { JSONObject(it).optString("error") }
+            } catch (_: Exception) {
+                null
+            }?.takeIf { it.isNotBlank() }
+            val fallbackMsg = when (err.statusCode) {
+                401 -> "Staff session expired. Please sign in again."
+                403 -> "Permission denied for this restaurant or branch."
+                404 -> "Order endpoint or menu item not found."
+                409 -> "Order conflict or duplicate submission detected."
+                else -> "Order server error (HTTP ${err.statusCode})."
+            }
+            val msg = parsedError ?: fallbackMsg
+            return Result.failure(
+                if (err.statusCode == 401 || err.statusCode == 403) SecurityException(msg) else IllegalStateException(msg)
+            )
+        }
+        return Result.failure(err ?: IllegalStateException("Order submission failed."))
     }
 
     private suspend fun submitOrderInFirestore(

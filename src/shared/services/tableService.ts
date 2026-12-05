@@ -55,7 +55,9 @@ export const tableService = {
           return { id: directSnap.id, table: { id: directSnap.id, ...data } as ITable };
         }
       }
-    } catch (_) { }
+    } catch (lookupErr) {
+      console.warn('[tableService] Direct table lookup notice:', lookupErr);
+    }
 
     // 2. Check TBL- prefix if not already present
     if (!rawStr.toUpperCase().startsWith('TBL-') && cleanNum) {
@@ -68,7 +70,9 @@ export const tableService = {
             return { id: tblSnap.id, table: { id: tblSnap.id, ...data } as ITable };
           }
         }
-      } catch (_) { }
+      } catch (prefixErr) {
+        console.warn('[tableService] Prefix table lookup notice:', prefixErr);
+      }
     }
 
     // 3. Query collection by fields: number, tableNumber, tableName, name
@@ -136,12 +140,28 @@ export const tableService = {
   async setTableBrowsing(
     tenantId: string,
     tableIdentifier: string | number,
-    source: 'qr' | 'app' = 'qr',
-    customerInfo?: { name?: string; phone?: string; customerId?: string }
+    _source: 'qr' | 'app' = 'qr',
+    customerInfo?: { name?: string; phone?: string; customerId?: string; sessionId?: string }
   ): Promise<void> {
     if (!tenantId || !tableIdentifier) return;
 
     try {
+      const [{ auth }, { signInAnonymously }] = await Promise.all([
+        import('../../config/firebase'),
+        import('firebase/auth')
+      ]);
+
+      let uid = auth.currentUser?.uid || customerInfo?.customerId || '';
+      if (!uid) {
+        const cred = await signInAnonymously(auth);
+        uid = cred.user?.uid || '';
+      }
+      const sessionId = customerInfo?.sessionId;
+      if (!uid || !sessionId) {
+        // Customer table updates require both Firebase Auth UID and an existing diningSessions/{sessionId} doc.
+        return;
+      }
+
       const match = await this.findTableByNumberOrId(tenantId, tableIdentifier);
       if (!match) {
         console.warn(`[tableService] Table ${tableIdentifier} not found in restaurant ${tenantId}. Skipping state update.`);
@@ -154,71 +174,47 @@ export const tableService = {
       const nowIso = new Date().toISOString();
       const currentTable = match.table;
 
-      // 1. Release any previous tables this diner was browsing in this restaurant to prevent multi-table ghost occupancy
-      if (customerInfo?.name || customerInfo?.phone || customerInfo?.customerId) {
-        try {
-          const allTables = await this.getTables(tenantId);
-          for (const t of allTables) {
-            const tNum = cleanTableIdentifier(t.number || t.tableNumber || t.id);
-            if (tNum !== cleanNum) {
-              const isSameCustomer = (
-                (customerInfo.customerId && (t as any).customerId === customerInfo.customerId) ||
-                (customerInfo.name && t.customerName && t.customerName.toLowerCase().trim() === customerInfo.name.toLowerCase().trim()) ||
-                (customerInfo.phone && t.customerPhone && t.customerPhone === customerInfo.phone)
-              );
-              const hasOrder = Boolean(t.activeOrderId || (t as any).currentOrderId);
-              const isBrowsingOnly = (t.subStatus === 'browsing' || t.diningStatus === 'browsing' || t.status === 'browsing' || (t.status === 'occupied' && !hasOrder)) && !hasOrder;
-              if (isSameCustomer && isBrowsingOnly) {
-                await this.setTableAvailable(tenantId, t.id);
-              }
+      // 1. Release any previous browsing tables owned by this customer/session
+      try {
+        const allTables = await this.getTables(tenantId);
+        for (const t of allTables) {
+          const tNum = cleanTableIdentifier(t.number || t.tableNumber || t.id);
+          if (tNum !== cleanNum) {
+            const matchesCustomerOrSession = (
+              (uid && (t as any).customerId === uid) ||
+              ((t as any).sessionId && (t as any).sessionId === sessionId)
+            );
+            const hasOrder = Boolean(t.activeOrderId || (t as any).currentOrderId);
+            const isBrowsingOnly = (t.subStatus === 'browsing' || t.diningStatus === 'browsing' || t.status === 'browsing') && !hasOrder;
+            if (matchesCustomerOrSession && isBrowsingOnly) {
+              await this.releaseTableBrowsing(tenantId, t.id, { sessionId: (t as any).sessionId || sessionId, customerId: uid });
             }
           }
-        } catch (_) { }
+        }
+      } catch (releaseErr) {
+        console.warn('[tableService] Release previous browsing table notice:', releaseErr);
       }
 
-      // 2. Only transition to browsing if table is currently available or unseated
+      // 2. Only transition to browsing if table has no active order and is currently available/unoccupied
       const currentStatus = (currentTable?.status || (currentTable as any)?.tableStatus || '').toLowerCase();
       const hasActiveOrder = Boolean(currentTable?.activeOrderId || (currentTable as any)?.currentOrderId);
 
-      if (!hasActiveOrder && (currentStatus === 'available' || currentStatus === 'empty' || currentStatus === '' || !match)) {
-        await setDoc(tableRef, {
-          status: 'occupied',
-          tableStatus: 'Occupied',
+      if (!hasActiveOrder && (currentStatus === 'available' || currentStatus === 'empty' || currentStatus === '' || currentStatus === 'browsing')) {
+        // Strictly update only the fields permitted by isValidCustomerTableUpdate in firestore.rules
+        await updateDoc(tableRef, {
+          status: 'browsing',
+          tableStatus: 'Browsing',
           subStatus: 'browsing',
           diningStatus: 'browsing',
+          sessionId,
           customerPresent: true,
-          seatedAt: currentTable?.seatedAt || nowIso,
           lastActiveAt: nowIso,
-          orderSource: source,
-          customerName: customerInfo?.name || currentTable?.customerName || 'Guest Diner',
-          customerPhone: customerInfo?.phone || currentTable?.customerPhone || '',
-          customerId: customerInfo?.customerId || (currentTable as any)?.customerId || '',
-          updatedAt: nowIso,
-          number: currentTable?.number || cleanNum,
-          tableNumber: currentTable?.tableNumber || cleanNum,
-          tableName: currentTable?.tableName || `Table ${cleanNum}`
-        }, { merge: true });
-
-        // Add an operational alert for the waiter
-        try {
-          const alertsRef = collection(db, 'restaurants', tenantId, 'alerts');
-          await addDoc(alertsRef, {
-            type: 'tables',
-            title: `Table ${cleanNum}: Customer Seated`,
-            message: `Diner is viewing the digital menu via ${source === 'qr' ? 'Table QR' : 'SpiralDine App'}.`,
-            tableNumber: cleanNum,
-            tableId: targetTableId,
-            read: false,
-            createdAt: nowIso
-          });
-        } catch (_) { }
+          updatedAt: nowIso
+        });
       } else {
-        // Just touch lastActiveAt and update customer name if available
         await updateDoc(tableRef, {
           lastActiveAt: nowIso,
-          updatedAt: nowIso,
-          ...(customerInfo?.name ? { customerName: customerInfo.name } : {}),
-          ...(customerInfo?.phone ? { customerPhone: customerInfo.phone } : {})
+          updatedAt: nowIso
         }).catch(() => { });
       }
     } catch (err) {
@@ -227,13 +223,13 @@ export const tableService = {
   },
 
   /**
-   * Releases a browsing table back to Available status when customer leaves or switches tables.
-   * Only clears if the table does NOT have an active placed order.
+   * Releases a browsing table when customer leaves or switches tables.
+   * Updates only allowed customer browsing flags if the table does NOT have an active order.
    */
   async releaseTableBrowsing(
     tenantId: string,
     tableIdentifier: string | number,
-    customerInfo?: { name?: string; customerName?: string; phone?: string; customerPhone?: string; customerId?: string }
+    customerInfo?: { name?: string; customerName?: string; phone?: string; customerPhone?: string; customerId?: string; sessionId?: string }
   ): Promise<void> {
     if (!tenantId || !tableIdentifier) return;
 
@@ -247,14 +243,18 @@ export const tableService = {
       // Never release if table has an active order placed
       if (hasActiveOrder) return;
 
-      // If customer info is provided, verify this customer was indeed the one browsing
-      const candidateName = customerInfo?.name || customerInfo?.customerName;
-      if (candidateName && currentTable?.customerName && currentTable.customerName !== 'Guest Diner') {
-        const matches = currentTable.customerName.toLowerCase().trim() === candidateName.toLowerCase().trim();
-        if (!matches) return;
-      }
+      const nowIso = new Date().toISOString();
+      const tableRef = doc(db, 'restaurants', tenantId, 'tables', match.id);
+      const sessionId = customerInfo?.sessionId || (currentTable as any)?.sessionId;
+      if (!sessionId) return;
 
-      await this.setTableAvailable(tenantId, match.id);
+      await updateDoc(tableRef, {
+        subStatus: null,
+        diningStatus: null,
+        customerPresent: false,
+        lastActiveAt: nowIso,
+        updatedAt: nowIso
+      });
     } catch (err) {
       console.warn('[tableService] releaseTableBrowsing warning:', err);
     }
@@ -275,7 +275,9 @@ export const tableService = {
       await updateDoc(tableRef, {
         lastActiveAt: new Date().toISOString()
       }).catch(() => { });
-    } catch (_) { }
+    } catch (touchErr) {
+      console.warn('[tableService] Heartbeat touch notice:', touchErr);
+    }
   },
 
   /**
@@ -371,7 +373,9 @@ export const tableService = {
           priority: 'high',
           createdAt: nowIso
         });
-      } catch (_) { }
+      } catch (reqErr) {
+        console.warn('[tableService] Waiter order request notice:', reqErr);
+      }
     } catch (err) {
       console.warn('[tableService] setTableOccupiedWithOrder warning:', err);
     }
@@ -452,7 +456,9 @@ export const tableService = {
             createdAt: nowIso
           });
         }
-      } catch (_) { }
+      } catch (cleanReqErr) {
+        console.warn('[tableService] Clean Table request notice:', cleanReqErr);
+      }
     } catch (err) {
       console.warn('[tableService] setTableCleaning warning:', err);
     }
@@ -620,7 +626,9 @@ export const tableService = {
             actorName: extraData.assignedWaiterName || 'Staff Waiter',
             actorRole: 'waiter'
           });
-        } catch (_) { }
+        } catch (resErr) {
+          console.warn('[tableService] Complete reservation notice:', resErr);
+        }
       }
     } catch (err) {
       console.error('[tableService] updateTableStatusDirect error:', err);

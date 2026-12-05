@@ -45,10 +45,6 @@ class WaiterTableRemoteDataSource(
 
         val responseResult = apiClient.get(path)
         if (responseResult.isFailure) {
-            val fallback = fetchBranchSnapshotFromFirestore(cleanTenant, cleanBranch)
-            if (fallback.isSuccess) {
-                return fallback
-            }
             return Result.failure(responseResult.exceptionOrNull() ?: Exception("Network request failed"))
         }
 
@@ -58,10 +54,6 @@ class WaiterTableRemoteDataSource(
 
             val success = root.optBoolean("success", false)
             if (!success) {
-                val fallback = fetchBranchSnapshotFromFirestore(cleanTenant, cleanBranch)
-                if (fallback.isSuccess) {
-                    return fallback
-                }
                 val errorMsg = root.optString("error", "Failed to retrieve tables from server.")
                 return Result.failure(Exception(errorMsg))
             }
@@ -152,10 +144,6 @@ class WaiterTableRemoteDataSource(
 
         val responseResult = apiClient.get(path)
         if (responseResult.isFailure) {
-            val fallback = fetchTableDetailsFromFirestore(cleanId)
-            if (fallback.isSuccess) {
-                return fallback
-            }
             return Result.failure(responseResult.exceptionOrNull() ?: Exception("Failed to fetch table details"))
         }
 
@@ -165,10 +153,6 @@ class WaiterTableRemoteDataSource(
 
             val success = root.optBoolean("success", false)
             if (!success && root.has("error")) {
-                val fallback = fetchTableDetailsFromFirestore(cleanId)
-                if (fallback.isSuccess) {
-                    return fallback
-                }
                 val errorMsg = root.optString("error", "Table details request denied.")
                 return Result.failure(Exception(errorMsg))
             }
@@ -181,10 +165,6 @@ class WaiterTableRemoteDataSource(
 
             Result.success(details)
         } catch (e: Exception) {
-            val fallback = fetchTableDetailsFromFirestore(cleanId)
-            if (fallback.isSuccess) {
-                return fallback
-            }
             Result.failure(e)
         }
     }
@@ -411,14 +391,11 @@ class WaiterTableRemoteDataSource(
     private suspend fun executeMutation(
         path: String,
         jsonPayload: JSONObject,
+        @Suppress("UNUSED_PARAMETER")
         tenantId: String? = null
     ): Result<com.spiraldine.waiter.data.model.TableMutationResult> {
         val responseResult = apiClient.post(path, jsonPayload.toString())
         if (responseResult.isFailure) {
-            val fallback = executeMutationInFirestore(path, jsonPayload, tenantId)
-            if (fallback.isSuccess) {
-                return fallback
-            }
             val ex = responseResult.exceptionOrNull()
             if (ex is com.spiraldine.waiter.data.api.ApiException && !ex.responseBody.isNullOrBlank()) {
                 val parsed = TableParser.parseMutationResponse(ex.responseBody)
@@ -430,12 +407,7 @@ class WaiterTableRemoteDataSource(
         }
 
         val rawJson = responseResult.getOrThrow()
-        val parsed = TableParser.parseMutationResponse(rawJson)
-        if (parsed.isFailure) {
-            val fallback = executeMutationInFirestore(path, jsonPayload, tenantId)
-            if (fallback.isSuccess) return fallback
-        }
-        return parsed
+        return TableParser.parseMutationResponse(rawJson)
     }
 
     private suspend fun executeMutationInFirestore(

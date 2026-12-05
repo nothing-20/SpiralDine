@@ -26,6 +26,11 @@ import { logEvent } from '../../../services/eventEngine';
 import { ActivityFeed } from '../../../components/ActivityFeed';
 import CanonicalBillModal from '../../../shared/ui/billing/CanonicalBillModal';
 import { WaiterOrderDetailsDrawer } from './WaiterOrderDetailsDrawer';
+import {
+  buildBranchScopedQuery,
+  matchesWaiterBranchScope,
+  resolveWaiterBranchScope
+} from './waiterBranchScope';
 
 // UI Kit
 import Card from '../../../components/ui/Card/Card';
@@ -569,8 +574,20 @@ export const WaiterMatrix: React.FC = () => {
     fetchRest();
   }, [user?.tenantId, (user as any)?.restaurantName]);
 
+  const branchScope = resolveWaiterBranchScope(user);
+  const branchScopeKey = branchScope.branchKey;
+
   useEffect(() => {
     if (!user?.tenantId) return;
+    if (branchScope.mode === 'none') {
+      setTables([]);
+      setOrders([]);
+      setLegacyRequests([]);
+      setWaiterRequests([]);
+      setManagerReviews([]);
+      setIsLoading(false);
+      return;
+    }
 
     setIsLoading(true);
 
@@ -580,6 +597,7 @@ export const WaiterMatrix: React.FC = () => {
       snap.forEach(docSnap => {
         const data = docSnap.data();
         if (data.isArchived === true || data.archived === true || data.isActive === false) return;
+        if (data.branchId && !matchesWaiterBranchScope(data.branchId, branchScope)) return;
         const num = data.number ?? data.tableNumber;
         const name = data.tableName ?? data.name;
         if (!num && !name) return;
@@ -596,48 +614,54 @@ export const WaiterMatrix: React.FC = () => {
     });
 
     const ordersRef = collection(db, 'restaurants', user.tenantId, 'orders');
-    const qOrders = query(ordersRef, limit(100));
-    const unsubOrders = onSnapshot(qOrders, (snap) => {
-      const list: IOrder[] = [];
-      snap.forEach(docSnap => {
-        const d = docSnap.data();
-        list.push({
-          ...d,
-          id: docSnap.id,
-          orderDocId: docSnap.id,
-          orderId: d.orderId || docSnap.id,
-        } as unknown as IOrder);
-      });
-      list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      setOrders(list);
-      setIsLoading(false);
-    }, (err) => {
-      console.error(err);
-      setIsLoading(false);
-    });
+    const qOrders = buildBranchScopedQuery(ordersRef, user, [limit(100)]);
+    const unsubOrders = qOrders
+      ? onSnapshot(qOrders, (snap) => {
+          const list: IOrder[] = [];
+          snap.forEach(docSnap => {
+            const d = docSnap.data();
+            list.push({
+              ...d,
+              id: docSnap.id,
+              orderDocId: docSnap.id,
+              orderId: d.orderId || docSnap.id,
+            } as unknown as IOrder);
+          });
+          list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+          setOrders(list);
+          setIsLoading(false);
+        }, (err) => {
+          console.error(err);
+          setIsLoading(false);
+        })
+      : () => {};
 
     const reqRef = collection(db, 'restaurants', user.tenantId, 'requests');
-    const qReq = query(reqRef, limit(20));
-    const unsubReq = onSnapshot(qReq, (snap) => {
-      const list: IServiceRequest[] = [];
-      snap.forEach(docSnap => {
-        list.push({ ...docSnap.data() } as IServiceRequest);
-      });
-      setLegacyRequests(list);
-    });
+    const qReq = buildBranchScopedQuery(reqRef, user, [limit(20)]);
+    const unsubReq = qReq
+      ? onSnapshot(qReq, (snap) => {
+          const list: IServiceRequest[] = [];
+          snap.forEach(docSnap => {
+            list.push({ ...docSnap.data() } as IServiceRequest);
+          });
+          setLegacyRequests(list);
+        })
+      : () => {};
 
     const waiterReqRef = collection(db, 'restaurants', user.tenantId, 'waiterRequests');
-    const qWaiterReq = query(waiterReqRef, limit(20));
-    const unsubWaiterReq = onSnapshot(qWaiterReq, (snap) => {
-      const list: any[] = [];
-      snap.forEach(docSnap => {
-        const data = docSnap.data();
-        if (data.status !== 'Completed' && data.requestType !== 'New Order Placed' && data.type !== 'New Order Placed') {
-          list.push({ id: docSnap.id, ...data });
-        }
-      });
-      setWaiterRequests(list);
-    });
+    const qWaiterReq = buildBranchScopedQuery(waiterReqRef, user, [limit(20)]);
+    const unsubWaiterReq = qWaiterReq
+      ? onSnapshot(qWaiterReq, (snap) => {
+          const list: any[] = [];
+          snap.forEach(docSnap => {
+            const data = docSnap.data();
+            if (data.status !== 'Completed' && data.requestType !== 'New Order Placed' && data.type !== 'New Order Placed') {
+              list.push({ id: docSnap.id, ...data });
+            }
+          });
+          setWaiterRequests(list);
+        })
+      : () => {};
 
     const menuPath = getMenuItemPath(user.tenantId);
     const menuRef = collection(db, menuPath);
@@ -692,13 +716,16 @@ export const WaiterMatrix: React.FC = () => {
     });
 
     const mReviewsRef = collection(db, 'restaurants', user.tenantId, 'managerReviews');
-    const unsubMReviews = onSnapshot(mReviewsRef, (snap) => {
-      const list: any[] = [];
-      snap.forEach(docSnap => {
-        list.push({ id: docSnap.id, ...docSnap.data() });
-      });
-      setManagerReviews(list);
-    });
+    const qMReviews = buildBranchScopedQuery(mReviewsRef, user);
+    const unsubMReviews = qMReviews
+      ? onSnapshot(qMReviews, (snap) => {
+          const list: any[] = [];
+          snap.forEach(docSnap => {
+            list.push({ id: docSnap.id, ...docSnap.data() });
+          });
+          setManagerReviews(list);
+        })
+      : () => {};
 
     return () => {
       unsubTables();
@@ -710,7 +737,7 @@ export const WaiterMatrix: React.FC = () => {
       unsubHandovers();
       unsubMReviews();
     };
-  }, [user?.tenantId, user?.uid]);
+  }, [user?.tenantId, user?.uid, branchScopeKey]);
 
   useEffect(() => {
     if (!user?.tenantId) return;
@@ -1421,7 +1448,9 @@ export const WaiterMatrix: React.FC = () => {
             orderRef = testRef;
             break;
           }
-        } catch (_) {}
+        } catch (probeErr) {
+          console.warn('[WaiterMatrix] Order doc probe notice:', probeErr);
+        }
       }
       if (!orderRef) {
         orderRef = doc(db, 'restaurants', user.tenantId, 'orders', order.id || order.orderId);
@@ -1455,7 +1484,9 @@ export const WaiterMatrix: React.FC = () => {
             assignedWaiterId: user.uid,
             assignedWaiterName: user.displayName || user.email || 'Waiter'
           });
-        } catch (_) {}
+        } catch (assignErr) {
+          console.warn('[WaiterMatrix] Auto-assign waiter notice:', assignErr);
+        }
       }
 
       setShift(prev => ({
@@ -1501,7 +1532,9 @@ export const WaiterMatrix: React.FC = () => {
         try {
           const orderRef = doc(db, 'restaurants', user.tenantId, 'orders', table.activeOrderId);
           await updateDoc(orderRef, { status: 'COMPLETED', isArchived: true });
-        } catch (_) {}
+        } catch (ordErr) {
+          console.warn('[WaiterMatrix] Archive active order notice:', ordErr);
+        }
       }
 
       // Also complete/archive any lingering served orders for this table in Firestore and local state
@@ -1512,7 +1545,9 @@ export const WaiterMatrix: React.FC = () => {
           try {
             const ordRef = doc(db, 'restaurants', user.tenantId, 'orders', targetOrdId);
             await updateDoc(ordRef, { status: 'COMPLETED', isArchived: true, paymentStatus: ord.paymentStatus || 'paid' });
-          } catch (_) {}
+          } catch (ordErr) {
+            console.warn('[WaiterMatrix] Archive lingering order notice:', ordErr);
+          }
         }
       }
       if (lingeringOrders.length > 0) {
@@ -2091,7 +2126,9 @@ export const WaiterMatrix: React.FC = () => {
           title: 'Table-side Order Placed',
           description: `New order #${orderId.substring(0, 8)} placed. Total: ${formatPrice(totalAmount)}.`
         });
-      } catch (_) {}
+      } catch (logErr) {
+        console.warn('[WaiterMatrix] Order placement log notice:', logErr);
+      }
 
       setOrderTable(null);
       setCart({});

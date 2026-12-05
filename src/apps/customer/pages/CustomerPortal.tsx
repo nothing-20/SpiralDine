@@ -289,6 +289,7 @@ export const CustomerPortal: React.FC = () => {
             tableId: tId,
             tableNumber: tNum,
             tableName: tName,
+            customerId: user?.uid || '',
             orderSource: 'qr',
             isLocked: true,
             status: 'active',
@@ -505,8 +506,8 @@ export const CustomerPortal: React.FC = () => {
       saveActiveDiningSession(currentSession);
       syncDiningSessionToFirestore(currentSession).catch(() => {});
 
-      // Persist order reference to customer profile if authenticated
-      if (user?.uid) {
+      // Persist order reference to signed-in non-anonymous customer profile
+      if (user?.uid && !(user as any).isAnonymous) {
         try {
           await setDoc(doc(db, 'customers', user.uid, 'orders', orderId), {
             id: orderId,

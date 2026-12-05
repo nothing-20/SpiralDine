@@ -21,6 +21,7 @@ import toast from 'react-hot-toast';
 import { billingService } from '../../../shared/services/billingService';
 import CanonicalBillModal from '../../../shared/ui/billing/CanonicalBillModal';
 import { useWaiterData } from './useWaiterData';
+import { buildBranchScopedQuery, resolveWaiterBranchScope } from './waiterBranchScope';
 import { 
   Coffee, 
   DollarSign, 
@@ -89,12 +90,19 @@ export const WaiterAlerts: React.FC = () => {
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterType, setFilterType] = useState('all');
 
+  const branchScopeKey = resolveWaiterBranchScope(user).branchKey;
+
   // 1. Subscribe to Kitchen / Food Orders (Orders Queue)
   useEffect(() => {
     if (!user?.tenantId) return;
 
     const colRef = collection(db, 'restaurants', user.tenantId, 'orders');
-    const qOrders = query(colRef, limit(50));
+    const qOrders = buildBranchScopedQuery(colRef, user, [limit(50)]);
+    if (!qOrders) {
+      setOrders([]);
+      setIsLoading(false);
+      return;
+    }
 
     const unsubscribe = onSnapshot(
       qOrders,
@@ -125,14 +133,19 @@ export const WaiterAlerts: React.FC = () => {
     );
 
     return () => unsubscribe();
-  }, [user?.tenantId]);
+  }, [user?.tenantId, branchScopeKey]);
 
   // 2. Subscribe to Customer Assistance Requests (Assistance Queue + History)
   useEffect(() => {
     if (!user?.tenantId) return;
 
     const colRef = collection(db, 'restaurants', user.tenantId, 'waiterRequests');
-    const qWaiterReq = query(colRef, limit(80));
+    const qWaiterReq = buildBranchScopedQuery(colRef, user, [limit(80)]);
+    if (!qWaiterReq) {
+      setActiveAssistance([]);
+      setHistoryAssistance([]);
+      return;
+    }
 
     const unsubscribe = onSnapshot(
       qWaiterReq,
@@ -172,14 +185,18 @@ export const WaiterAlerts: React.FC = () => {
     );
 
     return () => unsubscribe();
-  }, [user?.tenantId]);
+  }, [user?.tenantId, branchScopeKey]);
 
   // 3. Subscribe to Legacy QR Table Alerts (for backwards compatibility)
   useEffect(() => {
     if (!user?.tenantId) return;
 
     const colRef = collection(db, 'restaurants', user.tenantId, 'requests');
-    const qReq = query(colRef, limit(20));
+    const qReq = buildBranchScopedQuery(colRef, user, [limit(20)]);
+    if (!qReq) {
+      setLegacyRequests([]);
+      return;
+    }
 
     const unsubscribe = onSnapshot(
       qReq,
@@ -196,7 +213,7 @@ export const WaiterAlerts: React.FC = () => {
     );
 
     return () => unsubscribe();
-  }, [user?.tenantId]);
+  }, [user?.tenantId, branchScopeKey]);
 
   // Combined Active Assistance stream (waiterRequests + legacyRequests)
   const combinedActiveAssistance = useMemo(() => {
@@ -380,7 +397,9 @@ export const WaiterAlerts: React.FC = () => {
             resolvedBy: user.displayName || user.email || 'Waiter',
             resolvedAt: new Date().toISOString()
           });
-        } catch (_2) {}
+        } catch (fallbackErr) {
+          console.warn('[WaiterAlerts] Legacy request fallback notice:', fallbackErr);
+        }
       }
 
       // Immediately update local state without needing manual reload

@@ -2,6 +2,7 @@ package com.spiralworld.spiraldine.data.repository
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.spiralworld.spiraldine.data.model.DiningSession
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -134,6 +135,7 @@ class DiningSessionRepository(
 
             // 2. Verify table existence and status if table record exists
             var finalTableId = resolvedTableId
+            var resolvedBranchId = "main"
             try {
                 var tableDoc = firestore.collection("restaurants").document(cleanTenant)
                     .collection("tables").document(resolvedTableId).get().await()
@@ -151,6 +153,7 @@ class DiningSessionRepository(
                 if (tableDoc.exists()) {
                     finalTableId = tableDoc.id
                     val tblData = tableDoc.data ?: emptyMap<String, Any>()
+                    resolvedBranchId = (tblData["branchId"] as? String)?.takeIf { it.isNotBlank() } ?: "main"
                     val tblRestId = tblData["restaurantId"] as? String
                     if (!tblRestId.isNullOrBlank() && tblRestId != cleanTenant) {
                         return Result.failure(IllegalStateException("Table #$cleanTable belongs to another restaurant."))
@@ -165,13 +168,55 @@ class DiningSessionRepository(
                 if (tblErr.message?.contains("disabled") == true) throw tblErr
             }
 
+            // Ensure authenticated (or anonymous) Firebase user exists BEFORE creating dining session in Firestore
+            var authUser = try { FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+            if (authUser == null) {
+                authUser = try {
+                    FirebaseAuth.getInstance().signInAnonymously().await().user
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            val verifiedCustomerId = authUser?.uid?.takeIf { it.isNotBlank() }
+                ?: customerId.takeIf { it.isNotBlank() && it != "guest-uid" && it != "guest-diner" }
+                ?: return Result.failure(IllegalStateException("Unable to verify guest dining identity."))
+
             val session = startSession(
                 tenantId = cleanTenant,
                 restaurantName = restaurantName,
                 tableNumber = cleanTable,
                 tableId = finalTableId,
-                customerId = customerId
+                customerId = verifiedCustomerId
             )
+
+            // Sync diningSessions/{sessionId} to Firestore before any customer table updates
+            try {
+                val nowIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date())
+                val sessRef = firestore.collection("restaurants").document(cleanTenant)
+                    .collection("diningSessions").document(session.sessionId)
+                val existingSess = sessRef.get().await()
+                if (!existingSess.exists()) {
+                    sessRef.set(
+                        mapOf(
+                            "sessionId" to session.sessionId,
+                            "tenantId" to cleanTenant,
+                            "restaurantId" to cleanTenant,
+                            "branchId" to resolvedBranchId,
+                            "tableId" to finalTableId,
+                            "tableNumber" to cleanTable,
+                            "customerId" to verifiedCustomerId,
+                            "billingStatus" to "pending",
+                            "totalAmount" to 0,
+                            "status" to "active",
+                            "startedAt" to session.startedAt,
+                            "updatedAt" to nowIso
+                        )
+                    ).await()
+                }
+            } catch (_: Exception) {
+                // Non-blocking if running under offline/mock Firestore unit tests without network
+            }
+
             return Result.success(session)
         } catch (e: Exception) {
             return Result.failure(e)
@@ -296,64 +341,67 @@ class DiningSessionRepository(
 
         return try {
             val nowIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date())
+            val sid = sessionId ?: _currentSession.value?.sessionId ?: ""
+            val uid = try { FirebaseAuth.getInstance().currentUser?.uid ?: _currentSession.value?.customerId ?: "" } catch (_: Exception) { _currentSession.value?.customerId ?: "" }
 
-            // 1. Authoritatively update table in Firestore to 'cleaning' with waiter alert
-            try {
-                var tableDocRef = firestore.collection("restaurants").document(cleanTenant)
-                    .collection("tables").document(resolvedTableId)
-                val tableSnap = tableDocRef.get().await()
-                if (!tableSnap.exists() && resolvedTableId != cleanTable) {
-                    tableDocRef = firestore.collection("restaurants").document(cleanTenant)
-                        .collection("tables").document(cleanTable)
-                }
+            // 1. Update table via only permitted customer fields (requires owned diningSessions/{sid})
+            if (sid.isNotBlank() && uid.isNotBlank()) {
+                try {
+                    var tableDocRef = firestore.collection("restaurants").document(cleanTenant)
+                        .collection("tables").document(resolvedTableId)
+                    val tableSnap = tableDocRef.get().await()
+                    if (!tableSnap.exists() && resolvedTableId != cleanTable) {
+                        tableDocRef = firestore.collection("restaurants").document(cleanTenant)
+                            .collection("tables").document(cleanTable)
+                    }
 
-                tableDocRef.set(
-                    mapOf(
-                        "status" to "cleaning",
-                        "tableStatus" to "cleaning",
-                        "subStatus" to "cleaning",
-                        "diningStatus" to "cleaning",
-                        "customerPresent" to false,
-                        "cleaningStartedAt" to nowIso,
-                        "cleaningDurationMinutes" to 10,
-                        "activeOrderId" to null,
-                        "currentOrderId" to null,
-                        "billPaidAt" to nowIso,
-                        "updatedAt" to nowIso
-                    ),
-                    com.google.firebase.firestore.SetOptions.merge()
-                ).await()
+                    val sessRef = firestore.collection("restaurants").document(cleanTenant)
+                        .collection("diningSessions").document(sid)
+                    val sessSnap = sessRef.get().await()
+                    if (!sessSnap.exists()) {
+                        sessRef.set(
+                            mapOf(
+                                "sessionId" to sid,
+                                "tenantId" to cleanTenant,
+                                "restaurantId" to cleanTenant,
+                                "branchId" to ((tableSnap.data?.get("branchId") as? String) ?: "main"),
+                                "tableId" to tableDocRef.id,
+                                "tableNumber" to cleanTable,
+                                "customerId" to uid,
+                                "billingStatus" to "pending",
+                                "totalAmount" to 0,
+                                "status" to "active",
+                                "updatedAt" to nowIso
+                            )
+                        ).await()
+                    }
 
-                // 2. Post alert for waiter (scoped to authenticated diner UID if present)
-                val alertRef = firestore.collection("restaurants").document(cleanTenant)
-                    .collection("waiterRequests").document()
-                val uid = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: _currentSession.value?.customerId ?: "" } catch (_: Exception) { _currentSession.value?.customerId ?: "" }
-                alertRef.set(
-                    mapOf(
-                        "tableNumber" to cleanTable,
-                        "requestType" to "Clean Table",
-                        "description" to "Table $cleanTable: Diner ended session. Table vacated and ready for sanitizing.",
-                        "status" to "Pending",
-                        "priority" to "high",
-                        "customerId" to uid,
-                        "createdAt" to nowIso
-                    )
-                ).await()
-            } catch (_: Exception) {}
+                    tableDocRef.update(
+                        mapOf(
+                            "status" to "cleaning",
+                            "tableStatus" to "cleaning",
+                            "subStatus" to "cleaning",
+                            "diningStatus" to "cleaning",
+                            "sessionId" to sid,
+                            "customerPresent" to false,
+                            "lastActiveAt" to nowIso,
+                            "updatedAt" to nowIso
+                        )
+                    ).await()
+                } catch (_: Exception) {}
+            }
 
-            // 3. Mark dining session completed in Firestore
-            val sid = sessionId ?: _currentSession.value?.sessionId
-            if (!sid.isNullOrBlank()) {
+            // 2. Mark dining session completed in Firestore (preserve customerId & totalAmount)
+            if (sid.isNotBlank()) {
                 try {
                     firestore.collection("restaurants").document(cleanTenant)
                         .collection("diningSessions").document(sid)
-                        .set(
+                        .update(
                             mapOf(
                                 "status" to "completed",
                                 "closedAt" to nowIso,
                                 "updatedAt" to nowIso
-                            ),
-                            com.google.firebase.firestore.SetOptions.merge()
+                            )
                         ).await()
                 } catch (_: Exception) {}
             }

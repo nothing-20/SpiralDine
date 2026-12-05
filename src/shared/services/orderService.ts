@@ -17,29 +17,49 @@ export const orderService = {
     options?: { dbInstance?: any; actor?: any; skipKotCreation?: boolean }
   ): Promise<IValidatedOrderResult> => {
     if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
+      const { auth } = await import('../firebase/config');
+      const token = await auth.currentUser?.getIdToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      let res: Response;
       try {
-        const { auth } = await import('../firebase/config');
-        const token = await auth.currentUser?.getIdToken();
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (token) {
-          headers['Authorization'] = `Bearer ${token}`;
-        }
-        const res = await fetch('/api/orders/create', {
+        res = await fetch('/api/orders/create', {
           method: 'POST',
           headers,
           body: JSON.stringify(request)
         });
-        if (res.ok) {
-          return await res.json();
-        }
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || `Server order creation failed with status ${res.status}`);
-      } catch (err: any) {
-        if (err.message && !err.message.includes('Failed to fetch') && !err.message.includes('NetworkError')) {
-          throw err;
-        }
-        console.warn('[orderService] /api/orders/create unreachable, using direct validation service:', err);
+      } catch (networkErr: any) {
+        const err = new Error(
+          networkErr?.message || 'Unable to reach the order server. Please check your connection and try again.'
+        ) as Error & { status?: number };
+        err.status = 503;
+        throw err;
       }
+
+      if (res.ok) {
+        return await res.json();
+      }
+
+      const errData = await res.json().catch(() => ({}));
+      const defaultMsg =
+        res.status === 401
+          ? 'Your session has expired. Please reload and try again.'
+          : res.status === 403
+            ? 'You are not authorized to place this order for the selected table.'
+            : res.status === 404
+              ? 'Order service endpoint or restaurant menu item was not found.'
+              : res.status === 409
+                ? 'Order conflict detected (duplicate submission or table/menu update). Please refresh and retry.'
+                : `Order creation failed with status ${res.status}`;
+      const apiErr = new Error(errData.error || defaultMsg) as Error & {
+        status?: number;
+        code?: string;
+      };
+      apiErr.status = res.status;
+      if (errData.code) apiErr.code = errData.code;
+      throw apiErr;
     }
     return orderValidationService.validateAndCreateOrder(request, options);
   },

@@ -99,8 +99,43 @@ class OrderRepository(
             )
         }
 
-        // Submit order exclusively through the trusted serverless API: POST /api/orders/create
-        try {
+        if (verifiedCustomerId.isBlank() || verifiedCustomerId == "guest-diner" || verifiedCustomerId == "guest-uid") {
+            return@withContext Result.failure(
+                SecurityException("Verified user session required before placing an order.")
+            )
+        }
+
+        // Ensure diningSessions/{sessionId} exists for this authenticated diner before calling server order creation
+        if (sessionId.isNotBlank()) {
+            try {
+                val sessRef = firestore.collection("restaurants").document(tenantId)
+                    .collection("diningSessions").document(sessionId)
+                val sessSnap = sessRef.get().await()
+                if (!sessSnap.exists()) {
+                    val nowIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date())
+                    sessRef.set(
+                        mapOf(
+                            "sessionId" to sessionId,
+                            "tenantId" to tenantId,
+                            "restaurantId" to tenantId,
+                            "branchId" to "main",
+                            "tableId" to resolvedTableId,
+                            "tableNumber" to cleanTableNum,
+                            "customerId" to verifiedCustomerId,
+                            "billingStatus" to "pending",
+                            "totalAmount" to 0,
+                            "status" to "active",
+                            "updatedAt" to nowIso
+                        )
+                    ).await()
+                }
+            } catch (_: Exception) {
+                // Backend Admin SDK in /api/orders/create also creates/updates the dining session if needed
+            }
+        }
+
+        // Submit order strictly through the trusted serverless API: POST /api/orders/create
+        return@withContext try {
             val serverResult = callCreateOrderApi(
                 idToken = idToken,
                 tenantId = tenantId,
@@ -140,36 +175,10 @@ class OrderRepository(
                         // Non-critical background ledger sync failure: do not block successful order return
                     }
                 }
-                return@withContext serverResult
-            } else {
-                val serverErrorMsg = serverResult.exceptionOrNull()?.message ?: ""
-                // If the error was due to the known setDoc() serialization bug on unredeployed serverless instances or server crash,
-                // fall back to direct authoritative Firestore order write matching the canonical desktop schema.
-                if (serverErrorMsg.contains("setDoc", ignoreCase = true) ||
-                    serverErrorMsg.contains("invalid data", ignoreCase = true) ||
-                    serverErrorMsg.contains("HTTP 5", ignoreCase = true) ||
-                    serverErrorMsg.contains("Server returned error", ignoreCase = true)
-                ) {
-                    return@withContext submitDirectFirestoreOrder(
-                        tenantId = tenantId,
-                        tableNumber = cleanTableNum,
-                        tableId = resolvedTableId,
-                        sessionId = sessionId,
-                        orderId = orderId,
-                        customerId = verifiedCustomerId,
-                        customerName = customerName,
-                        phone = phone,
-                        cartItems = cartItems,
-                        pricing = pricing,
-                        couponCode = couponCode,
-                        specialInstructions = specialInstructions,
-                        restaurantName = restaurantName
-                    )
-                }
-                return@withContext serverResult
             }
+            serverResult
         } catch (networkEx: Exception) {
-            // Check if order was already written
+            // Read-only idempotency check: verify if the server actually created the order before the timeout/disconnect
             try {
                 val existingDoc = firestore.collection("restaurants").document(tenantId)
                     .collection("orders").document(orderId)
@@ -182,220 +191,12 @@ class OrderRepository(
             } catch (_: Exception) {
             }
 
-            // Fallback to direct Firestore order placement on network / endpoint failure
-            return@withContext submitDirectFirestoreOrder(
-                tenantId = tenantId,
-                tableNumber = cleanTableNum,
-                tableId = resolvedTableId,
-                sessionId = sessionId,
-                orderId = orderId,
-                customerId = verifiedCustomerId,
-                customerName = customerName,
-                phone = phone,
-                cartItems = cartItems,
-                pricing = pricing,
-                couponCode = couponCode,
-                specialInstructions = specialInstructions,
-                restaurantName = restaurantName
-            )
-        }
-    }
-
-    /**
-     * Fallback direct Firestore order write adhering strictly to the canonical desktop schema.
-     * Writes to:
-     * 1. restaurants/{tenantId}/orders/{orderId}
-     * 2. restaurants/{tenantId}/kitchenTickets/KOT-{orderId}
-     * 3. customers/{customerId}/orders/{orderId}
-     * 4. Updates table occupancy in restaurants/{tenantId}/tables/{tableId}
-     * Ensures all fields are non-null and free of unsupported types.
-     */
-    private suspend fun submitDirectFirestoreOrder(
-        tenantId: String,
-        tableNumber: String,
-        tableId: String,
-        sessionId: String,
-        orderId: String,
-        customerId: String,
-        customerName: String,
-        phone: String,
-        cartItems: List<CartItem>,
-        pricing: CartPricing,
-        couponCode: String?,
-        specialInstructions: String,
-        restaurantName: String = ""
-    ): Result<OrderRecord> {
-        val nowIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date())
-
-        val itemsList = cartItems.mapIndexed { idx, ci ->
-            val itmMap = mutableMapOf<String, Any>(
-                "orderItemId" to "item_${idx + 1}",
-                "itemId" to ci.item.id,
-                "name" to ci.item.name,
-                "count" to ci.count,
-                "pricePerUnit" to ci.unitPrice,
-                "notes" to ci.notes.take(200),
-                "category" to ci.item.category,
-                "isVeg" to ci.item.isVeg
-            )
-            if (ci.seatNumber != null && ci.seatNumber >= 1) {
-                itmMap["seatNumber"] = ci.seatNumber
-                itmMap["seatLabel"] = "Seat ${ci.seatNumber}"
-            }
-            itmMap
-        }
-
-        val orderDocData = mutableMapOf<String, Any>(
-            "id" to orderId,
-            "orderId" to orderId,
-            "primaryOrderId" to orderId,
-            "sessionId" to sessionId,
-            "orderSequence" to 1,
-            "isAdditionalOrder" to false,
-            "customerId" to customerId,
-            "customerName" to customerName.ifBlank { "Guest Diner" },
-            "phone" to phone.trim(),
-            "tenantId" to tenantId,
-            "restaurantId" to tenantId,
-            "restaurantName" to restaurantName.ifBlank { "Restaurant" },
-            "branchId" to "main",
-            "tableId" to tableId,
-            "tableNumber" to tableNumber,
-            "tableName" to "Table $tableNumber",
-            "orderType" to "dine_in",
-            "orderSource" to "app",
-            "items" to itemsList,
-            "subtotal" to pricing.subtotal,
-            "tax" to pricing.tax,
-            "taxPercent" to pricing.taxPercent,
-            "serviceCharge" to pricing.serviceCharge,
-            "serviceChargePercent" to pricing.serviceChargePercent,
-            "discount" to pricing.discount,
-            "total" to pricing.total,
-            "totalAmount" to pricing.total,
-            "status" to "NEW",
-            "paymentStatus" to "pending",
-            "specialInstructions" to specialInstructions.take(300),
-            "createdAt" to nowIso,
-            "updatedAt" to nowIso
-        )
-
-        if (!couponCode.isNullOrBlank()) {
-            val upperCode = couponCode.trim().uppercase(Locale.US)
-            orderDocData["couponCode"] = upperCode
-            orderDocData["discountLabel"] = "Coupon $upperCode"
-            orderDocData["discountType"] = "coupon"
-        } else if (pricing.specialBenefitDiscount > 0.0) {
-            orderDocData["discountLabel"] = pricing.specialBenefitTitle ?: "Member Special Benefit"
-            orderDocData["discountType"] = "special_benefit"
-            orderDocData["specialBenefitDiscount"] = pricing.specialBenefitDiscount
-        }
-
-        return try {
-            // 1. Write authoritative order to restaurants/{tenantId}/orders/{orderId}
-            firestore.collection("restaurants").document(tenantId)
-                .collection("orders").document(orderId)
-                .set(orderDocData).await()
-
-            // 2. Write KOT ticket to restaurants/{tenantId}/kitchenTickets/KOT-{orderId}
-            val kotDocData = mapOf(
-                "id" to "KOT-$orderId",
-                "orderId" to orderId,
-                "tenantId" to tenantId,
-                "tableNumber" to tableNumber,
-                "round" to 1,
-                "status" to "NEW",
-                "items" to itemsList,
-                "customerName" to (customerName.ifBlank { "Guest Diner" }),
-                "createdAt" to nowIso,
-                "updatedAt" to nowIso
-            )
-            try {
-                firestore.collection("restaurants").document(tenantId)
-                    .collection("kitchenTickets").document("KOT-$orderId")
-                    .set(kotDocData).await()
-            } catch (kotEx: Exception) {
-                // Non-critical KOT warning
-            }
-
-            // 3. Update customer order ledger in customers/{customerId}/orders/{orderId}
-            if (customerId.isNotBlank() && customerId != "guest-diner") {
-                val refData = mapOf(
-                    "id" to orderId,
-                    "orderId" to orderId,
-                    "primaryOrderId" to orderId,
-                    "tenantId" to tenantId,
-                    "restaurantName" to restaurantName.ifBlank { "Restaurant" },
-                    "tableNumber" to tableNumber,
-                    "total" to pricing.total,
-                    "status" to "NEW",
-                    "itemsCount" to cartItems.size,
-                    "createdAt" to nowIso,
-                    "updatedAt" to nowIso
+            Result.failure(
+                IllegalStateException(
+                    "Unable to reach order service. Please check your connection and retry.",
+                    networkEx
                 )
-                try {
-                    firestore.collection("customers").document(customerId)
-                        .collection("orders").document(orderId)
-                        .set(refData).await()
-                } catch (_: Exception) {
-                }
-            }
-
-            // 4. Update table occupancy status
-            if (tableId.isNotBlank()) {
-                try {
-                    firestore.collection("restaurants").document(tenantId)
-                        .collection("tables").document(tableId)
-                        .update(
-                            mapOf(
-                                "isOccupied" to true,
-                                "currentOrderId" to orderId,
-                                "diningStatus" to "OCCUPIED",
-                                "status" to "Occupied",
-                                "updatedAt" to nowIso
-                            )
-                        ).await()
-                } catch (_: Exception) {
-                }
-            }
-
-            val createdRecord = OrderRecord(
-                id = orderId,
-                orderId = orderId,
-                primaryOrderId = orderId,
-                sessionId = sessionId,
-                tenantId = tenantId,
-                restaurantId = tenantId,
-                tableNumber = tableNumber,
-                tableId = tableId,
-                customerId = customerId,
-                customerName = customerName,
-                phone = phone,
-                items = cartItems.map {
-                    OrderItemRecord(
-                        itemId = it.item.id,
-                        name = it.item.name,
-                        count = it.count,
-                        pricePerUnit = it.unitPrice,
-                        isVeg = it.item.isVeg,
-                        notes = it.notes
-                    )
-                },
-                subtotal = pricing.subtotal,
-                discount = pricing.discount,
-                couponCode = couponCode,
-                tax = pricing.tax,
-                serviceCharge = pricing.serviceCharge,
-                total = pricing.total,
-                status = "NEW",
-                paymentStatus = "pending",
-                createdAt = nowIso,
-                restaurantName = restaurantName.ifBlank { "Restaurant" }
             )
-
-            Result.success(createdRecord)
-        } catch (dbEx: Exception) {
-            Result.failure(dbEx)
         }
     }
 
@@ -467,8 +268,8 @@ class OrderRepository(
             }
 
             val responseCode = conn.responseCode
-            val responseStream = if (responseCode in 200..299) conn.inputStream else conn.errorStream
-            val responseBody = BufferedReader(InputStreamReader(responseStream)).use { it.readText() }
+            val responseStream = (if (responseCode in 200..299) conn.inputStream else conn.errorStream) ?: conn.inputStream
+            val responseBody = responseStream?.let { BufferedReader(InputStreamReader(it)).use { r -> r.readText() } } ?: "{}"
 
             if (responseCode in 200..299) {
                 val json = JSONObject(responseBody)
@@ -511,8 +312,19 @@ class OrderRepository(
                 return Result.success(validatedOrder)
             } else {
                 val errJson = try { JSONObject(responseBody) } catch (_: Exception) { null }
-                val errMsg = errJson?.optString("error") ?: "Server returned error: HTTP $responseCode"
-                return Result.failure(Exception(errMsg))
+                val fallbackMsg = when (responseCode) {
+                    401 -> "Your session has expired. Please reload and try again."
+                    403 -> "Not authorized to submit orders for this restaurant table."
+                    404 -> "Restaurant or menu item was not found."
+                    409 -> "Duplicate or conflicting order submission detected. Please refresh."
+                    else -> "Order server error (HTTP $responseCode)."
+                }
+                val errMsg = errJson?.optString("error")?.takeIf { it.isNotBlank() } ?: fallbackMsg
+                val ex = when (responseCode) {
+                    401, 403 -> SecurityException(errMsg)
+                    else -> IllegalStateException(errMsg)
+                }
+                return Result.failure(ex)
             }
         } finally {
             conn.disconnect()

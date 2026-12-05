@@ -6,7 +6,6 @@ import {
   getDoc,
   getDocs,
   setDoc,
-  updateDoc,
   query,
   onSnapshot,
   where
@@ -24,7 +23,7 @@ import { useCart } from '../../../shared/services/CartContext';
 import { useAuth } from '../../../context/AuthContext';
 import { formatPrice, setGlobalCurrencyConfig } from '../../../shared/utils/format';
 import { customerService } from '../../../shared/services/customerService';
-import { kotService } from '../../../shared/services/kotService';
+import { orderService } from '../../../shared/services/orderService';
 import { generateUniqueOrderId, isOrderActive } from '../../../shared/utils/orderUtils';
 import { 
   getActiveDiningSession, 
@@ -175,7 +174,7 @@ export const CustomerMenu: React.FC = () => {
   useEffect(() => {
     let isMounted = true;
     async function evaluateSpecialBenefit() {
-      if (!user || (!user.uid && !user.email && !user.phoneNumber && !(user as any)?.phone)) {
+      if (!user || (user as any).isAnonymous || (!user.uid && !user.email && !user.phoneNumber && !(user as any)?.phone)) {
         if (isMounted) setSpecialBenefit(null);
         return;
       }
@@ -196,7 +195,7 @@ export const CustomerMenu: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [user, tenantId]);
+  }, [user, tenantId, cartSubtotal]);
 
   // Cross-tenant cart guard state
   const [cartTenantId, setCartTenantId] = useState<string | null>(() => {
@@ -239,62 +238,77 @@ export const CustomerMenu: React.FC = () => {
     const tableParam = searchParams.get('table') || searchParams.get('tableId') || searchParams.get('t');
     const activeSession = getActiveDiningSession(tenantId);
 
-    if (activeSession) {
-      setSession(activeSession);
-      if (!tableParam && activeSession.tableNumber) {
-        setTableNumber(activeSession.tableNumber);
-        tableService.setTableBrowsing(
-          tenantId,
-          activeSession.tableNumber,
-          activeSession.orderSource || 'app',
-          { name: user?.displayName || '', phone: user?.phoneNumber || '', customerId: user?.uid || '' }
-        ).catch(() => {});
-      }
-    } else if (!tableParam) {
-      // No active session and no table param: prompt table selection
-      setIsTableModalOpen(true);
-    }
+    const initSessionAndTable = async () => {
+      const authUser = await ensureGuestAuth().catch(() => null);
+      const authUid = authUser?.uid || user?.uid || '';
 
-    if (tableParam) {
-      const cleanParam = tableParam.replace(/^TBL-/i, '');
-      setTableNumber(cleanParam);
-
-      // If user was previously browsing a different table in activeSession, release it
-      if (activeSession && activeSession.tableNumber && activeSession.tableNumber !== cleanParam) {
-        tableService.releaseTableBrowsing(
-          tenantId,
-          activeSession.tableNumber,
-          { name: user?.displayName || '', phone: user?.phoneNumber || '', customerId: user?.uid || '' }
-        ).catch(() => {});
+      if (activeSession) {
+        if (authUid && (!activeSession.customerId || activeSession.customerId === 'guest-uid')) {
+          activeSession.customerId = authUid;
+          saveActiveDiningSession(activeSession);
+        }
+        setSession(activeSession);
+        if (!tableParam && activeSession.tableNumber) {
+          setTableNumber(activeSession.tableNumber);
+          await syncDiningSessionToFirestore(activeSession);
+          await tableService.setTableBrowsing(
+            tenantId,
+            activeSession.tableNumber,
+            activeSession.orderSource || 'app',
+            { sessionId: activeSession.sessionId, customerId: authUid }
+          );
+        }
+      } else if (!tableParam) {
+        // No active session and no table param: prompt table selection
+        setIsTableModalOpen(true);
       }
 
-      // Immediately notify waiter that customer is seated and viewing menu
-      tableService.setTableBrowsing(
-        tenantId,
-        cleanParam,
-        searchParams.get('source') === 'qr' ? 'qr' : 'app',
-        { name: user?.displayName || '', phone: user?.phoneNumber || '', customerId: user?.uid || '' }
-      ).catch(() => {});
+      if (tableParam) {
+        const cleanParam = tableParam.replace(/^TBL-/i, '');
+        setTableNumber(cleanParam);
 
-      if (!activeSession || activeSession.tableNumber !== cleanParam) {
-        // Establish new active dining session for this table
-        const newSession = {
-          sessionId: generateSessionId(),
-          restaurantId: tenantId,
-          tenantId,
-          branchId: 'main',
-          tableId: tableParam.startsWith('TBL-') ? tableParam : `TBL-${cleanParam}`,
-          tableNumber: cleanParam,
-          tableName: `Table ${cleanParam}`,
-          orderSource: searchParams.get('source') === 'qr' ? ('qr' as const) : ('app' as const),
-          status: 'active' as const,
-          startedAt: new Date().toISOString()
-        };
-        setSession(newSession);
-        saveActiveDiningSession(newSession);
-        syncDiningSessionToFirestore(newSession).catch(() => {});
+        // If user was previously browsing a different table in activeSession, release it
+        if (activeSession && activeSession.tableNumber && activeSession.tableNumber !== cleanParam) {
+          tableService.releaseTableBrowsing(
+            tenantId,
+            activeSession.tableNumber,
+            { sessionId: activeSession.sessionId, customerId: authUid }
+          ).catch(() => {});
+        }
+
+        let targetSession = activeSession;
+        if (!activeSession || activeSession.tableNumber !== cleanParam) {
+          // Establish new active dining session for this table
+          targetSession = {
+            sessionId: generateSessionId(),
+            restaurantId: tenantId,
+            tenantId,
+            branchId: 'main',
+            tableId: tableParam.startsWith('TBL-') ? tableParam : `TBL-${cleanParam}`,
+            tableNumber: cleanParam,
+            tableName: `Table ${cleanParam}`,
+            customerId: authUid,
+            orderSource: searchParams.get('source') === 'qr' ? ('qr' as const) : ('app' as const),
+            status: 'active' as const,
+            startedAt: new Date().toISOString()
+          };
+          setSession(targetSession);
+          saveActiveDiningSession(targetSession);
+        }
+
+        if (targetSession) {
+          await syncDiningSessionToFirestore(targetSession);
+          await tableService.setTableBrowsing(
+            tenantId,
+            cleanParam,
+            searchParams.get('source') === 'qr' ? 'qr' : 'app',
+            { sessionId: targetSession.sessionId, customerId: authUid }
+          );
+        }
       }
-    }
+    };
+
+    initSessionAndTable().catch(() => {});
 
 
     // Stream Tenant Info in real-time (tenants/{tenantId} with fallback to restaurants/{tenantId})
@@ -465,7 +479,7 @@ export const CustomerMenu: React.FC = () => {
     };
   }, [tenantId, searchParams]);
 
-  const handleSelectTable = (table: ITableData) => {
+  const handleSelectTable = async (table: ITableData) => {
     if (!tenantId) return;
     const cleanNum = String(table.tableNumber || table.number || '').replace(/^TBL-/i, '');
     const tableId = table.tableId || table.id;
@@ -476,11 +490,14 @@ export const CustomerMenu: React.FC = () => {
       const prevTable = existingSession.tableNumber || existingSession.tableId;
       if (prevTable !== cleanNum && prevTable !== tableId) {
         tableService.releaseTableBrowsing(tenantId, prevTable, {
-          customerId: user?.uid,
-          customerName: user?.displayName || undefined
+          sessionId: existingSession.sessionId,
+          customerId: user?.uid
         }).catch(err => console.warn('Failed to release previous table browsing:', err));
       }
     }
+
+    const authUser = await ensureGuestAuth().catch(() => null);
+    const authUid = authUser?.uid || user?.uid || '';
 
     // Create new explicit dining session for this table
     const sessionId = generateSessionId();
@@ -492,22 +509,26 @@ export const CustomerMenu: React.FC = () => {
       tableId: tableId,
       tableNumber: cleanNum,
       tableName: table.tableName || `Table ${cleanNum}`,
+      customerId: authUid,
       orderSource: 'app' as const,
       isLocked: false,
       status: 'active' as const,
       startedAt: new Date().toISOString()
     };
     saveActiveDiningSession(sessionData);
-    syncDiningSessionToFirestore(sessionData).catch(() => {});
     setSession(sessionData);
     setTableNumber(cleanNum);
 
-    tableService.setTableBrowsing(
-      tenantId,
-      cleanNum,
-      'app',
-      { name: user?.displayName || '', phone: user?.phoneNumber || '', customerId: user?.uid || '' }
-    ).catch(() => {});
+    syncDiningSessionToFirestore(sessionData)
+      .then(() =>
+        tableService.setTableBrowsing(
+          tenantId,
+          cleanNum,
+          'app',
+          { sessionId: sessionData.sessionId, customerId: authUid }
+        )
+      )
+      .catch(() => {});
 
     setIsTableModalOpen(false);
   };
@@ -899,116 +920,16 @@ export const CustomerMenu: React.FC = () => {
         }
       }
 
-      // CANONICAL FIRESTORE REVALIDATION: Re-verify availability and pricing directly against Firestore
-      let verifiedSubtotal = 0;
-      const verifiedItems: any[] = [];
-
-      for (const cartItem of cartItems) {
-        // Fetch canonical item document directly from Firestore
-        const itemDocRef = doc(db, getMenuItemPath(tenantId), cartItem.itemId);
-        const itemSnap = await getDoc(itemDocRef);
-
-        if (!itemSnap.exists()) {
-          // Check if item is a combo
-          const comboDocRef = doc(db, getMenuComboPath(tenantId), cartItem.itemId);
-          const comboSnap = await getDoc(comboDocRef);
-
-          if (!comboSnap.exists()) {
-            toast.error(`"${cartItem.name}" is no longer on the restaurant menu.`);
-            setIsPlacingOrder(false);
-            return;
-          }
-
-          const comboData = comboSnap.data();
-          if (comboData.isPublished === false || comboData.status === 'unpublished') {
-            toast.error(`"${comboData.name || cartItem.name}" is currently unavailable.`);
-            setIsPlacingOrder(false);
-            return;
-          }
-
-          if (comboData.isAvailable === false || comboData.available === false) {
-            toast.error(`"${comboData.name || cartItem.name}" is currently unavailable. Please remove it from your basket.`);
-            setIsPlacingOrder(false);
-            return;
-          }
-
-          const canonicalComboPrice = Number(comboData.price ?? cartItem.pricePerUnit);
-          verifiedSubtotal += canonicalComboPrice * cartItem.count;
-          verifiedItems.push({
-            itemId: cartItem.itemId,
-            name: comboData.name || cartItem.name,
-            count: cartItem.count,
-            notes: cartItem.notes || '',
-            pricePerUnit: canonicalComboPrice,
-            image: comboData.image || comboData.imageUrl || cartItem.image || '',
-            isVeg: false
-          });
-          continue;
-        }
-
-        const itemData = itemSnap.data();
-
-        // Check if item is unpublished
-        if (itemData.isPublished === false || itemData.published === false || itemData.status === 'unpublished') {
-          toast.error(`"${itemData.name || cartItem.name}" is currently unavailable. Please remove it from your basket.`);
-          setIsPlacingOrder(false);
-          return;
-        }
-
-        // Check canonical availability
-        if (itemData.isAvailable === false || itemData.available === false || itemData.availability === false) {
-          toast.error(`"${itemData.name || cartItem.name}" is currently unavailable. Please remove it from your basket.`);
-          setIsPlacingOrder(false);
-          return;
-        }
-
-        // Use canonical pricing from Firestore (prevents client-side price tampering)
-        const canonicalItemPrice = Number(itemData.discountPrice || itemData.price || cartItem.pricePerUnit);
-        // Include variant / addon offsets if present
-        const effectiveUnitCost = canonicalItemPrice > 0 ? canonicalItemPrice : cartItem.pricePerUnit;
-        verifiedSubtotal += effectiveUnitCost * cartItem.count;
-
-        verifiedItems.push({
-          itemId: cartItem.itemId,
-          name: itemData.name || cartItem.name,
-          count: cartItem.count,
-          notes: cartItem.notes || '',
-          pricePerUnit: effectiveUnitCost,
-          image: itemData.image || itemData.imageUrl || cartItem.image || '',
-          isVeg: itemData.isVeg ?? itemData.veg ?? itemData.vegetarian ?? cartItem.isVeg
-        });
-      }
-
-      // Re-derive canonical taxes and totals (with Special Benefits support)
-      const verifiedSpecialDiscount = (specialBenefit?.eligible && specialBenefit.discountPercentage)
-        ? Math.round(verifiedSubtotal * (specialBenefit.discountPercentage / 100))
-        : 0;
-      const effectiveVerifiedDiscount = (specialBenefit?.maxDiscountPerOrder && specialBenefit.maxDiscountPerOrder > 0)
-        ? Math.min(verifiedSpecialDiscount, specialBenefit.maxDiscountPerOrder)
-        : verifiedSpecialDiscount;
-      const verifiedNetSubtotal = Math.max(0, verifiedSubtotal - effectiveVerifiedDiscount);
-      const verifiedTax = Math.round(verifiedNetSubtotal * 0.05);
-      const verifiedServiceCharge = Math.round(verifiedNetSubtotal * 0.05);
-      const verifiedTotal = verifiedNetSubtotal + verifiedTax + verifiedServiceCharge;
-
-      // Hard validation: An order cannot be placed if there are zero verified items or total <= 0
-      if (!verifiedItems || verifiedItems.length === 0) {
-        toast.error('No valid menu items in your order. Please add available dishes.');
-        setIsPlacingOrder(false);
-        return;
-      }
-
-      if (verifiedSubtotal <= 0 || verifiedTotal <= 0) {
-        toast.error('Order total must be greater than ₹0.00 to place an order.');
-        setIsPlacingOrder(false);
-        return;
-      }
-
-      // Ensure authentic guest authentication UID before session and order submission
+      // Ensure authentic guest or signed-in Firebase UID before session synchronization and authoritative order creation
       const authUser = await ensureGuestAuth();
-      const authenticUid = authUser?.uid || user?.uid || 'guest-uid';
+      const authenticUid = authUser?.uid || user?.uid;
+      if (!authenticUid) {
+        toast.error('Unable to initialize a verified dining session. Please refresh and try again.');
+        setIsPlacingOrder(false);
+        return;
+      }
 
-      // Ensure active dining session exists and has a valid sessionId
+      // Ensure active dining session exists and is synced to Firestore before /api/orders/create
       let currentSession = session || getActiveDiningSession(tenantId);
       if (!currentSession || !currentSession.sessionId) {
         currentSession = {
@@ -1026,8 +947,12 @@ export const CustomerMenu: React.FC = () => {
         };
         setSession(currentSession);
         saveActiveDiningSession(currentSession);
-        syncDiningSessionToFirestore(currentSession).catch(() => {});
+      } else if (!currentSession.customerId || currentSession.customerId === 'guest-uid') {
+        currentSession.customerId = authenticUid;
+        saveActiveDiningSession(currentSession);
       }
+
+      await syncDiningSessionToFirestore(currentSession);
 
       const isAdditional = activeOrders.length > 0;
       const orderSequence = activeOrders.length + 1;
@@ -1035,119 +960,65 @@ export const CustomerMenu: React.FC = () => {
       const primaryOrderId = isAdditional
         ? ((activeOrders[0] as any)?.primaryOrderId || activeOrders[0]?.orderId)
         : orderId;
-      const orderRef = doc(db, 'restaurants', tenantId, 'orders', orderId);
 
-      const orderPayload = {
-        id: orderId,
-        orderId,
+      const validatedResult = await orderService.createValidatedOrder({
+        tenantId,
+        tableNumber: cleanTableNum,
+        tableId: resolvedTableId,
+        tableName: currentSession?.tableName || `Table ${cleanTableNum}`,
+        branchId: resolvedBranchId,
+        sessionId: currentSession.sessionId,
         primaryOrderId,
+        orderSequence,
+        isAdditionalOrder: isAdditional,
         customerId: authenticUid,
         customerName: customerName.trim() || user?.displayName || 'Guest Diner',
-        customerEmail: user?.email || '',
         phone: customerPhone.trim() || user?.phoneNumber || (user as any)?.phone || '',
-        tenantId,
-        restaurantId: tenantId,
-        branchId: resolvedBranchId,
-        tableId: resolvedTableId,
-        tableNumber: cleanTableNum,
-        tableName: currentSession?.tableName || `Table ${cleanTableNum}`,
+        email: user?.email || undefined,
         orderType: 'dine_in',
         orderSource: currentSession?.orderSource || (searchParams.get('source') === 'qr' ? 'qr' : 'app'),
-        items: verifiedItems,
-        subtotal: verifiedSubtotal,
-        tax: verifiedTax,
-        serviceCharge: verifiedServiceCharge,
-        discount: effectiveVerifiedDiscount,
-        discountPercent: specialBenefit?.discountPercentage || 0,
-        discountType: 'percentage',
-        discountLabel: specialBenefit?.eligible ? `Special member discount applied (${specialBenefit.discountPercentage}%)` : '',
-        discountFunding: specialBenefit?.fundingModel || 'platform_funded',
-        specialBenefitId: specialBenefit?.benefitId || '',
-        platformSubsidy: specialBenefit?.fundingModel === 'platform_funded' ? effectiveVerifiedDiscount : 0,
-        restaurantReceivable: verifiedSubtotal + verifiedTax + verifiedServiceCharge,
-        totalAmount: verifiedTotal,
-        total: verifiedTotal,
-        status: 'NEW',
-        paymentStatus: 'pending',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
         specialInstructions: orderInstructions.trim(),
-        sessionId: currentSession.sessionId,
-        orderSequence,
-        isAdditionalOrder: isAdditional
-      };
+        orderId,
+        items: cartItems.map(item => ({
+          itemId: item.itemId,
+          count: item.count,
+          notes: item.notes || ''
+        }))
+      });
 
-      await setDoc(orderRef, orderPayload);
+      const orderPayload = validatedResult.order;
+      const authoritativeTotal = Number(orderPayload?.total ?? orderPayload?.totalAmount ?? totalCartCost);
+      const authoritativeDiscount = Number(orderPayload?.discount ?? 0);
 
-      // If Special Benefit was applied, auto-bind memberUid and record redemption
-      if (specialBenefit?.eligible && specialBenefit.benefitId && authenticUid) {
-        clientSpecialBenefitsService.bindMemberUid(specialBenefit.benefitId, authenticUid).catch((bErr) => {
-          console.warn('[CustomerMenu] Bind member UID notice:', bErr);
-        });
-        clientSpecialBenefitsService.recordRedemption(specialBenefit.benefitId, {
-          benefitId: specialBenefit.benefitId,
-          orderId,
-          tenantId,
-          restaurantName: restaurantName || tenantId,
-          customerUid: authenticUid,
-          customerEmail: user?.email || '',
-          customerPhone: customerPhone.trim() || user?.phoneNumber || '',
-          originalSubtotal: verifiedSubtotal,
-          discountPercentage: specialBenefit.discountPercentage || 50,
-          discountAmount: effectiveVerifiedDiscount,
-          finalPayableAmount: verifiedTotal,
-          fundingModel: specialBenefit.fundingModel || 'platform_funded',
-          platformFundedAmount: specialBenefit.fundingModel === 'platform_funded' ? effectiveVerifiedDiscount : 0,
-          restaurantFundedAmount: specialBenefit.fundingModel === 'restaurant_funded' ? effectiveVerifiedDiscount : 0,
-          status: 'reserved',
-          reservedAt: new Date().toISOString(),
-        }).catch((rErr) => {
-          console.warn('[CustomerMenu] Record redemption notice:', rErr);
-        });
-      }
-
-      // Primary Kitchen Workflow: Create persistent canonical KOT record
-      try {
-        await kotService.createKotForOrder(tenantId, orderPayload as any, {
-          source: currentSession?.orderSource === 'qr' ? 'customer_qr' : 'customer_app',
-          customerName: customerName.trim() || user?.displayName || 'Guest Diner',
-          round: orderSequence,
-          isSupplementary: isAdditional
-        });
-      } catch (kotErr: any) {
-        console.warn('[CustomerMenu] KOT generation notice (order recorded successfully):', kotErr);
-      }
-
-      // Update dining session metadata with primaryOrderId and activeOrderIds
-      currentSession.primaryOrderId = primaryOrderId;
-      currentSession.activeOrderIds = Array.from(new Set([...(currentSession.activeOrderIds || []), orderId]));
+      // Update dining session metadata locally (server already links activeOrderIds/table Occupied)
+      currentSession.primaryOrderId = orderPayload?.primaryOrderId || primaryOrderId;
+      currentSession.activeOrderIds = Array.from(new Set([...(currentSession.activeOrderIds || []), orderPayload?.orderId || orderId]));
       saveActiveDiningSession(currentSession);
-      syncDiningSessionToFirestore(currentSession).catch(() => {});
 
-      // Persist order reference to customer profile if authenticated
-      if (user?.uid) {
+      // Persist order reference to signed-in non-anonymous customer profile
+      if (user?.uid && !(user as any).isAnonymous) {
         try {
           await setDoc(doc(db, 'customers', user.uid, 'orders', orderId), {
             id: orderId,
             orderId,
-            primaryOrderId,
+            primaryOrderId: currentSession.primaryOrderId,
             tenantId,
             restaurantName: restaurantName || tenantId,
             tableNumber: cleanTableNum,
-            customerName: orderPayload.customerName,
-            sessionId: orderPayload.sessionId,
-            items: orderPayload.items,
-            subtotal: orderPayload.subtotal,
-            tax: orderPayload.tax,
-            serviceCharge: orderPayload.serviceCharge,
-            total: verifiedTotal,
-            totalAmount: verifiedTotal,
-            discount: effectiveVerifiedDiscount,
-            status: 'NEW',
-            paymentStatus: 'pending',
+            customerName: orderPayload?.customerName || customerName.trim() || user?.displayName || 'Guest Diner',
+            sessionId: currentSession.sessionId,
+            items: orderPayload?.items || [],
+            subtotal: Number(orderPayload?.subtotal ?? cartSubtotal),
+            tax: Number(orderPayload?.tax ?? 0),
+            serviceCharge: Number(orderPayload?.serviceCharge ?? 0),
+            total: authoritativeTotal,
+            totalAmount: authoritativeTotal,
+            discount: authoritativeDiscount,
+            status: orderPayload?.status || 'NEW',
+            paymentStatus: orderPayload?.paymentStatus || 'pending',
             itemsCount: cartItems.length,
-            createdAt: orderPayload.createdAt,
-            updatedAt: orderPayload.updatedAt
+            createdAt: orderPayload?.createdAt || new Date().toISOString(),
+            updatedAt: orderPayload?.updatedAt || new Date().toISOString()
           }, { merge: true });
         } catch (custOrderErr) {
           console.warn('[CustomerMenu] Failed to save customer profile order ref:', custOrderErr);
@@ -1160,40 +1031,23 @@ export const CustomerMenu: React.FC = () => {
         const existingRecent = JSON.parse(existingRecentStr);
         const updatedRecent = [
           {
-            orderId: primaryOrderId,
-            supplementaryOrderId: orderId !== primaryOrderId ? orderId : undefined,
+            orderId: currentSession.primaryOrderId,
+            supplementaryOrderId: orderId !== currentSession.primaryOrderId ? orderId : undefined,
             tenantId,
             restaurantName: restaurantName || tenantId,
             tableNumber: cleanTableNum,
-            total: verifiedTotal,
-            discount: effectiveVerifiedDiscount,
-            status: 'NEW',
+            total: authoritativeTotal,
+            discount: authoritativeDiscount,
+            status: orderPayload?.status || 'NEW',
             itemsCount: cartItems.length,
-            createdAt: orderPayload.createdAt
+            createdAt: orderPayload?.createdAt || new Date().toISOString()
           },
-          ...existingRecent.filter((o: any) => o.orderId !== primaryOrderId && o.orderId !== orderId)
+          ...existingRecent.filter((o: any) => o.orderId !== currentSession.primaryOrderId && o.orderId !== orderId)
         ].slice(0, 20);
         localStorage.setItem('restaurantos_customer_orders', JSON.stringify(updatedRecent));
         window.dispatchEvent(new Event('storage'));
       } catch (storageErr) {
         console.warn('[CustomerMenu] Failed to update local recent orders index:', storageErr);
-      }
-
-      // Canonical table status update: transitions table to Occupied with active order details
-      try {
-        await tableService.setTableOccupiedWithOrder(
-          tenantId, 
-          cleanTableNum || resolvedTableId, 
-          primaryOrderId, 
-          {
-            total: totalCartCost,
-            itemsCount: cartItems.length,
-            customerName: customerName.trim() || user?.displayName || 'Guest Diner',
-            guestsCount: 2
-          }
-        );
-      } catch (err) {
-        console.warn('[CustomerMenu] Table status update warning:', err);
       }
 
       // Calculate estimated prep time
@@ -1210,22 +1064,23 @@ export const CustomerMenu: React.FC = () => {
       clearCart();
       toast.success('Order successfully sent to kitchen!');
 
-      // Operational audit log
-      customerService.logCustomerEvent(tenantId, 'Order Created', `Customer placed order ${orderId} on table ${cleanTableNum}`, {
-        orderId,
-        primaryOrderId,
-        tableNumber: cleanTableNum,
-        itemsCount: cartItems.length,
-        total: totalCartCost
-      }).catch(() => {});
-
       // Navigate immediately to Live Order Tracking
-      navigate(`/customer/restaurant/${tenantId}/order/${primaryOrderId}`);
+      navigate(`/customer/restaurant/${tenantId}/order/${currentSession.primaryOrderId}`);
     } catch (err: any) {
       console.error('[CustomerMenu] Place order error:', err);
-      const msg = err?.code === 'permission-denied'
-        ? 'Permission denied submitting order. Please check session and try again.'
-        : 'Failed to submit order to kitchen. Please try again.';
+      const status = Number(err?.status || 0);
+      const msg =
+        status === 401
+          ? 'Your dining session expired. Please refresh the page and try again.'
+          : status === 403
+            ? err?.message || 'Permission denied for this table or dining session.'
+            : status === 404
+              ? err?.message || 'Restaurant or selected menu item was not found.'
+              : status === 409
+                ? err?.message || 'Order conflict detected. Please check your active orders and try again.'
+                : err?.code === 'permission-denied'
+                  ? 'Permission denied submitting order. Please check session and try again.'
+                  : err?.message || 'Failed to submit order to kitchen. Please try again.';
       toast.error(msg);
     } finally {
       setIsPlacingOrder(false);
@@ -1403,7 +1258,7 @@ export const CustomerMenu: React.FC = () => {
                   tableService.releaseTableBrowsing(
                     tenantId,
                     tableNumber,
-                    { name: user?.displayName || '', phone: user?.phoneNumber || '', customerId: user?.uid || '' }
+                    { sessionId: session?.sessionId, customerId: user?.uid || '' }
                   ).catch(() => {});
                   clearActiveDiningSession();
                 }
@@ -1500,7 +1355,7 @@ export const CustomerMenu: React.FC = () => {
                     tableService.releaseTableBrowsing(
                       tenantId,
                       tableNumber,
-                      { name: user?.displayName || '', phone: user?.phoneNumber || '', customerId: user?.uid || '' }
+                      { sessionId: session?.sessionId, customerId: user?.uid || '' }
                     ).catch(() => {});
                     clearActiveDiningSession();
                   }

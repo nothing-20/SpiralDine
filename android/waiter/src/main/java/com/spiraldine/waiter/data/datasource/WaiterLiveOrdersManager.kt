@@ -36,7 +36,12 @@ class WaiterLiveOrdersManager {
         try {
             val firestore = FirebaseConfig.firestore
             val ordersCol = firestore.collection("restaurants").document(cleanTenant).collection("orders")
-            listenerRegistration = ordersCol.addSnapshotListener { querySnap, error ->
+            val scopedQuery = if (cleanBranch == "*" || cleanBranch.equals("all", ignoreCase = true)) {
+                ordersCol
+            } else {
+                ordersCol.whereEqualTo("branchId", cleanBranch)
+            }
+            listenerRegistration = scopedQuery.addSnapshotListener { querySnap, error ->
                 if (error != null) {
                     Log.w("WaiterLiveOrdersMgr", "Real-time orders sync notice: ${error.message}")
                     return@addSnapshotListener

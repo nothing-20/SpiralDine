@@ -13,6 +13,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { IOrder } from '../../../types';
 import { ITimelineEvent } from '../../../shared/domain/orders/types';
 import { formatPrice } from '../../../utils/format';
+import { buildBranchScopedQuery, resolveWaiterBranchScope } from './waiterBranchScope';
 import toast from 'react-hot-toast';
 import { 
   UtensilsCrossed, 
@@ -85,7 +86,9 @@ export const isCompletedOrderStatus = (status?: string, paymentStatus?: string, 
           return true;
         }
       }
-    } catch (_e) {}
+    } catch (e) {
+      console.warn('[WaiterLiveOrdersPage] Date parse notice:', e);
+    }
   }
 
   return false;
@@ -118,12 +121,19 @@ export const WaiterLiveOrdersPage: React.FC = () => {
   const [filterTable, setFilterTable] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
 
-  // Realtime Orders Listener
+  const branchScopeKey = resolveWaiterBranchScope(user).branchKey;
+
+  // Realtime Orders Listener (branch-scoped for single-branch staff)
   useEffect(() => {
     if (!user?.tenantId) return;
 
     const colRef = collection(db, 'restaurants', user.tenantId, 'orders');
-    const qOrders = query(colRef, limit(100));
+    const qOrders = buildBranchScopedQuery(colRef, user, [limit(100)]);
+    if (!qOrders) {
+      setOrders([]);
+      setIsLoading(false);
+      return;
+    }
 
     const unsubscribe = onSnapshot(
       qOrders,
@@ -145,7 +155,7 @@ export const WaiterLiveOrdersPage: React.FC = () => {
     );
 
     return () => unsubscribe();
-  }, [user?.tenantId]);
+  }, [user?.tenantId, branchScopeKey]);
 
   // Handle Mark Served / Deliver to Table (Manual Waiter Action)
   const handleDeliverOrder = async (order: IOrder) => {

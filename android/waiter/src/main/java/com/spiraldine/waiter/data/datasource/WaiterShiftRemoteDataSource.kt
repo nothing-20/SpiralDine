@@ -143,10 +143,6 @@ open class WaiterShiftRemoteDataSource(
         val apiResult = apiClient.get(path)
 
         if (apiResult.isFailure) {
-            val fallback = fetchShiftStatusFromFirestore(tenantId, branchId, staffId)
-            if (fallback.isSuccess) {
-                return fallback
-            }
             return Result.failure(IllegalStateException(extractErrorMessage(apiResult.exceptionOrNull() ?: Exception("Network error"))))
         }
 
@@ -155,9 +151,7 @@ open class WaiterShiftRemoteDataSource(
                 try {
                     val root = JSONObject(responseText)
                     if (!root.optBoolean("success", true)) {
-                        val fallback = fetchShiftStatusFromFirestore(tenantId, branchId, staffId)
-                        if (fallback.isSuccess) return@fold fallback
-                        return Result.failure(IllegalStateException(root.optString("error", "Failed to fetch shift status.")))
+                        return@fold Result.failure(IllegalStateException(root.optString("error", "Failed to fetch shift status.")))
                     }
 
                     val activeShift = if (root.has("activeShift") && !root.isNull("activeShift")) {
@@ -203,13 +197,11 @@ open class WaiterShiftRemoteDataSource(
                         )
                     )
                 } catch (e: Exception) {
-                    val fallback = fetchShiftStatusFromFirestore(tenantId, branchId, staffId)
-                    if (fallback.isSuccess) fallback else Result.failure(e)
+                    Result.failure(e)
                 }
             },
             onFailure = { e ->
-                val fallback = fetchShiftStatusFromFirestore(tenantId, branchId, staffId)
-                if (fallback.isSuccess) fallback else Result.failure(IllegalStateException(extractErrorMessage(e), e))
+                Result.failure(IllegalStateException(extractErrorMessage(e), e))
             }
         )
     }
@@ -371,17 +363,6 @@ open class WaiterShiftRemoteDataSource(
 
         val apiResult = apiClient.post("/api/waiter/shift/clocker", payload.toString())
         if (apiResult.isFailure) {
-            val fallback = clockActionInFirestore(
-                tenantId = tenantId,
-                branchId = branchId,
-                staffId = staffId,
-                staffName = staffName,
-                role = role,
-                action = action,
-                shiftId = shiftId,
-                reason = reason
-            )
-            if (fallback.isSuccess) return fallback
             return Result.failure(IllegalStateException(extractErrorMessage(apiResult.exceptionOrNull() ?: Exception("Network error"))))
         }
 
@@ -390,18 +371,7 @@ open class WaiterShiftRemoteDataSource(
                 try {
                     val root = JSONObject(responseText)
                     if (!root.optBoolean("success", true)) {
-                        val fallback = clockActionInFirestore(
-                            tenantId = tenantId,
-                            branchId = branchId,
-                            staffId = staffId,
-                            staffName = staffName,
-                            role = role,
-                            action = action,
-                            shiftId = shiftId,
-                            reason = reason
-                        )
-                        if (fallback.isSuccess) return@fold fallback
-                        return Result.failure(IllegalStateException(root.optString("error", "Shift action failed.")))
+                        return@fold Result.failure(IllegalStateException(root.optString("error", "Shift action failed.")))
                     }
                     val shiftObj = root.optJSONObject("shift")
                     val parsed = parseShift(shiftObj)
@@ -411,31 +381,11 @@ open class WaiterShiftRemoteDataSource(
                         Result.failure(IllegalStateException("Failed to parse shift from response."))
                     }
                 } catch (e: Exception) {
-                    val fallback = clockActionInFirestore(
-                        tenantId = tenantId,
-                        branchId = branchId,
-                        staffId = staffId,
-                        staffName = staffName,
-                        role = role,
-                        action = action,
-                        shiftId = shiftId,
-                        reason = reason
-                    )
-                    if (fallback.isSuccess) fallback else Result.failure(e)
+                    Result.failure(e)
                 }
             },
             onFailure = { e ->
-                val fallback = clockActionInFirestore(
-                    tenantId = tenantId,
-                    branchId = branchId,
-                    staffId = staffId,
-                    staffName = staffName,
-                    role = role,
-                    action = action,
-                    shiftId = shiftId,
-                    reason = reason
-                )
-                if (fallback.isSuccess) fallback else Result.failure(IllegalStateException(extractErrorMessage(e), e))
+                Result.failure(IllegalStateException(extractErrorMessage(e), e))
             }
         )
     }
@@ -657,18 +607,6 @@ open class WaiterShiftRemoteDataSource(
 
         val apiResult = apiClient.post("/api/waiter/shift/handover", payload.toString())
         if (apiResult.isFailure) {
-            val fallback = handoverActionInFirestore(
-                tenantId = tenantId,
-                action = action,
-                handoverBy = handoverBy,
-                handoverByName = handoverByName,
-                handoverTo = handoverTo,
-                handoverToName = handoverToName,
-                tableIds = tableIds,
-                handoverId = handoverId,
-                reason = reason
-            )
-            if (fallback.isSuccess) return fallback
             return Result.failure(IllegalStateException(extractErrorMessage(apiResult.exceptionOrNull() ?: Exception("Network error"))))
         }
 
@@ -677,51 +615,17 @@ open class WaiterShiftRemoteDataSource(
                 try {
                     val root = JSONObject(responseText)
                     if (!root.optBoolean("success", true)) {
-                        val fallback = handoverActionInFirestore(
-                            tenantId = tenantId,
-                            action = action,
-                            handoverBy = handoverBy,
-                            handoverByName = handoverByName,
-                            handoverTo = handoverTo,
-                            handoverToName = handoverToName,
-                            tableIds = tableIds,
-                            handoverId = handoverId,
-                            reason = reason
-                        )
-                        if (fallback.isSuccess) return@fold fallback
-                        return Result.failure(IllegalStateException(root.optString("error", "Handover action failed.")))
+                        return@fold Result.failure(IllegalStateException(root.optString("error", "Handover action failed.")))
                     }
                     val handoverObj = root.optJSONObject("handover")
                         ?: return Result.failure(IllegalStateException("No handover object returned."))
                     Result.success(parseHandover(handoverObj))
                 } catch (e: Exception) {
-                    val fallback = handoverActionInFirestore(
-                        tenantId = tenantId,
-                        action = action,
-                        handoverBy = handoverBy,
-                        handoverByName = handoverByName,
-                        handoverTo = handoverTo,
-                        handoverToName = handoverToName,
-                        tableIds = tableIds,
-                        handoverId = handoverId,
-                        reason = reason
-                    )
-                    if (fallback.isSuccess) fallback else Result.failure(e)
+                    Result.failure(e)
                 }
             },
             onFailure = { e ->
-                val fallback = handoverActionInFirestore(
-                    tenantId = tenantId,
-                    action = action,
-                    handoverBy = handoverBy,
-                    handoverByName = handoverByName,
-                    handoverTo = handoverTo,
-                    handoverToName = handoverToName,
-                    tableIds = tableIds,
-                    handoverId = handoverId,
-                    reason = reason
-                )
-                if (fallback.isSuccess) fallback else Result.failure(IllegalStateException(extractErrorMessage(e), e))
+                Result.failure(IllegalStateException(extractErrorMessage(e), e))
             }
         )
     }
@@ -798,8 +702,6 @@ open class WaiterShiftRemoteDataSource(
 
         val apiResult = apiClient.post("/api/waiter/shift/close-request", payload.toString())
         if (apiResult.isFailure) {
-            val fallback = submitShiftCloseRequestInFirestore(tenantId, branchId, staffId, staffName, role, notes)
-            if (fallback.isSuccess) return fallback
             return Result.failure(IllegalStateException(extractErrorMessage(apiResult.exceptionOrNull() ?: Exception("Network error"))))
         }
 
@@ -808,9 +710,7 @@ open class WaiterShiftRemoteDataSource(
                 try {
                     val root = JSONObject(responseText)
                     if (!root.optBoolean("success", true)) {
-                        val fallback = submitShiftCloseRequestInFirestore(tenantId, branchId, staffId, staffName, role, notes)
-                        if (fallback.isSuccess) return@fold fallback
-                        return Result.failure(IllegalStateException(root.optString("error", "Shift closing request failed.")))
+                        return@fold Result.failure(IllegalStateException(root.optString("error", "Shift closing request failed.")))
                     }
                     val reqObj = root.optJSONObject("request")
                         ?: return Result.failure(IllegalStateException("No request object returned."))
@@ -821,13 +721,11 @@ open class WaiterShiftRemoteDataSource(
                         Result.failure(IllegalStateException("Failed to parse closing request from response."))
                     }
                 } catch (e: Exception) {
-                    val fallback = submitShiftCloseRequestInFirestore(tenantId, branchId, staffId, staffName, role, notes)
-                    if (fallback.isSuccess) fallback else Result.failure(e)
+                    Result.failure(e)
                 }
             },
             onFailure = { e ->
-                val fallback = submitShiftCloseRequestInFirestore(tenantId, branchId, staffId, staffName, role, notes)
-                if (fallback.isSuccess) fallback else Result.failure(IllegalStateException(extractErrorMessage(e), e))
+                Result.failure(IllegalStateException(extractErrorMessage(e), e))
             }
         )
     }

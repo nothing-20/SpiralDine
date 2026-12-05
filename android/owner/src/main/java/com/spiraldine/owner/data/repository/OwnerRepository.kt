@@ -5,10 +5,12 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.ListenerRegistration
 import com.spiraldine.owner.data.model.*
 import com.spiraldine.owner.data.util.RevenueCalculator
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -1754,29 +1756,57 @@ class OwnerRepository(initialTenantId: String = "") {
                     }
                 }
 
-            // Live Customers listener (Root directory merged with live orders, reservations & feedback)
-            customersListener = firestore.collection("customers").limit(150)
-                .addSnapshotListener { snap, _ ->
-                    if (snap != null) {
-                        rawRootCustomersList = snap.documents.mapNotNull { doc ->
-                            val d = doc.data ?: return@mapNotNull null
-                            val pts = (d["loyaltyPoints"] as? Number)?.toInt()
-                                ?: (d["walletBalance"] as? Number)?.toInt()
-                                ?: 0
-                            CustomerRecord(
-                                id = doc.id,
-                                customerUid = (d["uid"] as? String).orEmpty(),
-                                name = d["fullName"] as? String ?: d["displayName"] as? String ?: "Customer",
-                                phone = d["phoneNumber"] as? String ?: "",
-                                email = d["email"] as? String ?: "",
-                                loyaltyPoints = pts,
-                                favoriteRestaurant = (d["favoriteRestaurant"] as? String).orEmpty(),
-                                tenantId = tenantId
+            // Tenant-scoped Customers CRM Directory (fetched via authenticated /api/owner/customers endpoint, never root collection scan)
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val currentUser = FirebaseConfig.auth.currentUser
+                    val idToken = currentUser?.let { Tasks.await(it.getIdToken(false)).token }
+                    if (idToken.isNullOrBlank()) return@launch
+
+                    val endpoint = URL("https://dine.spiralworld.in/api/owner/customers?limit=150&tenantId=${java.net.URLEncoder.encode(tenantId, "UTF-8")}")
+                    val conn = (endpoint.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        setRequestProperty("Accept", "application/json")
+                        setRequestProperty("Authorization", "Bearer $idToken")
+                        connectTimeout = 12000
+                        readTimeout = 12000
+                    }
+                    try {
+                        val responseCode = conn.responseCode
+                        if (responseCode !in 200..299) {
+                            android.util.Log.w("OwnerRepository", "GET /api/owner/customers returned HTTP $responseCode")
+                            return@launch
+                        }
+                        val body = conn.inputStream?.let {
+                            BufferedReader(InputStreamReader(it, "UTF-8")).use { r -> r.readText() }
+                        } ?: return@launch
+                        val root = JSONObject(body)
+                        val arr = root.optJSONArray("customers") ?: return@launch
+                        val fetched = mutableListOf<CustomerRecord>()
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            fetched.add(
+                                CustomerRecord(
+                                    id = obj.optString("id"),
+                                    customerUid = obj.optString("customerUid"),
+                                    name = obj.optString("name", "Customer"),
+                                    phone = obj.optString("phone"),
+                                    email = obj.optString("email"),
+                                    loyaltyPoints = obj.optInt("loyaltyPoints", 0),
+                                    favoriteRestaurant = "",
+                                    tenantId = tenantId
+                                )
                             )
                         }
+                        rawRootCustomersList = fetched
                         recomputeCustomersCrm()
+                    } finally {
+                        conn.disconnect()
                     }
+                } catch (e: Exception) {
+                    android.util.Log.w("OwnerRepository", "Customers CRM API load warning: ${e.message}")
                 }
+            }
 
             // Automation Rules listener
             val defaultRules = listOf(

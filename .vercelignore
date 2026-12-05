@@ -1,8 +1,12 @@
 # Vercel deployment ignore file
 # Exclude serverless functions to comply with Vercel Hobby plan 12-function limit
+# Waiter/Order-ops routes are served by consolidated api/waiter.ts;
+# special-benefits/eligibility and super-admin/setup are routed via admin.ts and review-application.ts.
 api/health.ts
 api/waiter/**
 api/orders/*/**
+api/special-benefits/eligibility.ts
+api/super-admin/setup.ts
 
 # Exclude Android native project and Gradle artifacts (saves ~250MB per upload)
 android/

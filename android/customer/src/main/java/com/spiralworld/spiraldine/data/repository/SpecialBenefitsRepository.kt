@@ -1,11 +1,16 @@
 package com.spiralworld.spiraldine.data.repository
 
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
 
 data class SpecialBenefitEligibility(
     val eligible: Boolean = false,
@@ -16,122 +21,112 @@ data class SpecialBenefitEligibility(
 )
 
 /**
- * Evaluates active Special Membership Benefits in Firestore (`specialBenefits` collection)
- * with zero-trust phone/email/uid matching matching the web clientSpecialBenefitsService.
+ * Evaluates active Special Membership Benefits strictly via the trusted SpiralDine server API
+ * (`/api/special-benefits/eligibility`), preventing client-side collection scans or self-binding.
  */
 class SpecialBenefitsRepository(
-    private val firestoreProvider: () -> FirebaseFirestore = { FirebaseConfig.firestore }
+    @Suppress("UNUSED_PARAMETER")
+    private val firestoreProvider: () -> FirebaseFirestore = { FirebaseConfig.firestore },
+    private val apiBaseUrl: String = "https://dine.spiralworld.in"
 ) {
-    private val firestore: FirebaseFirestore
-        get() = firestoreProvider()
-
     constructor(firestore: FirebaseFirestore) : this({ firestore })
 
     suspend fun checkEligibility(
         uid: String?,
         email: String?,
         phone: String?,
-        tenantId: String
-    ): SpecialBenefitEligibility {
+        tenantId: String,
+        subtotal: Double = 0.0
+    ): SpecialBenefitEligibility = withContext(Dispatchers.IO) {
         if (uid.isNullOrBlank() && email.isNullOrBlank() && phone.isNullOrBlank()) {
-            return SpecialBenefitEligibility(eligible = false, reason = "Guest diner session.")
+            return@withContext SpecialBenefitEligibility(eligible = false, reason = "Guest diner session.")
         }
 
-        val normEmail = email?.trim()?.lowercase(Locale.US).orEmpty()
-        val normPhone = normalizePhone(phone)
-        val nowMs = System.currentTimeMillis()
+        val currentUser = try {
+            FirebaseAuth.getInstance().currentUser
+        } catch (_: Exception) {
+            null
+        }
+        if (currentUser == null || currentUser.isAnonymous) {
+            return@withContext SpecialBenefitEligibility(
+                eligible = false,
+                reason = "Sign in with a verified account to apply membership benefits."
+            )
+        }
 
-        return try {
-            val snap = firestore.collection("specialBenefits")
-                .whereEqualTo("status", "active")
-                .get()
-                .await()
+        val idToken = try {
+            currentUser.getIdToken(false).await()?.token
+        } catch (_: Exception) {
+            null
+        }
+        if (idToken.isNullOrBlank()) {
+            return@withContext SpecialBenefitEligibility(
+                eligible = false,
+                reason = "Authentication required to check membership benefits."
+            )
+        }
 
-            if (snap.isEmpty) {
-                return SpecialBenefitEligibility(eligible = false, reason = "No active benefit plans.")
+        var conn: HttpURLConnection? = null
+        try {
+            val url = URL("$apiBaseUrl/api/special-benefits/eligibility")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Authorization", "Bearer $idToken")
+                connectTimeout = 10000
+                readTimeout = 10000
+                doOutput = true
             }
 
-            var matchedDoc: com.google.firebase.firestore.DocumentSnapshot? = null
-            for (doc in snap.documents) {
-                val memberUid = doc.getString("memberUid").orEmpty()
-                if (!uid.isNullOrBlank() && memberUid == uid) {
-                    matchedDoc = doc
-                    break
-                }
-
-                val bPhone = normalizePhone(doc.getString("memberPhone"))
-                if (normPhone.isNotBlank() && bPhone.isNotBlank()) {
-                    val bCore = bPhone.removePrefix("+91")
-                    val uCore = normPhone.removePrefix("+91")
-                    if (bPhone == normPhone || bCore == uCore || bPhone.endsWith(normPhone)) {
-                        matchedDoc = doc
-                        break
-                    }
-                }
-
-                val bEmail = doc.getString("memberEmail")?.trim()?.lowercase(Locale.US).orEmpty()
-                if (normEmail.isNotBlank() && bEmail.isNotBlank() && bEmail == normEmail) {
-                    matchedDoc = doc
-                    break
-                }
+            val payload = JSONObject().apply {
+                put("tenantId", tenantId.trim())
+                put("subtotal", subtotal)
             }
 
-            if (matchedDoc == null) {
-                return SpecialBenefitEligibility(eligible = false, reason = "No matching membership benefit.")
+            OutputStreamWriter(conn.outputStream).use { writer ->
+                writer.write(payload.toString())
+                writer.flush()
             }
 
-            // Date window checks
-            val startStr = matchedDoc.getString("startDate")
-            if (!startStr.isNullOrBlank()) {
-                val startMs = parseIsoDate(startStr)
-                if (startMs != null && nowMs < startMs) {
-                    return SpecialBenefitEligibility(eligible = false, reason = "Benefit not yet active.")
-                }
+            val status = conn.responseCode
+            val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.let { s -> BufferedReader(InputStreamReader(s)).use { it.readText() } } ?: "{}"
+            val json = try {
+                JSONObject(body)
+            } catch (_: Exception) {
+                JSONObject()
             }
 
-            val expiryStr = matchedDoc.getString("expiryDate")
-            if (!expiryStr.isNullOrBlank()) {
-                val expiryMs = parseIsoDate(expiryStr)
-                if (expiryMs != null && nowMs > expiryMs) {
-                    return SpecialBenefitEligibility(eligible = false, reason = "Membership benefit expired.")
-                }
+            if (status !in 200..299) {
+                val errReason = json.optString("error").takeIf { it.isNotBlank() }
+                    ?: "Eligibility check failed (HTTP $status)."
+                return@withContext SpecialBenefitEligibility(eligible = false, reason = errReason)
             }
 
-            // Restaurant scope check
-            val scope = matchedDoc.getString("scope") ?: "all_restaurants"
-            if (scope == "selected_restaurants" && tenantId.isNotBlank()) {
-                val applicable = (matchedDoc.get("applicableTenantIds") as? List<*>)
-                    ?.filterIsInstance<String>() ?: emptyList()
-                if (!applicable.contains(tenantId)) {
-                    return SpecialBenefitEligibility(eligible = false, reason = "Not applicable at this restaurant.")
-                }
+            val eligible = json.optBoolean("eligible", false)
+            if (!eligible) {
+                return@withContext SpecialBenefitEligibility(
+                    eligible = false,
+                    reason = json.optString("reason").takeIf { it.isNotBlank() }
+                        ?: "No matching membership benefit."
+                )
             }
 
-            // Usage cap check
-            val maxUsage = matchedDoc.getLong("maxUsageTotal")?.toInt()
-            val redemptionCount = matchedDoc.getLong("redemptionCount")?.toInt() ?: 0
-            if (maxUsage != null && maxUsage > 0 && redemptionCount >= maxUsage) {
-                return SpecialBenefitEligibility(eligible = false, reason = "Membership usage limit reached.")
-            }
-
-            val pct = FirestoreFieldParser.safeDouble(matchedDoc, "discountPercentage", "discountPercent", "percentage")
-            if (pct <= 0.0) {
-                return SpecialBenefitEligibility(eligible = false, reason = "No discount configured.")
-            }
-
-            val label = matchedDoc.getString("title")
-                ?: matchedDoc.getString("tierName")
-                ?: matchedDoc.getString("benefitName")
+            val pct = json.optDouble("discountPercentage", 0.0)
+            val label = json.optString("label").takeIf { it.isNotBlank() }
                 ?: "Member Benefit (${pct.toInt()}% OFF)"
+            val benefitId = json.optString("benefitId").takeIf { it.isNotBlank() }
 
             SpecialBenefitEligibility(
                 eligible = true,
                 discountPercentage = pct,
                 title = label,
-                benefitId = matchedDoc.id
+                benefitId = benefitId
             )
         } catch (_: Exception) {
             SpecialBenefitEligibility(eligible = false, reason = "Unable to check member benefits.")
+        } finally {
+            conn?.disconnect()
         }
     }
 
@@ -146,24 +141,6 @@ class SpecialBenefitsRepository(
                 digits.length == 10 -> "+91$digits"
                 else -> "+$digits"
             }
-        }
-
-        private fun parseIsoDate(isoStr: String): Long? {
-            val formats = listOf(
-                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
-                "yyyy-MM-dd'T'HH:mm:ss'Z'",
-                "yyyy-MM-dd"
-            )
-            for (pattern in formats) {
-                try {
-                    val sdf = SimpleDateFormat(pattern, Locale.US).apply {
-                        timeZone = TimeZone.getTimeZone("UTC")
-                    }
-                    val date = sdf.parse(isoStr)
-                    if (date != null) return date.time
-                } catch (_: Exception) {}
-            }
-            return null
         }
     }
 }

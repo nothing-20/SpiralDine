@@ -10,6 +10,7 @@ import {
   getRestaurantApprovalHtml,
   getRestaurantApprovalText,
 } from '../../src/services/email/approvalEmailTemplate.js';
+import handleSetup from './_setup.js';
 
 const OFFICIAL_SUPPORT_EMAIL = 'support@spiralworld.in';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -222,6 +223,15 @@ async function dispatchApprovalNotification(params: {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (
+    req.query.action === 'setup' ||
+    req.query.action === 'status' ||
+    req.url?.includes('/super-admin/setup') ||
+    req.url?.includes('/super-admin/status')
+  ) {
+    return handleSetup(req, res);
+  }
+
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }

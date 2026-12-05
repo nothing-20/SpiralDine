@@ -17,7 +17,35 @@
     },
     {
       "source": "/api/super-admin/status",
-      "destination": "/api/super-admin/setup"
+      "destination": "/api/super-admin/review-application?action=status"
+    },
+    {
+      "source": "/api/super-admin/setup",
+      "destination": "/api/super-admin/review-application?action=setup"
+    },
+    {
+      "source": "/api/special-benefits/eligibility",
+      "destination": "/api/special-benefits/admin?action=eligibility"
+    },
+    {
+      "source": "/api/orders/:id/cancel",
+      "destination": "/api/waiter?route=orders/cancel&id=:id"
+    },
+    {
+      "source": "/api/orders/:id/items/bulk-status",
+      "destination": "/api/waiter?route=orders/items/bulk-status&id=:id"
+    },
+    {
+      "source": "/api/orders/:id/items/:itemId/status",
+      "destination": "/api/waiter?route=orders/items/status&id=:id&itemId=:itemId"
+    },
+    {
+      "source": "/api/orders/:id/kot/reprint",
+      "destination": "/api/waiter?route=orders/kot/reprint&id=:id"
+    },
+    {
+      "source": "/api/waiter/(.*)",
+      "destination": "/api/waiter?route=$1"
     },
     {
       "source": "/api/send-welcome",

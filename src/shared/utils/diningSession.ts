@@ -125,17 +125,47 @@ export const clearActiveDiningSession = (): void => {
 
 /**
  * Writes or updates the dining session in Firestore at restaurants/{tenantId}/diningSessions/{sessionId}
+ * Ensures a Firebase Auth session (signed-in or anonymous) exists before creating the session document.
  */
 export const syncDiningSessionToFirestore = async (session: IDiningSession): Promise<void> => {
   if (!session.tenantId && !session.restaurantId) return;
   const tenant = session.tenantId || session.restaurantId;
 
   try {
+    const [{ auth }, { getDoc, updateDoc }, { signInAnonymously }] = await Promise.all([
+      import('../firebase/config'),
+      import('firebase/firestore'),
+      import('firebase/auth')
+    ]);
+
+    let uid = auth.currentUser?.uid || '';
+    if (!uid) {
+      const cred = await signInAnonymously(auth);
+      uid = cred.user?.uid || '';
+    }
+    if (!uid) return;
+
+    const nowIso = new Date().toISOString();
     const sessionRef = doc(db, 'restaurants', tenant, 'diningSessions', session.sessionId);
-    await setDoc(sessionRef, {
-      ...session,
-      updatedAt: new Date().toISOString()
-    }, { merge: true });
+    const snap = await getDoc(sessionRef);
+
+    if (!snap.exists()) {
+      await setDoc(sessionRef, {
+        ...session,
+        tenantId: tenant,
+        restaurantId: tenant,
+        customerId: uid,
+        billingStatus: session.billingStatus || 'pending',
+        totalAmount: 0,
+        updatedAt: nowIso
+      });
+    } else if (snap.data()?.customerId === uid) {
+      await updateDoc(sessionRef, {
+        ...(session.primaryOrderId ? { primaryOrderId: session.primaryOrderId } : {}),
+        ...(Array.isArray(session.activeOrderIds) ? { activeOrderIds: session.activeOrderIds } : {}),
+        updatedAt: nowIso
+      });
+    }
   } catch (err) {
     console.warn('[diningSession] Non-blocking Firestore sync warning:', err);
   }

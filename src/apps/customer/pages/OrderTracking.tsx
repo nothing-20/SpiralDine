@@ -89,7 +89,7 @@ const getTimestampMs = (val: any): number => {
   if (!val) return Date.now();
   if (typeof val === 'number') return val;
   if (typeof val?.toDate === 'function') {
-    try { return val.toDate().getTime(); } catch (_) {}
+    try { return val.toDate().getTime(); } catch { return Date.now(); }
   }
   if (typeof val?.seconds === 'number') return val.seconds * 1000;
   const parsed = new Date(val).getTime();
@@ -485,7 +485,9 @@ export const OrderTracking: React.FC = () => {
                 }
               }
             }
-          } catch (_) {}
+          } catch {
+            // Ignore localStorage parse errors
+          }
 
           return null;
         };
@@ -536,7 +538,9 @@ export const OrderTracking: React.FC = () => {
                   }
                 }
               }
-            } catch (_) {}
+            } catch {
+              // Ignore localStorage sync errors in restricted contexts
+            }
           } else {
             const fallback = await findFallbackOrder();
             if (!isSubscribed) return;
@@ -762,7 +766,9 @@ export const OrderTracking: React.FC = () => {
           await updateDoc(tableRef, {
             status: 'bill_requested'
           });
-        } catch (_) {}
+        } catch (tableErr) {
+          console.warn('[OrderTracking] Table bill_requested notice:', tableErr);
+        }
       }
 
       // Generate or fetch canonical authoritative bill for immediate display
@@ -833,16 +839,21 @@ export const OrderTracking: React.FC = () => {
           await updateDoc(orderRef, {
             billRequestedAt: null
           });
-        } catch (_) {}
+        } catch (orderErr) {
+          console.warn('[OrderTracking] Clear billRequestedAt notice:', orderErr);
+        }
 
-        // Reset table status if needed
+        // Reset dining status safely for verified diner session (never spoof staff-only status)
         const tableId = session?.tableId || (order.tableNumber ? `TBL-${order.tableNumber}` : '');
         if (tableId) {
           try {
             await updateDoc(doc(db, 'restaurants', tenantId, 'tables', tableId), {
-              status: 'occupied'
+              diningStatus: 'ordered',
+              updatedAt: new Date().toISOString()
             });
-          } catch (_) {}
+          } catch (tableErr) {
+            console.warn('[OrderTracking] Reset diningStatus notice:', tableErr);
+          }
         }
       }
 

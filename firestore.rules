@@ -2,6 +2,11 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     
+    // Helper function to check if user status is active (fail-closed on suspended/pending/revoked states)
+    function isActiveUserStatus(statusVal) {
+      return !(statusVal in ['pending_approval', 'suspended', 'inactive', 'disabled', 'rejected', 'revoked', 'deleted']);
+    }
+
     // Helper function to check if user is authenticated
     function isAuth() {
       return request.auth != null;
@@ -24,18 +29,27 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
-    // Helper to check if user is an authorized Super Admin (via custom claim or profile doc)
+    // Helper to check if user is an authorized Super Admin (via active custom claim or active profile doc)
     function isSuperAdmin() {
-      return isAuth() && (
-        request.auth.token.get('role', '') in ['super_admin', 'super-admin'] ||
-        request.auth.token.get('super_admin', false) == true ||
-        (userExists() && getUserData().get('role', '') in ['super_admin', 'super-admin'])
+      return isAuth() && !isAnonymousAuth() && (
+        (
+          (
+            request.auth.token.get('role', '') in ['super_admin', 'super-admin'] ||
+            request.auth.token.get('super_admin', false) == true
+          ) &&
+          isActiveUserStatus(request.auth.token.get('status', 'active'))
+        ) ||
+        (
+          userExists() &&
+          getUserData().get('role', '') in ['super_admin', 'super-admin'] &&
+          isActiveUserStatus(getUserData().get('status', 'active'))
+        )
       );
     }
 
     // Helper to check role matching safely
     function hasRole(role) {
-      return userExists() && (
+      return isAuth() && !isAnonymousAuth() && userExists() && (
         getUserData().get('role', '') == role ||
         (role in ['super_admin', 'super-admin'] && isSuperAdmin())
       );
@@ -43,42 +57,86 @@ service cloud.firestore {
 
     // Helper to check tenant alignment safely
     function isTenant(tenantId) {
-      return tenantId != null && userExists() && getUserData().get('tenantId', '') == tenantId;
+      return tenantId != null && tenantId != '' && userExists() && getUserData().get('tenantId', '') == tenantId;
+    }
+
+    // Helper to check if user is a tenant owner/admin with tenant-wide authority
+    function isTenantOwner(tenantId) {
+      return isAuth() && !isAnonymousAuth() && tenantId != null && tenantId != '' && (
+        isSuperAdmin() ||
+        (
+          userExists() &&
+          getUserData().get('tenantId', '') == tenantId &&
+          getUserData().get('role', '') in ['owner', 'restaurant_owner', 'admin'] &&
+          isActiveUserStatus(getUserData().get('status', 'active'))
+        ) ||
+        (
+          request.auth.token.get('tenantId', '') == tenantId &&
+          request.auth.token.get('role', '') in ['owner', 'restaurant_owner', 'admin'] &&
+          isActiveUserStatus(request.auth.token.get('status', 'active'))
+        )
+      );
     }
 
     // Helper to check if user is authorized staff for a tenant (never anonymous, never pending/suspended)
     function isTenantStaff(tenantId) {
-      return isAuth() && !isAnonymousAuth() && (
+      return isAuth() && !isAnonymousAuth() && tenantId != null && tenantId != '' && (
         isSuperAdmin() ||
         (userExists() && getUserData().get('tenantId', '') == tenantId && 
-         getUserData().get('role', '') in ['super_admin', 'super-admin', 'owner', 'admin', 'manager', 'waiter', 'cashier', 'reception', 'kitchen', 'chef', 'staff'] &&
-         !(getUserData().get('status', 'active') in ['pending_approval', 'suspended', 'inactive', 'disabled', 'rejected', 'revoked'])) ||
-        (request.auth.token.get('tenantId', '') == tenantId && 
-         request.auth.token.get('role', '') in ['super_admin', 'super-admin', 'owner', 'admin', 'manager', 'waiter', 'cashier', 'reception', 'kitchen', 'chef', 'staff'] &&
-         !(request.auth.token.get('status', 'active') in ['pending_approval', 'suspended', 'inactive', 'disabled', 'rejected', 'revoked']))
+         getUserData().get('role', '') in ['super_admin', 'super-admin', 'owner', 'restaurant_owner', 'admin', 'manager', 'branch_manager', 'restaurant_manager', 'floor_manager', 'captain', 'waiter', 'cashier', 'reception', 'kitchen', 'chef', 'staff'] &&
+         isActiveUserStatus(getUserData().get('status', 'active'))) ||
+        (!userExists() &&
+         request.auth.token.get('tenantId', '') == tenantId && 
+         request.auth.token.get('role', '') in ['super_admin', 'super-admin', 'owner', 'restaurant_owner', 'admin', 'manager', 'branch_manager', 'restaurant_manager', 'floor_manager', 'captain', 'waiter', 'cashier', 'reception', 'kitchen', 'chef', 'staff'] &&
+         isActiveUserStatus(request.auth.token.get('status', 'active')))
       );
     }
 
     // Helper to check if user is management staff for a tenant (never anonymous, never pending/suspended)
     function isTenantManager(tenantId) {
-      return isAuth() && !isAnonymousAuth() && (
+      return isAuth() && !isAnonymousAuth() && tenantId != null && tenantId != '' && (
         isSuperAdmin() ||
         (userExists() && getUserData().get('tenantId', '') == tenantId && 
-         getUserData().get('role', '') in ['super_admin', 'super-admin', 'owner', 'admin', 'manager'] &&
-         !(getUserData().get('status', 'active') in ['pending_approval', 'suspended', 'inactive', 'disabled', 'rejected', 'revoked'])) ||
-        (request.auth.token.get('tenantId', '') == tenantId && 
-         request.auth.token.get('role', '') in ['super_admin', 'super-admin', 'owner', 'admin', 'manager'] &&
-         !(request.auth.token.get('status', 'active') in ['pending_approval', 'suspended', 'inactive', 'disabled', 'rejected', 'revoked']))
+         getUserData().get('role', '') in ['super_admin', 'super-admin', 'owner', 'restaurant_owner', 'admin', 'manager', 'branch_manager', 'restaurant_manager', 'floor_manager'] &&
+         isActiveUserStatus(getUserData().get('status', 'active'))) ||
+        (!userExists() &&
+         request.auth.token.get('tenantId', '') == tenantId && 
+         request.auth.token.get('role', '') in ['super_admin', 'super-admin', 'owner', 'restaurant_owner', 'admin', 'manager', 'branch_manager', 'restaurant_manager', 'floor_manager'] &&
+         isActiveUserStatus(request.auth.token.get('status', 'active')))
       );
     }
 
-    // Helper to check branch assignment for staff
-    function isBranchAllowed(branchId) {
-      return !userExists() || 
-        getUserData().get('branchId', '') == '' || 
-        branchId == null || 
-        branchId == '' || 
-        getUserData().get('branchId', '') == branchId;
+    // Fail-closed branch authorization helper.
+    // Validates branch assignment strictly against trusted users/{uid} profile or signed custom token claims.
+    // Missing user records or missing branch claims NEVER grant unrestricted branch access.
+    function hasBranchAccess(tenantId, branchId) {
+      let hasProfile = userExists();
+      let staffBranch = hasProfile
+        ? getUserData().get('branchId', getUserData().get('assignedBranchId', ''))
+        : request.auth.token.get('branchId', '');
+      let staffBranches = hasProfile
+        ? getUserData().get('assignedBranchIds', [])
+        : request.auth.token.get('assignedBranchIds', []);
+      let multiBranchFlag = hasProfile
+        ? (getUserData().get('isMultiBranch', false) == true)
+        : (request.auth.token.get('isMultiBranch', false) == true);
+      let hasWildcardBranch = multiBranchFlag ||
+        (staffBranch in ['*', 'all']) ||
+        ('*' in staffBranches) ||
+        ('all' in staffBranches);
+
+      return isTenantStaff(tenantId) && (
+        isTenantOwner(tenantId) ||
+        hasWildcardBranch ||
+        (
+          branchId != null &&
+          branchId != '' &&
+          (
+            (staffBranch != '' && staffBranch == branchId) ||
+            (branchId in staffBranches)
+          )
+        )
+      );
     }
 
     // Helper to verify if customer bill creation matches the authentic order in Firestore
@@ -86,11 +144,14 @@ service cloud.firestore {
       let orderDocPath = /databases/$(database)/documents/restaurants/$(tenantId)/orders/$(billData.get('orderId', ''));
       return billId == ('BILL-' + billData.get('orderId', '')) &&
         exists(orderDocPath) &&
-        (
-          isAuth() && get(orderDocPath).data.get('customerId', '') == request.auth.uid && billData.get('customerId', '') == request.auth.uid
-        ) &&
+        isAuth() &&
+        billData.get('customerId', '') != '' &&
+        !(billData.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+        get(orderDocPath).data.get('customerId', '') == request.auth.uid &&
+        billData.get('customerId', '') == request.auth.uid &&
         get(orderDocPath).data.get('status', '') in ['DINING_COMPLETED', 'COMPLETED'] &&
         billData.get('tenantId', '') == tenantId &&
+        billData.get('branchId', '') == get(orderDocPath).data.get('branchId', '') &&
         billData.get('paymentStatus', 'pending') == 'pending' &&
         !('paidAt' in billData) &&
         billData.get('total', 0) == get(orderDocPath).data.get('total', 0) &&
@@ -104,11 +165,12 @@ service cloud.firestore {
     // Helper to verify staff settlement or order sync on a bill, or authentic customer split selection on unpaid bill
     function isValidBillUpdate(tenantId) {
       return resource.data.get('paymentStatus', 'pending') != 'paid' &&
-        // Immutable root identifiers: tenantId cannot be altered
+        // Immutable root identifiers: tenantId cannot be altered; non-owners cannot move branchId
         request.resource.data.get('tenantId', '') == tenantId &&
+        (isTenantOwner(tenantId) || request.resource.data.get('branchId', '') == resource.data.get('branchId', '')) &&
         (
           (
-            isTenantStaff(tenantId) &&
+            hasBranchAccess(tenantId, resource.data.get('branchId', '')) &&
             (
               // Path 1: Staff settlement (only settlement fields change, financials remain identical)
               (
@@ -137,13 +199,15 @@ service cloud.firestore {
                 'subtotalCents', 'taxCents', 'serviceChargeCents', 'discountCents', 'tipCents', 'totalCents',
                 'waiterId', 'waiterName', 'sessionId'
               ]) ||
-              // Path 3: Manager / Owner discount or adjustment
+              // Path 3: Manager / Owner discount or adjustment (branch-scoped unless multi-branch/owner)
               isTenantManager(tenantId)
             )
           ) ||
           // Path 4: Authentic diner configuring split options on their own unpaid bill (financials & paymentStatus strictly immutable)
           (
             isAuth() &&
+            resource.data.get('customerId', '') != '' &&
+            !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
             resource.data.get('customerId', '') == request.auth.uid &&
             resource.data.get('paidAmountCents', 0) == 0 &&
             request.resource.data.get('total', 0) == resource.data.get('total', 0) &&
@@ -177,6 +241,7 @@ service cloud.firestore {
         // Ownership & IDs must remain unchanged
         request.resource.data.get('orderId', '') == resource.data.get('orderId', '') &&
         request.resource.data.get('tenantId', '') == resource.data.get('tenantId', '') &&
+        request.resource.data.get('branchId', '') == resource.data.get('branchId', '') &&
         request.resource.data.get('customerId', '') == resource.data.get('customerId', '') &&
         // Only legitimate customer fields can be modified
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -185,6 +250,44 @@ service cloud.firestore {
         // If status changes, customer can only set DINING_COMPLETED
         (!('status' in request.resource.data.diff(resource.data).affectedKeys()) || 
          request.resource.data.get('status', '') == 'DINING_COMPLETED');
+    }
+
+    // Verified authenticated diner table update helper:
+    // - Requires authentication (never allows unauthenticated callers)
+    // - Requires ownership of a matching diningSession document (customerId == request.auth.uid)
+    // - Prevents hijacking tables occupied by another diner/session
+    // - Blocks tampering with activeOrderId, currentOrderTotal, tenantId, branchId, or waiter attribution
+    function isValidCustomerTableUpdate(tenantId) {
+      let sid = request.resource.data.get('sessionId', resource.data.get('sessionId', ''));
+      let sessionPath = /databases/$(database)/documents/restaurants/$(tenantId)/diningSessions/$(sid);
+      let existingSid = resource.data.get('sessionId', '');
+      let existingCust = resource.data.get('customerId', '');
+      let existingOrder = resource.data.get('activeOrderId', resource.data.get('currentOrderId', ''));
+      let requestedStatus = request.resource.data.get('status', '');
+
+      return isAuth() &&
+        sid != '' &&
+        exists(sessionPath) &&
+        get(sessionPath).data.get('customerId', '') == request.auth.uid &&
+        (existingSid == '' || existingSid == sid) &&
+        (existingCust == '' || existingCust == request.auth.uid) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'tableStatus', 'subStatus', 'diningStatus',
+          'sessionId', 'customerPresent', 'lastActiveAt', 'updatedAt', 'guestsCount'
+        ]) &&
+        request.resource.data.get('tenantId', tenantId) == resource.data.get('tenantId', tenantId) &&
+        request.resource.data.get('branchId', '') == resource.data.get('branchId', '') &&
+        (
+          (!('status' in request.resource.data.diff(resource.data).affectedKeys())) ||
+          (
+            (requestedStatus in ['Browsing', 'browsing']) &&
+            (existingOrder == '' || existingOrder == null)
+          ) ||
+          (
+            (requestedStatus in ['Cleaning', 'cleaning']) &&
+            get(sessionPath).data.get('customerId', '') == request.auth.uid
+          )
+        );
     }
 
     // Global settings & system features
@@ -217,10 +320,24 @@ service cloud.firestore {
       allow delete: if hasRole('super-admin');
     }
 
-    // Audit logs - Immutable audit logs protection
+    // Audit logs - Immutable, tenant-scoped & actor-verified
     match /auditLogs/{logId} {
-      allow read: if isSuperAdmin() || (userExists() && getUserData().get('role', '') in ['super_admin', 'super-admin', 'admin', 'owner']);
-      allow create: if isAuth();
+      allow read: if isSuperAdmin() || (
+        isAuth() &&
+        !isAnonymousAuth() &&
+        resource.data.get('tenantId', '') != '' &&
+        isTenantOwner(resource.data.get('tenantId', ''))
+      );
+      allow create: if isAuth() && !isAnonymousAuth() && (
+        isSuperAdmin() ||
+        (
+          request.resource.data.get('tenantId', '') != '' &&
+          isTenantStaff(request.resource.data.get('tenantId', '')) &&
+          request.resource.data.get('userId', '') == request.auth.uid &&
+          !(request.resource.data.get('userRole', '') in ['super_admin', 'super-admin']) &&
+          !(request.resource.data.get('actorRole', '') in ['super_admin', 'super-admin'])
+        )
+      );
       allow update, delete: if false; // Immutable protection
     }
 
@@ -229,30 +346,32 @@ service cloud.firestore {
       allow read, write: if isSuperAdmin();
     }
 
-    // Special Benefits & Automatic Discount System
+    // Special Benefits & Automatic Discount System (PII protected; server Admin SDK handles eligibility/binding)
     match /specialBenefits/{benefitId} {
-      allow read: if isSuperAdmin() || (isAuth() && resource.data.status == 'active');
-      allow create: if isSuperAdmin();
-      allow update: if isSuperAdmin() || (
+      allow read: if isSuperAdmin() || (
         isAuth() &&
-        (resource.data.get('memberUid', '') == '' || resource.data.get('memberUid', '') == request.auth.uid) &&
-        request.resource.data.get('memberUid', '') == request.auth.uid &&
-        request.resource.data.get('discountPercentage', 0) == resource.data.get('discountPercentage', 0) &&
-        request.resource.data.get('fundingModel', '') == resource.data.get('fundingModel', '') &&
-        request.resource.data.get('status', '') == resource.data.get('status', '')
+        !isAnonymousAuth() &&
+        resource.data.get('status', '') == 'active' &&
+        resource.data.get('memberUid', '') != '' &&
+        resource.data.get('memberUid', '') == request.auth.uid
       );
-      allow delete: if isSuperAdmin();
+      allow create, update, delete: if isSuperAdmin();
 
       match /redemptions/{redemptionId} {
-        allow read, write: if isSuperAdmin() || (isAuth() && request.resource.data.get('customerUid', '') == request.auth.uid);
+        allow read: if isSuperAdmin() || (
+          isAuth() &&
+          !isAnonymousAuth() &&
+          resource.data.get('customerUid', '') != '' &&
+          resource.data.get('customerUid', '') == request.auth.uid
+        );
+        allow create, update, delete: if isSuperAdmin();
       }
     }
 
-    // Email dispatch audit logs
+    // Email dispatch audit logs - Server Admin SDK write-only, Super Admin read-only
     match /emailLogs/{logId} {
       allow read: if isSuperAdmin();
-      allow create: if isAuth();
-      allow update, delete: if false;
+      allow create, update, delete: if false;
     }
 
     // Restaurant registration applications workflow
@@ -356,15 +475,11 @@ service cloud.firestore {
 
     // Root-level Customer accounts (diner profiles, strictly isolated by UID)
     match /customers/{customerUid} {
-      // READ: Restricted to account owner, Super Admin, or verified active restaurant owners/admins
-      allow read: if isAuth() && !isAnonymousAuth() && (
-        request.auth.uid == customerUid ||
-        isSuperAdmin() ||
-        (
-          userExists() &&
-          getUserData().get('role', '') in ['super_admin', 'super-admin', 'admin', 'owner'] &&
-          getUserData().get('status', 'active') == 'active'
-        )
+      // READ: Strictly restricted to the authenticated non-anonymous customer themselves or Super Admin.
+      // Cross-tenant global scans by restaurant owners/admins are blocked.
+      allow read: if isAuth() && (
+        (!isAnonymousAuth() && request.auth.uid == customerUid) ||
+        isSuperAdmin()
       );
 
       // CREATE: Strict Schema Enforcement (Financials & Status Protected)
@@ -416,12 +531,24 @@ service cloud.firestore {
 
       allow delete: if isSuperAdmin();
 
-      // Customer reservations subcollection: customer can read/write; restaurant staff can update ONLY their restaurant's reservation status
+      // Customer reservations subcollection: customer can read/write; authorized tenant staff (same restaurant & branch) can manage matching bookings
       match /reservations/{reservationId} {
-        allow read: if isAuth() && (
+        allow get: if isAuth() && (
           request.auth.uid == customerUid ||
           isSuperAdmin() ||
-          isTenantStaff(resource.data.get('restaurantId', ''))
+          (
+            resource != null &&
+            resource.data.get('restaurantId', '') != '' &&
+            hasBranchAccess(resource.data.get('restaurantId', ''), resource.data.get('branchId', ''))
+          )
+        );
+        allow list: if isAuth() && (
+          request.auth.uid == customerUid ||
+          isSuperAdmin() ||
+          (
+            resource.data.get('restaurantId', '') != '' &&
+            hasBranchAccess(resource.data.get('restaurantId', ''), resource.data.get('branchId', ''))
+          )
         );
         allow create: if isAuth() && (
           request.auth.uid == customerUid ||
@@ -430,7 +557,12 @@ service cloud.firestore {
         allow update: if isAuth() && (
           request.auth.uid == customerUid ||
           isSuperAdmin() ||
-          isTenantStaff(resource.data.get('restaurantId', ''))
+          (
+            resource.data.get('restaurantId', '') != '' &&
+            hasBranchAccess(resource.data.get('restaurantId', ''), resource.data.get('branchId', '')) &&
+            request.resource.data.get('restaurantId', '') == resource.data.get('restaurantId', '') &&
+            request.resource.data.get('customerId', '') == resource.data.get('customerId', '')
+          )
         );
         allow delete: if isAuth() && (
           request.auth.uid == customerUid ||
@@ -442,8 +574,7 @@ service cloud.firestore {
       match /{subcollection}/{docId} {
         allow read, write: if isAuth() && (
           request.auth.uid == customerUid ||
-          isSuperAdmin() ||
-          getUserData().get('role', '') in ['super_admin', 'super-admin', 'admin']
+          isSuperAdmin()
         );
       }
     }
@@ -564,181 +695,200 @@ service cloud.firestore {
 
       match /tables/{tableId} {
         allow read: if true;
-        // Tenant managers have table configuration control
-        allow create, delete: if isTenantManager(tenantId);
-        // Tenant staff have full operational control; Diners (including guest QR diners) can only update occupancy during dining
-        allow update: if isTenantStaff(tenantId) || (
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'status', 'activeOrderId', 'activeOrder', 'currentOrderTotal',
-            'customerName', 'seatingTime', 'guestsCount', 'updatedAt'
-          ]) &&
-          request.resource.data.get('status', '') in ['Occupied', 'Browsing', 'Cleaning']
-        );
+        // Tenant managers have branch-scoped table configuration control
+        allow create: if isTenantManager(tenantId) &&
+          request.resource.data.get('tenantId', tenantId) == tenantId &&
+          hasBranchAccess(tenantId, request.resource.data.get('branchId', ''));
+        allow delete: if isTenantManager(tenantId) &&
+          hasBranchAccess(tenantId, resource.data.get('branchId', ''));
+        // Staff operations require valid tenant & branch authorization; diner updates require verified owned dining session
+        allow update: if (
+          hasBranchAccess(tenantId, resource.data.get('branchId', '')) &&
+          request.resource.data.get('tenantId', tenantId) == tenantId &&
+          (isTenantOwner(tenantId) || request.resource.data.get('branchId', '') == resource.data.get('branchId', ''))
+        ) || isValidCustomerTableUpdate(tenantId);
       }
 
-      // Customer Orders - customer/staff creation, customer cannot modify financials, paymentStatus, or paidAt
+      // Customer Orders - authoritative creation via Admin SDK (/api/orders/create) or branch-authorized staff only
       match /orders/{orderId} {
-        // Secure order reads:
-        // - `get` allows staff, owner UID, non-existent doc (returns exists=false instead of permission-denied),
-        //   or guest/walk-in QR orders tied to unauthenticated/guest sessions by exact orderId.
-        // - `list` strictly restricts queries to tenant staff or orders matching request.auth.uid.
-        allow get: if isTenantStaff(tenantId) || (
-          isAuth() && (
-            resource == null ||
-            resource.data.get('customerId', '') in ['', 'guest-uid', request.auth.uid]
-          )
-        );
-        allow list: if isTenantStaff(tenantId) || (
-          isAuth() && resource.data.get('customerId', '') != '' && resource.data.get('customerId', '') == request.auth.uid
-        );
-        allow create: if (
-          request.resource.data.get('tenantId', '') == tenantId &&
-          (request.resource.data.get('paymentStatus', 'pending') == 'pending' ||
-           request.resource.data.get('paymentStatus', 'pending') == 'PENDING') &&
-          !('paidAt' in request.resource.data) &&
-          (
-            isTenantStaff(tenantId) || 
-            (
-              // Customers/guests must be authenticated (including anonymous auth) and create orders with initial status
-              isAuth() &&
-              request.resource.data.get('status', 'NEW') in ['NEW', 'PLACED'] &&
-              request.resource.data.get('customerId', '') == request.auth.uid &&
-              // Baseline order integrity: non-negative financials
-              request.resource.data.get('total', 0) >= 0 &&
-              request.resource.data.get('subtotal', 0) >= 0 &&
-              request.resource.data.get('tax', 0) >= 0 &&
-              request.resource.data.get('discount', 0) >= 0
-            )
-          )
-        );
-        allow update: if isTenantStaff(tenantId) || (
-          // Authenticated diner modifying only allowed customer fields on their own order
+        allow get: if hasBranchAccess(tenantId, resource.data.get('branchId', '')) || (
           isAuth() &&
+          resource != null &&
+          resource.data.get('customerId', '') != '' &&
+          !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+          resource.data.get('customerId', '') == request.auth.uid
+        );
+        allow list: if hasBranchAccess(tenantId, resource.data.get('branchId', '')) || (
+          isAuth() &&
+          resource.data.get('customerId', '') != '' &&
+          !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+          resource.data.get('customerId', '') == request.auth.uid
+        );
+        // Untrusted customer/anonymous clients cannot create orders directly in Firestore (prevents price/discount/tax forgery).
+        // Customers place orders through POST /api/orders/create (Firebase Admin SDK).
+        allow create: if hasBranchAccess(tenantId, request.resource.data.get('branchId', '')) &&
+          request.resource.data.get('tenantId', '') == tenantId &&
+          (request.resource.data.get('paymentStatus', 'pending') in ['pending', 'PENDING']) &&
+          !('paidAt' in request.resource.data);
+        allow update: if (
+          hasBranchAccess(tenantId, resource.data.get('branchId', '')) &&
+          request.resource.data.get('tenantId', '') == resource.data.get('tenantId', '') &&
+          (isTenantOwner(tenantId) || request.resource.data.get('branchId', '') == resource.data.get('branchId', ''))
+        ) || (
+          // Authenticated diner modifying only non-financial lifecycle fields on their own order
+          isAuth() &&
+          resource.data.get('customerId', '') != '' &&
+          !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
           resource.data.get('customerId', '') == request.auth.uid &&
           isValidCustomerOrderUpdate()
         );
-        allow delete: if isTenantManager(tenantId);
+        allow delete: if isTenantManager(tenantId) &&
+          hasBranchAccess(tenantId, resource.data.get('branchId', ''));
       }
 
       // Canonical Kitchen Order Tickets (KOT) - Primary Kitchen Workflow
-      // Created on valid order placement; managed by authorized kitchen & restaurant staff.
+      // Created by trusted backend (/api/orders/create) or branch-authorized staff; managed by authorized kitchen & restaurant staff.
       // Historical tickets must be preserved for operational and tax audit (deletion forbidden).
       match /kitchenTickets/{ticketId} {
-        // Secure kitchen tickets: staff can read/list all tickets; authenticated diners can only get tickets linked to their own order
-        allow get: if isTenantStaff(tenantId) || (
+        allow get: if hasBranchAccess(tenantId, resource.data.get('branchId', '')) || (
           isAuth() &&
           resource != null &&
           resource.data.get('orderId', '') != '' &&
           exists(/databases/$(database)/documents/restaurants/$(tenantId)/orders/$(resource.data.get('orderId', ''))) &&
+          get(/databases/$(database)/documents/restaurants/$(tenantId)/orders/$(resource.data.get('orderId', ''))).data.get('customerId', '') != '' &&
+          !(get(/databases/$(database)/documents/restaurants/$(tenantId)/orders/$(resource.data.get('orderId', ''))).data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
           get(/databases/$(database)/documents/restaurants/$(tenantId)/orders/$(resource.data.get('orderId', ''))).data.get('customerId', '') == request.auth.uid
         );
-        allow list: if isTenantStaff(tenantId);
-        // Staff can create any ticket; Authenticated diner can only create an initial ticket linked to their own order
-        allow create: if (
-          request.resource.data.get('tenantId', '') == tenantId &&
-          (
-            isTenantStaff(tenantId) ||
-            (
-              isAuth() &&
-              request.resource.data.get('orderId', '') != '' &&
-              request.resource.data.get('status', 'NEW') in ['NEW', 'QUEUED', 'PLACED', 'WAITING'] &&
-              exists(/databases/$(database)/documents/restaurants/$(tenantId)/orders/$(request.resource.data.get('orderId', ''))) &&
-              get(/databases/$(database)/documents/restaurants/$(tenantId)/orders/$(request.resource.data.get('orderId', ''))).data.get('customerId', '') == request.auth.uid
-            )
-          )
-        );
-        // Only authorized kitchen & restaurant staff can update ticket status or progress
-        allow update: if isTenantStaff(tenantId);
+        allow list: if hasBranchAccess(tenantId, resource.data.get('branchId', ''));
+        allow create: if hasBranchAccess(tenantId, request.resource.data.get('branchId', '')) &&
+          request.resource.data.get('tenantId', '') == tenantId;
+        // Only authorized kitchen & restaurant staff within the branch can update ticket status or progress
+        allow update: if hasBranchAccess(tenantId, resource.data.get('branchId', '')) &&
+          (isTenantOwner(tenantId) || request.resource.data.get('branchId', '') == resource.data.get('branchId', ''));
         allow delete: if false; // Strict audit preservation: KOTs can never be deleted
       }
 
-      // Table Reservations - slot locks readable for booking atomicity; booking PII restricted to owner customer & staff
+      // Table Reservations - slot locks readable for booking atomicity; booking PII restricted to owner customer & branch staff
       match /reservations/{reservationId} {
-        allow get: if isTenantStaff(tenantId) || isSuperAdmin() || (
+        allow get: if isSuperAdmin() ||
+          hasBranchAccess(tenantId, resource.data.get('branchId', '')) || (
           isAuth() && (
-            resource == null ||
-            resource.data.get('customerId', '') == request.auth.uid ||
+            (resource != null &&
+              resource.data.get('customerId', '') != '' &&
+              !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+              resource.data.get('customerId', '') == request.auth.uid) ||
             reservationId.matches('^LOCK_.*')
           )
         );
-        allow list: if isTenantStaff(tenantId) || isSuperAdmin() || (
-          isAuth() && resource.data.get('customerId', '') == request.auth.uid
+        allow list: if isSuperAdmin() ||
+          hasBranchAccess(tenantId, resource.data.get('branchId', '')) || (
+          isAuth() &&
+          resource.data.get('customerId', '') != '' &&
+          !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+          resource.data.get('customerId', '') == request.auth.uid
         );
         allow create: if isAuth() && (
           request.resource.data.get('restaurantId', '') == tenantId &&
           (
-            isTenantStaff(tenantId) ||
-            request.resource.data.get('customerId', '') == request.auth.uid
+            hasBranchAccess(tenantId, request.resource.data.get('branchId', '')) ||
+            (
+              request.resource.data.get('customerId', '') != '' &&
+              !(request.resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+              request.resource.data.get('customerId', '') == request.auth.uid
+            )
           )
         );
-        allow update: if isTenantStaff(tenantId) || (
+        allow update: if (
+          hasBranchAccess(tenantId, resource.data.get('branchId', '')) &&
+          (isTenantOwner(tenantId) || request.resource.data.get('branchId', '') == resource.data.get('branchId', ''))
+        ) || (
           isAuth() &&
+          resource.data.get('customerId', '') != '' &&
+          !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
           resource.data.get('customerId', '') == request.auth.uid &&
           request.resource.data.get('customerId', '') == request.auth.uid
         );
-        allow delete: if isTenantStaff(tenantId) || (
-          isAuth() && resource.data.get('customerId', '') == request.auth.uid
+        allow delete: if hasBranchAccess(tenantId, resource.data.get('branchId', '')) || (
+          isAuth() &&
+          resource.data.get('customerId', '') != '' &&
+          !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+          resource.data.get('customerId', '') == request.auth.uid
         );
       }
 
-      // Operational Notifications subcollection (authenticated diners and staff only)
+      // Operational Notifications subcollection (branch-scoped staff & verified actor creation)
       match /notifications/{notifId} {
-        allow read: if isTenantStaff(tenantId);
+        allow read: if hasBranchAccess(tenantId, resource.data.get('branchId', ''));
         allow create: if isAuth() && (
-          isTenantStaff(tenantId) ||
+          (hasBranchAccess(tenantId, request.resource.data.get('branchId', '')) &&
+           request.resource.data.get('restaurantId', tenantId) == tenantId) ||
           (
+            !isAnonymousAuth() &&
             request.resource.data.get('restaurantId', '') == tenantId &&
+            request.resource.data.get('customerId', '') == request.auth.uid &&
             request.resource.data.get('type', '') in ['reservation', 'order', 'payment', 'service']
           )
         );
-        allow update, delete: if isTenantStaff(tenantId);
+        allow update, delete: if hasBranchAccess(tenantId, resource.data.get('branchId', ''));
       }
 
       // Operational Alerts & Incident Warnings subcollection
       match /alerts/{alertId} {
-        allow read: if isTenantStaff(tenantId) || isSuperAdmin();
-        allow create, update, delete: if isTenantStaff(tenantId) || isSuperAdmin();
+        allow read: if isSuperAdmin() || hasBranchAccess(tenantId, resource.data.get('branchId', ''));
+        allow create: if isSuperAdmin() || hasBranchAccess(tenantId, request.resource.data.get('branchId', ''));
+        allow update, delete: if isSuperAdmin() || hasBranchAccess(tenantId, resource.data.get('branchId', ''));
       }
 
       // Canonical Bills - strictly isolated by tenant, branch, staff role and authentic order verification
       match /bills/{billId} {
-        // Staff can get bills in their tenant; Authentic owner (customer or authenticated guest) can get their own bill
+        // Branch staff can get bills in their branch; Authentic owner (customer or authenticated guest) can get their own bill
         allow get: if (
-          isTenantStaff(tenantId) ||
-          (resource != null && isAuth() && resource.data.get('customerId', '') != '' && resource.data.get('customerId', '') == request.auth.uid)
+          hasBranchAccess(tenantId, resource.data.get('branchId', '')) ||
+          (
+            resource != null &&
+            isAuth() &&
+            resource.data.get('customerId', '') != '' &&
+            !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+            resource.data.get('customerId', '') == request.auth.uid
+          )
         );
-        allow list: if isTenantStaff(tenantId);
-        // Creation allowed by authorized tenant staff, or authenticated customer whose bill strictly matches their authentic order
+        allow list: if hasBranchAccess(tenantId, resource.data.get('branchId', ''));
+        // Creation allowed by branch-authorized staff, or authenticated customer whose bill strictly matches their authentic order
         allow create: if (
-          isTenantStaff(tenantId) ||
+          (hasBranchAccess(tenantId, request.resource.data.get('branchId', '')) &&
+           request.resource.data.get('tenantId', '') == tenantId) ||
           isValidCustomerBillCreation(tenantId, billId, request.resource.data)
         );
-        // Updates strictly controlled: staff settlement (financials immutable), order sync, or manager adjustment. Blocked completely once PAID.
+        // Updates strictly controlled: branch staff settlement (financials immutable), order sync, or manager adjustment. Blocked completely once PAID.
         allow update: if isValidBillUpdate(tenantId);
         // Bills are permanent legal financial records and cannot be deleted
         allow delete: if false;
       }
 
-      // Financial Transactions Ledger - append-only by authorized tenant staff, immutable once written
+      // Financial Transactions Ledger - append-only by branch-authorized tenant staff, immutable once written
       match /transactions/{transId} {
-        allow read: if isTenantStaff(tenantId);
-        allow create: if isTenantStaff(tenantId) && request.resource.data.get('tenantId', '') == tenantId;
+        allow read: if hasBranchAccess(tenantId, resource.data.get('branchId', ''));
+        allow create: if hasBranchAccess(tenantId, request.resource.data.get('branchId', '')) &&
+          request.resource.data.get('tenantId', '') == tenantId;
         allow update, delete: if false; // Strict immutable ledger protection
       }
 
-      // Payment Gateway Attempts - server/staff managed, diner read
+      // Payment Gateway Attempts - branch staff managed, diner read
       match /paymentAttempts/{attemptId} {
-        allow read: if isTenantStaff(tenantId) || 
+        allow read: if hasBranchAccess(tenantId, resource.data.get('branchId', '')) || 
           (isAuth() && (
-            resource.data.get('customerId', '') == request.auth.uid || 
-            resource.data.get('customerUid', '') == request.auth.uid
+            (resource.data.get('customerId', '') != '' && !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) && resource.data.get('customerId', '') == request.auth.uid) || 
+            (resource.data.get('customerUid', '') != '' && !(resource.data.get('customerUid', '') in ['guest-uid', 'guest', 'walk-in']) && resource.data.get('customerUid', '') == request.auth.uid)
           ));
-        allow write: if isTenantStaff(tenantId);
+        allow create: if hasBranchAccess(tenantId, request.resource.data.get('branchId', '')) &&
+          request.resource.data.get('tenantId', tenantId) == tenantId;
+        allow update, delete: if hasBranchAccess(tenantId, resource.data.get('branchId', ''));
       }
 
     // Helper to verify kitchen operational availability updates (price, name, category, publishing immutable)
     function isKitchenAvailabilityUpdate(tenantId) {
       return isTenantStaff(tenantId) &&
+        userExists() &&
         getUserData().get('role', '') in ['kitchen', 'chef'] &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'isAvailable', 'available', 'availability', 'availableServings', 
@@ -750,63 +900,108 @@ service cloud.firestore {
         request.resource.data.get('isPublished', true) == resource.data.get('isPublished', true);
     }
 
-    // Customer Service Requests & Dining Sessions (strictly authenticated and customer-scoped)
+    // Customer Service Requests & Dining Sessions (strictly authenticated, branch-scoped & customer-scoped)
     match /waiterRequests/{reqId} {
-      allow get: if isTenantStaff(tenantId) || isSuperAdmin() || (
-        isAuth() && (resource == null || resource.data.get('customerId', '') == request.auth.uid)
+      allow get: if isSuperAdmin() || hasBranchAccess(tenantId, resource.data.get('branchId', '')) || (
+        isAuth() &&
+        resource != null &&
+        resource.data.get('customerId', '') != '' &&
+        !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+        resource.data.get('customerId', '') == request.auth.uid
       );
-      allow list: if isTenantStaff(tenantId) || isSuperAdmin() || (
-        isAuth() && resource.data.get('customerId', '') == request.auth.uid
+      allow list: if isSuperAdmin() || hasBranchAccess(tenantId, resource.data.get('branchId', '')) || (
+        isAuth() &&
+        resource.data.get('customerId', '') != '' &&
+        !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+        resource.data.get('customerId', '') == request.auth.uid
       );
       allow create: if isAuth() && (
-        isTenantStaff(tenantId) ||
-        request.resource.data.get('customerId', '') == request.auth.uid
+        hasBranchAccess(tenantId, request.resource.data.get('branchId', '')) ||
+        (
+          request.resource.data.get('customerId', '') != '' &&
+          !(request.resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+          request.resource.data.get('customerId', '') == request.auth.uid
+        )
       );
-      allow update, delete: if isTenantStaff(tenantId) || isSuperAdmin() || (
-        isAuth() && resource.data.get('customerId', '') == request.auth.uid
+      allow update, delete: if isSuperAdmin() || hasBranchAccess(tenantId, resource.data.get('branchId', '')) || (
+        isAuth() &&
+        resource.data.get('customerId', '') != '' &&
+        !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+        resource.data.get('customerId', '') == request.auth.uid
       );
     }
 
     match /requests/{reqId} {
-      allow get: if isTenantStaff(tenantId) || isSuperAdmin() || (
-        isAuth() && (resource == null || resource.data.get('customerId', '') == request.auth.uid)
+      allow get: if isSuperAdmin() || hasBranchAccess(tenantId, resource.data.get('branchId', '')) || (
+        isAuth() &&
+        resource != null &&
+        resource.data.get('customerId', '') != '' &&
+        !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+        resource.data.get('customerId', '') == request.auth.uid
       );
-      allow list: if isTenantStaff(tenantId) || isSuperAdmin() || (
-        isAuth() && resource.data.get('customerId', '') == request.auth.uid
+      allow list: if isSuperAdmin() || hasBranchAccess(tenantId, resource.data.get('branchId', '')) || (
+        isAuth() &&
+        resource.data.get('customerId', '') != '' &&
+        !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+        resource.data.get('customerId', '') == request.auth.uid
       );
       allow create: if isAuth() && (
-        isTenantStaff(tenantId) ||
-        request.resource.data.get('customerId', '') == request.auth.uid
+        hasBranchAccess(tenantId, request.resource.data.get('branchId', '')) ||
+        (
+          request.resource.data.get('customerId', '') != '' &&
+          !(request.resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+          request.resource.data.get('customerId', '') == request.auth.uid
+        )
       );
-      allow update, delete: if isTenantStaff(tenantId) || isSuperAdmin() || (
-        isAuth() && resource.data.get('customerId', '') == request.auth.uid
+      allow update, delete: if isSuperAdmin() || hasBranchAccess(tenantId, resource.data.get('branchId', '')) || (
+        isAuth() &&
+        resource.data.get('customerId', '') != '' &&
+        !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+        resource.data.get('customerId', '') == request.auth.uid
       );
     }
 
     match /diningSessions/{sessionId} {
-      allow get: if isTenantStaff(tenantId) || isSuperAdmin() || (
-        isAuth() && (resource == null || resource.data.get('customerId', '') in ['', request.auth.uid])
+      allow get: if isSuperAdmin() || hasBranchAccess(tenantId, resource.data.get('branchId', '')) || (
+        isAuth() &&
+        resource != null &&
+        resource.data.get('customerId', '') != '' &&
+        !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+        resource.data.get('customerId', '') == request.auth.uid
       );
-      allow list: if isTenantStaff(tenantId) || isSuperAdmin() || (
-        isAuth() && resource.data.get('customerId', '') == request.auth.uid
+      allow list: if isSuperAdmin() || hasBranchAccess(tenantId, resource.data.get('branchId', '')) || (
+        isAuth() &&
+        resource.data.get('customerId', '') != '' &&
+        !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+        resource.data.get('customerId', '') == request.auth.uid
       );
       allow create: if isAuth() && (
         request.resource.data.get('tenantId', '') == tenantId ||
         request.resource.data.get('restaurantId', '') == tenantId
       ) && (
-        isTenantStaff(tenantId) ||
+        hasBranchAccess(tenantId, request.resource.data.get('branchId', '')) ||
         (
-          request.resource.data.get('customerId', '') in ['', request.auth.uid] &&
-          request.resource.data.get('billingStatus', 'pending') in ['pending', 'requested']
+          request.resource.data.get('customerId', '') != '' &&
+          !(request.resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+          request.resource.data.get('customerId', '') == request.auth.uid &&
+          request.resource.data.get('billingStatus', 'pending') in ['pending', 'requested'] &&
+          request.resource.data.get('totalAmount', 0) == 0
         )
       );
       allow update: if isAuth() && (
         request.resource.data.get('tenantId', '') == tenantId ||
         request.resource.data.get('restaurantId', '') == tenantId
       ) && (
-        isTenantStaff(tenantId) ||
         (
-          resource.data.get('customerId', '') in ['', request.auth.uid] &&
+          hasBranchAccess(tenantId, resource.data.get('branchId', '')) &&
+          (isTenantOwner(tenantId) || request.resource.data.get('branchId', '') == resource.data.get('branchId', ''))
+        ) ||
+        (
+          resource.data.get('customerId', '') != '' &&
+          !(resource.data.get('customerId', '') in ['guest-uid', 'guest', 'walk-in']) &&
+          resource.data.get('customerId', '') == request.auth.uid &&
+          request.resource.data.get('customerId', '') == resource.data.get('customerId', '') &&
+          request.resource.data.get('totalAmount', 0) == resource.data.get('totalAmount', 0) &&
           (!('billingStatus' in request.resource.data.diff(resource.data).affectedKeys()) ||
            request.resource.data.get('billingStatus', '') == 'requested')
         )
@@ -847,54 +1042,104 @@ service cloud.firestore {
       allow write: if isTenantManager(tenantId) || isSuperAdmin();
     }
 
-      // Canonical Inventory & Ingredients - accessible by authorized tenant staff (Owner, Admin, Manager, Kitchen)
+      // Canonical Inventory & Ingredients - accessible by branch-authorized staff
       match /inventory/{ingredientId} {
-        allow read: if isTenantStaff(tenantId);
-        allow create, update: if isTenantStaff(tenantId);
-        allow delete: if isTenantManager(tenantId);
+        allow read: if hasBranchAccess(tenantId, resource.data.get('branchId', ''));
+        allow create: if hasBranchAccess(tenantId, request.resource.data.get('branchId', ''));
+        allow update: if hasBranchAccess(tenantId, resource.data.get('branchId', '')) &&
+          (isTenantOwner(tenantId) || request.resource.data.get('branchId', '') == resource.data.get('branchId', ''));
+        allow delete: if isTenantManager(tenantId) && hasBranchAccess(tenantId, resource.data.get('branchId', ''));
       }
 
-      // Stock Movements Audit Trail - append-only by authorized tenant staff, immutable once logged
+      // Stock Movements Audit Trail - append-only by branch-authorized staff, immutable once logged
       match /stockMovements/{movementId} {
-        allow read, create: if isTenantStaff(tenantId);
+        allow read: if hasBranchAccess(tenantId, resource.data.get('branchId', ''));
+        allow create: if hasBranchAccess(tenantId, request.resource.data.get('branchId', ''));
         allow update, delete: if false; // Strict immutable audit protection
       }
 
       // Kitchen & Restaurant Waste Logs
       match /waste/{wasteId} {
-        allow read, create: if isTenantStaff(tenantId);
-        allow update, delete: if isTenantManager(tenantId);
+        allow read: if hasBranchAccess(tenantId, resource.data.get('branchId', ''));
+        allow create: if hasBranchAccess(tenantId, request.resource.data.get('branchId', ''));
+        allow update, delete: if isTenantManager(tenantId) && hasBranchAccess(tenantId, resource.data.get('branchId', ''));
       }
 
       // Purchase Suggestions & Recipes
       match /purchaseSuggestions/{suggestionId} {
-        allow read, write: if isTenantStaff(tenantId);
+        allow read: if hasBranchAccess(tenantId, resource.data.get('branchId', ''));
+        allow create: if hasBranchAccess(tenantId, request.resource.data.get('branchId', ''));
+        allow update, delete: if hasBranchAccess(tenantId, resource.data.get('branchId', ''));
       }
 
       match /recipes/{recipeId} {
-        allow read: if isTenantStaff(tenantId);
-        allow write: if isTenantManager(tenantId);
+        allow read: if hasBranchAccess(tenantId, resource.data.get('branchId', ''));
+        allow write: if isTenantManager(tenantId) &&
+          hasBranchAccess(tenantId, (resource == null ? request.resource.data.get('branchId', '') : resource.data.get('branchId', '')));
+      }
+
+      // Waiter / Staff Operational Shifts, Handovers & Closing Requests (explicit branch isolation)
+      match /shifts/{shiftId} {
+        allow read: if hasBranchAccess(tenantId, resource.data.get('branchId', ''));
+        allow create: if hasBranchAccess(tenantId, request.resource.data.get('branchId', '')) &&
+          request.resource.data.get('tenantId', tenantId) == tenantId;
+        allow update: if hasBranchAccess(tenantId, resource.data.get('branchId', '')) &&
+          (isTenantOwner(tenantId) || request.resource.data.get('branchId', '') == resource.data.get('branchId', ''));
+        allow delete: if isTenantManager(tenantId) && hasBranchAccess(tenantId, resource.data.get('branchId', ''));
+      }
+
+      match /handovers/{handoverId} {
+        allow read: if hasBranchAccess(tenantId, resource.data.get('branchId', ''));
+        allow create: if hasBranchAccess(tenantId, request.resource.data.get('branchId', '')) &&
+          request.resource.data.get('tenantId', tenantId) == tenantId;
+        allow update: if hasBranchAccess(tenantId, resource.data.get('branchId', '')) &&
+          (isTenantOwner(tenantId) || request.resource.data.get('branchId', '') == resource.data.get('branchId', ''));
+        allow delete: if false;
+      }
+
+      match /shiftClosingRequests/{reqId} {
+        allow read: if hasBranchAccess(tenantId, resource.data.get('branchId', ''));
+        allow create: if hasBranchAccess(tenantId, request.resource.data.get('branchId', '')) &&
+          request.resource.data.get('tenantId', tenantId) == tenantId;
+        allow update: if isTenantManager(tenantId) && hasBranchAccess(tenantId, resource.data.get('branchId', ''));
+        allow delete: if false;
+      }
+
+      // Tenant-Scoped Audit Logs - immutable, non-anonymous & actor-verified
+      match /auditLogs/{logId} {
+        allow read: if isTenantOwner(tenantId) ||
+          (isTenantManager(tenantId) && hasBranchAccess(tenantId, resource.data.get('branchId', '')));
+        allow create: if isAuth() && !isAnonymousAuth() && (
+          isSuperAdmin() ||
+          (
+            isTenantStaff(tenantId) &&
+            request.resource.data.get('tenantId', tenantId) == tenantId &&
+            request.resource.data.get('userId', '') == request.auth.uid &&
+            !(request.resource.data.get('userRole', '') in ['super_admin', 'super-admin']) &&
+            !(request.resource.data.get('actorRole', '') in ['super_admin', 'super-admin'])
+          )
+        );
+        allow update, delete: if false;
       }
 
       // Canonical Kitchen & PrintBridge Print Jobs
       // Enforces tenant isolation, canonical status lifecycle, valid station enumeration, and immutable audit keys
       match /printJobs/{jobId} {
         // Read: Accessible to authorized staff of this tenant matching branch assignment
-        allow read: if isTenantStaff(tenantId) && isBranchAllowed(resource.data.get('branchId', ''));
+        allow read: if hasBranchAccess(tenantId, resource.data.get('branchId', ''));
 
-        // Create: Allowed by tenant staff; requires canonical status, valid station, and core identifiers
-        allow create: if isTenantStaff(tenantId) &&
+        // Create: Allowed by branch-authorized tenant staff; requires canonical status, valid station, and core identifiers
+        allow create: if hasBranchAccess(tenantId, request.resource.data.get('branchId', '')) &&
           request.resource.data.get('tenantId', '') == tenantId &&
-          isBranchAllowed(request.resource.data.get('branchId', '')) &&
           request.resource.data.get('ticketId', '') != '' &&
           request.resource.data.get('orderId', '') != '' &&
           request.resource.data.get('status', 'PENDING') in ['PENDING', 'CLAIMED'] &&
           request.resource.data.get('station', '') in ['ALL', 'MAIN_KITCHEN', 'TANDOOR', 'CHINESE', 'STARTERS', 'BEVERAGES', 'DESSERTS'];
 
-        // Update: Allowed for status lifecycle transitions; root identifiers are permanently immutable
-        allow update: if isTenantStaff(tenantId) &&
-          isBranchAllowed(resource.data.get('branchId', '')) &&
+        // Update: Allowed for status lifecycle transitions within assigned branch; root identifiers are permanently immutable
+        allow update: if hasBranchAccess(tenantId, resource.data.get('branchId', '')) &&
           request.resource.data.get('tenantId', '') == resource.data.get('tenantId', '') &&
+          request.resource.data.get('branchId', '') == resource.data.get('branchId', '') &&
           request.resource.data.get('ticketId', '') == resource.data.get('ticketId', '') &&
           request.resource.data.get('orderId', '') == resource.data.get('orderId', '') &&
           request.resource.data.get('station', '') == resource.data.get('station', '') &&
@@ -907,13 +1152,44 @@ service cloud.firestore {
       // Universal rule for other management subcollections inside tenant workspace
       // Strictly excludes specific collections that have custom security and immutability invariants
       match /{subcollection}/{docId} {
-        allow read: if isAuth() && (isTenant(tenantId) || isSuperAdmin()) &&
-          !(subcollection in ['bills', 'transactions', 'orders', 'kitchenTickets', 'printJobs']);
-        allow write: if isTenantStaff(tenantId) &&
+        allow read: if isSuperAdmin() || (
+          isTenantStaff(tenantId) &&
           !(subcollection in [
-            'bills', 'transactions', 'orders', 'kitchenTickets', 'printJobs', 'tables', 
-            'diningSessions', 'stockMovements', 'menu', 'inventory', 'waste', 'recipes'
-          ]);
+            'bills', 'transactions', 'orders', 'kitchenTickets', 'printJobs',
+            'tables', 'diningSessions', 'waiterRequests', 'requests',
+            'inventory', 'stockMovements', 'waste', 'purchaseSuggestions',
+            'recipes', 'shifts', 'handovers', 'shiftClosingRequests',
+            'auditLogs', 'notifications', 'alerts', 'reservations', 'paymentAttempts'
+          ]) &&
+          (
+            isTenantOwner(tenantId) ||
+            hasBranchAccess(tenantId, resource.data.get('branchId', ''))
+          )
+        );
+        allow create: if isTenantStaff(tenantId) &&
+          !(subcollection in [
+            'bills', 'transactions', 'orders', 'kitchenTickets', 'printJobs', 'tables',
+            'diningSessions', 'waiterRequests', 'requests', 'stockMovements',
+            'menu', 'inventory', 'waste', 'recipes', 'shifts', 'handovers',
+            'shiftClosingRequests', 'auditLogs', 'notifications', 'alerts',
+            'reservations', 'paymentAttempts', 'purchaseSuggestions'
+          ]) &&
+          (
+            isTenantOwner(tenantId) ||
+            hasBranchAccess(tenantId, request.resource.data.get('branchId', ''))
+          );
+        allow update, delete: if isTenantStaff(tenantId) &&
+          !(subcollection in [
+            'bills', 'transactions', 'orders', 'kitchenTickets', 'printJobs', 'tables',
+            'diningSessions', 'waiterRequests', 'requests', 'stockMovements',
+            'menu', 'inventory', 'waste', 'recipes', 'shifts', 'handovers',
+            'shiftClosingRequests', 'auditLogs', 'notifications', 'alerts',
+            'reservations', 'paymentAttempts', 'purchaseSuggestions'
+          ]) &&
+          (
+            isTenantOwner(tenantId) ||
+            hasBranchAccess(tenantId, resource.data.get('branchId', ''))
+          );
       }
     }
   }

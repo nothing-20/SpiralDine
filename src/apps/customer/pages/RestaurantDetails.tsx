@@ -144,8 +144,8 @@ export const RestaurantDetails: React.FC = () => {
       const prevTable = existingSession.tableNumber || existingSession.tableId;
       if (prevTable !== cleanNum && prevTable !== tableId) {
         tableService.releaseTableBrowsing(restaurant.id, prevTable, {
-          customerId: user?.uid,
-          customerName: user?.displayName || undefined
+          sessionId: existingSession.sessionId,
+          customerId: user?.uid
         }).catch(err => console.warn('Failed to release previous table browsing:', err));
       }
     }
@@ -160,6 +160,7 @@ export const RestaurantDetails: React.FC = () => {
       tableId: tableId,
       tableNumber: cleanNum,
       tableName: table.tableName || `Table ${cleanNum}`,
+      customerId: user?.uid || '',
       orderSource: 'app' as const,
       isLocked: false,
       status: 'active' as const,

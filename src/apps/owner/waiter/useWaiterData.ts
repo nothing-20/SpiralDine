@@ -3,6 +3,11 @@ import { collection, onSnapshot, query, where, doc, getDoc } from 'firebase/fire
 import { db } from '../../../config/firebase';
 import { useAuth } from '../../../context/AuthContext';
 import { IOrder, ITable } from '../../../types';
+import {
+  buildBranchScopedQuery,
+  matchesWaiterBranchScope,
+  resolveWaiterBranchScope
+} from './waiterBranchScope';
 
 export function useWaiterData() {
   const { user } = useAuth();
@@ -38,9 +43,17 @@ export function useWaiterData() {
     fetchRest();
   }, [user?.tenantId, (user as any)?.restaurantName]);
 
+  const branchScope = resolveWaiterBranchScope(user);
+  const branchScopeKey = branchScope.branchKey;
+
   // 1. Real-time Tables Listener
   useEffect(() => {
     if (!user?.tenantId) return;
+    if (branchScope.mode === 'none') {
+      setTables([]);
+      setIsLoading(false);
+      return;
+    }
 
     setIsLoading(true);
     const tablesRef = collection(db, 'restaurants', user.tenantId, 'tables');
@@ -51,6 +64,7 @@ export function useWaiterData() {
         snapshot.forEach((docSnap) => {
           const data = docSnap.data();
           if (data.isArchived === true || data.archived === true || data.isActive === false) return;
+          if (data.branchId && !matchesWaiterBranchScope(data.branchId, branchScope)) return;
           const num = data.number ?? data.tableNumber;
           const name = data.tableName ?? data.name;
           if (!num && !name) return;
@@ -71,15 +85,22 @@ export function useWaiterData() {
     );
 
     return () => unsubscribe();
-  }, [user?.tenantId]);
+  }, [user?.tenantId, branchScopeKey]);
 
-  // 2. Real-time Orders Listener
+  // 2. Real-time Orders Listener (branch-scoped for single-branch staff)
   useEffect(() => {
     if (!user?.tenantId) return;
 
     const ordersRef = collection(db, 'restaurants', user.tenantId, 'orders');
+    const scopedOrdersQuery = buildBranchScopedQuery(ordersRef, user);
+    if (!scopedOrdersQuery) {
+      setOrders([]);
+      setIsLoading(false);
+      return;
+    }
+
     const unsubscribe = onSnapshot(
-      ordersRef,
+      scopedOrdersQuery,
       (snapshot) => {
         const list: IOrder[] = [];
         snapshot.forEach((docSnap) => {
@@ -96,15 +117,21 @@ export function useWaiterData() {
     );
 
     return () => unsubscribe();
-  }, [user?.tenantId]);
+  }, [user?.tenantId, branchScopeKey]);
 
-  // 3. Real-time Waiter Requests Listener
+  // 3. Real-time Waiter Requests Listener (branch-scoped for single-branch staff)
   useEffect(() => {
     if (!user?.tenantId) return;
 
     const reqRef = collection(db, 'restaurants', user.tenantId, 'waiterRequests');
+    const scopedReqQuery = buildBranchScopedQuery(reqRef, user);
+    if (!scopedReqQuery) {
+      setWaiterRequests([]);
+      return;
+    }
+
     const unsubscribe = onSnapshot(
-      reqRef,
+      scopedReqQuery,
       (snapshot) => {
         const list: any[] = [];
         snapshot.forEach((docSnap) => {
@@ -124,7 +151,7 @@ export function useWaiterData() {
     );
 
     return () => unsubscribe();
-  }, [user?.tenantId]);
+  }, [user?.tenantId, branchScopeKey]);
 
   // 4. Real-time Employees Listener
   useEffect(() => {

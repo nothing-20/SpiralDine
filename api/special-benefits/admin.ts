@@ -17,8 +17,13 @@ import {
   normalizeMemberEmail,
   normalizeMemberPhone,
 } from '../_lib/specialBenefitsService.js';
+import handleEligibility from './_eligibility.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.query.action === 'eligibility' || req.url?.includes('/special-benefits/eligibility')) {
+    return handleEligibility(req, res);
+  }
+
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }

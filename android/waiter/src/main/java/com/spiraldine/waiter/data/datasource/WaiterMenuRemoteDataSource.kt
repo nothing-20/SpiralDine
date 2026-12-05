@@ -31,10 +31,6 @@ class WaiterMenuRemoteDataSource(
         val path = "/api/waiter/menu?tenantId=$cleanTenant&branchId=$cleanBranch"
         val responseResult = apiClient.get(path)
         if (responseResult.isFailure) {
-            val fallback = fetchMenuFromFirestore(cleanTenant, cleanBranch)
-            if (fallback.isSuccess) {
-                return fallback
-            }
             return Result.failure(responseResult.exceptionOrNull() ?: Exception("Network request failed"))
         }
 
@@ -44,10 +40,6 @@ class WaiterMenuRemoteDataSource(
 
             val success = root.optBoolean("success", false)
             if (!success) {
-                val fallback = fetchMenuFromFirestore(cleanTenant, cleanBranch)
-                if (fallback.isSuccess) {
-                    return fallback
-                }
                 val errorMsg = root.optString("error", "Failed to retrieve menu from server.")
                 return Result.failure(Exception(errorMsg))
             }
@@ -65,10 +57,6 @@ class WaiterMenuRemoteDataSource(
             )
             Result.success(snapshot)
         } catch (e: Exception) {
-            val fallback = fetchMenuFromFirestore(cleanTenant, cleanBranch)
-            if (fallback.isSuccess) {
-                return fallback
-            }
             Result.failure(e)
         }
     }

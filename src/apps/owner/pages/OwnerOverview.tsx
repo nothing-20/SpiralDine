@@ -13,7 +13,7 @@ import {
   getDocs,
   writeBatch
 } from 'firebase/firestore';
-import { db } from '../../../config/firebase';
+import { db, auth } from '../../../config/firebase';
 import { createStaffInvitation } from '../../../services/staff/invitationService';
 import { useAuth } from '../../../context/AuthContext';
 import { IOrder } from '../../../types';
@@ -437,22 +437,36 @@ export const OwnerOverview: React.FC = () => {
       console.warn('[OwnerOverview] Transactions subscription warning:', err);
     });
 
-    // 13. Customer Profiles Subscription (for real customer name resolution in revenue reports)
-    const qCustomers = query(collection(db, 'customers'), limit(250));
-    const unsubCustomers = onSnapshot(qCustomers, (snap) => {
-      const map: Record<string, { name: string; phone?: string; email?: string }> = {};
-      snap.forEach((d) => {
-        const data = d.data();
-        const resolvedName = data.displayName || data.fullName || data.name || '';
-        map[d.id] = { name: resolvedName, phone: data.phoneNumber || data.phone, email: data.email };
-        if (data.uid) {
-          map[data.uid] = { name: resolvedName, phone: data.phoneNumber || data.phone, email: data.email };
+    // 13. Customer Profiles Lookup (via tenant-scoped authenticated /api/owner/customers endpoint)
+    let isCustomersCancelled = false;
+    (async () => {
+      try {
+        const token = await auth.currentUser?.getIdToken();
+        if (!token || isCustomersCancelled) return;
+        const res = await fetch(
+          `/api/owner/customers?limit=100&tenantId=${encodeURIComponent(tenantId)}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (!res.ok) {
+          console.warn(`[OwnerOverview] Customers API responded with ${res.status}`);
+          return;
         }
-      });
-      setCustomerProfiles(map);
-    }, (err) => {
-      console.warn('[OwnerOverview] Customers subscription warning:', err);
-    });
+        const data = await res.json();
+        if (isCustomersCancelled) return;
+        const map: Record<string, { name: string; phone?: string; email?: string }> = {};
+        for (const c of data.customers || []) {
+          const entry = { name: c.name || '', phone: c.phone, email: c.email };
+          if (c.id) map[c.id] = entry;
+          if (c.customerUid) map[c.customerUid] = entry;
+        }
+        setCustomerProfiles(map);
+      } catch (err) {
+        console.warn('[OwnerOverview] Customers API load warning:', err);
+      }
+    })();
+    const unsubCustomers = () => {
+      isCustomersCancelled = true;
+    };
 
     // 14. Shift Closing Requests Subscription
     const unsubShiftRequests = shiftService.subscribeToShiftClosingRequests(tenantId, (reqs) => {
@@ -1418,7 +1432,7 @@ export const OwnerOverview: React.FC = () => {
     let upi = 0;
     let card = 0;
     let wallet = 0;
-    let other = 0;
+    const other = 0;
 
     paidItems.forEach(item => {
       if (item.paymentMethods) {
@@ -1920,7 +1934,9 @@ export const OwnerOverview: React.FC = () => {
                       const tid = toast.loading('Syncing low-stock replenishment list...');
                       try {
                         await automationService.runScheduledJob(tenantId || '', 'low_stock_check', 'Background Stock Safety Audit');
-                      } catch (e) {}
+                      } catch (e) {
+                        console.warn('[OwnerOverview] Stock audit notice:', e);
+                      }
                       toast.dismiss(tid);
                     }
                     navigate(biggestRisk.actionLink);
@@ -2325,7 +2341,9 @@ export const OwnerOverview: React.FC = () => {
                 const tid = toast.loading('Syncing low-stock replenishment list...');
                 try {
                   await automationService.runScheduledJob(tenantId || '', 'low_stock_check', 'Background Stock Safety Audit');
-                } catch (e) {}
+                } catch (e) {
+                  console.warn('[OwnerOverview] Stock audit notice:', e);
+                }
                 toast.dismiss(tid);
               }
               navigate('/dashboard/owner/inventory/purchase-orders');
