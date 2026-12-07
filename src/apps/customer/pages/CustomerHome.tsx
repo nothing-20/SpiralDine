@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { collection, onSnapshot, query, limit } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, limit } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
 import { useAuth } from '../../../context/AuthContext';
 import Modal from '../../../components/ui/Modal/Modal';
@@ -15,6 +15,7 @@ import { isPromotionActive } from '../../../shared/services/promotionEngine';
 import { isOrderActive } from '../../../shared/utils/orderUtils';
 import { formatPrice, getCurrencySymbol } from '../../../shared/utils/format';
 import { tableService } from '../../../shared/services/tableService';
+import { clearActiveDiningSession } from '../../../shared/utils/diningSession';
 import { getUserFriendlyError } from '../../../shared/utils/userFriendlyError';
 import QrScannerModal from '../../../shared/ui/components/QrScannerModal';
 import rightPlateImg from '../../../assets/right_food_plate.png';
@@ -188,6 +189,7 @@ export const CustomerHome: React.FC = () => {
     restaurantName?: string;
     tableNumber?: string | number;
     orderId?: string;
+    primaryOrderId?: string;
     sessionId?: string;
   } | null>(() => {
     try {
@@ -216,6 +218,58 @@ export const CustomerHome: React.FC = () => {
       window.removeEventListener('restaurantos_dining_session_changed', checkSession);
     };
   }, []);
+
+  // Real-time auto-leave: clear local active table session immediately when bill/session is settled
+  useEffect(() => {
+    const targetTenant = activeSession?.restaurantId || activeSession?.tenantId;
+    const sid = activeSession?.sessionId;
+    const ordId = activeSession?.primaryOrderId || activeSession?.orderId;
+    if (!targetTenant || (!sid && !ordId)) return;
+
+    const unsubs: (() => void)[] = [];
+    const handleAutoLeave = () => {
+      clearActiveDiningSession();
+      setActiveSession(null);
+    };
+
+    if (sid && sid.startsWith('SES-')) {
+      const unsubSess = onSnapshot(
+        doc(db, 'restaurants', targetTenant, 'diningSessions', sid),
+        (snap) => {
+          if (!snap.exists()) return;
+          const d = snap.data() || {};
+          const st = String(d.status || '').toLowerCase();
+          const paySt = String(d.paymentStatus || d.billingStatus || '').toLowerCase();
+          if (st === 'completed' || st === 'closed' || st === 'settled' || paySt === 'paid') {
+            handleAutoLeave();
+          }
+        },
+        () => {}
+      );
+      unsubs.push(unsubSess);
+    }
+
+    if (ordId) {
+      const unsubOrd = onSnapshot(
+        doc(db, 'restaurants', targetTenant, 'orders', ordId),
+        (snap) => {
+          if (!snap.exists()) return;
+          const d = snap.data() || {};
+          const st = String(d.status || '').toUpperCase();
+          const paySt = String(d.paymentStatus || '').toLowerCase();
+          if (paySt === 'paid' || st === 'CANCELLED' || st === 'ARCHIVED') {
+            handleAutoLeave();
+          }
+        },
+        () => {}
+      );
+      unsubs.push(unsubOrd);
+    }
+
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [activeSession?.restaurantId, activeSession?.tenantId, activeSession?.sessionId, activeSession?.primaryOrderId, activeSession?.orderId]);
 
   const handleLeaveTable = async () => {
     if (!activeSession) return;

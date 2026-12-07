@@ -150,13 +150,21 @@ export const billingService = {
    * Guarantees that each submitted item appears exactly once, avoiding duplicate billing.
    * Strictly scopes by valid active sessionId or primaryOrderId and prevents cross-table merging.
    */
-  getConsolidatedSessionOrder: async (tenantId: string, primaryOrder: IOrder): Promise<IOrder> => {
+  getConsolidatedSessionOrder: async (
+    tenantId: string,
+    primaryOrder: IOrder,
+    options?: { includePaid?: boolean }
+  ): Promise<IOrder> => {
     if (!tenantId || !primaryOrder) return primaryOrder;
     
     try {
       const ordersCol = collection(db, 'restaurants', tenantId, 'orders');
       const sessionId = (primaryOrder as any).sessionId;
       const primaryOrderId = (primaryOrder as any).primaryOrderId || primaryOrder.orderId;
+      const customerId = (primaryOrder as any).customerId;
+      const includePaid =
+        options?.includePaid ??
+        ((primaryOrder.paymentStatus || '').toLowerCase() === 'paid');
       const cleanTableNum = String(
         primaryOrder.tableNumber || 
         (primaryOrder.tableId ? String(primaryOrder.tableId).replace(/^TBL-/i, '') : '')
@@ -173,17 +181,25 @@ export const billingService = {
 
       let activeSessionOrders: IOrder[] = [];
 
+      const shouldIncludeOrder = (o: IOrder) => {
+        const st = (o.status || '').toUpperCase();
+        return st !== 'CANCELLED' && st !== 'ARCHIVED' && (includePaid || (o.paymentStatus || '').toLowerCase() !== 'paid');
+      };
+
       if (isValidSession) {
-        // Query strictly by sessionId
-        const qSession = query(ordersCol, where('sessionId', '==', sessionId));
+        // Query strictly by sessionId (include customerId constraint when present so Firestore rules permit customer reads)
+        const sessionConstraints: any[] = [where('sessionId', '==', sessionId)];
+        if (customerId && customerId !== 'guest-uid') {
+          sessionConstraints.unshift(where('customerId', '==', customerId));
+        }
+        const qSession = query(ordersCol, ...sessionConstraints);
         const snapSession = await getDocs(qSession);
         
         snapSession.forEach(d => {
           const o = { orderId: d.id, ...d.data() } as IOrder;
-          const isNotTerminal = o.status !== 'CANCELLED' && o.status !== 'ARCHIVED' && (o.paymentStatus !== 'paid');
           // Double verify table matches to guarantee strict table isolation
           const oTable = String(o.tableNumber || (o.tableId ? String(o.tableId).replace(/^TBL-/i, '') : '')).trim();
-          if (isNotTerminal && (!cleanTableNum || !oTable || oTable.toLowerCase() === cleanTableNum.toLowerCase())) {
+          if (shouldIncludeOrder(o) && (!cleanTableNum || !oTable || oTable.toLowerCase() === cleanTableNum.toLowerCase())) {
             activeSessionOrders.push(o);
           }
         });
@@ -191,7 +207,11 @@ export const billingService = {
 
       // If no session orders found or not valid session, try primaryOrderId linkage
       if (activeSessionOrders.length <= 1 && primaryOrderId) {
-        const qPrimary = query(ordersCol, where('primaryOrderId', '==', primaryOrderId));
+        const primaryConstraints: any[] = [where('primaryOrderId', '==', primaryOrderId)];
+        if (customerId && customerId !== 'guest-uid') {
+          primaryConstraints.unshift(where('customerId', '==', customerId));
+        }
+        const qPrimary = query(ordersCol, ...primaryConstraints);
         const snapPrimary = await getDocs(qPrimary);
         
         const linkedMap: Record<string, IOrder> = {};
@@ -199,8 +219,7 @@ export const billingService = {
 
         snapPrimary.forEach(d => {
           const o = { orderId: d.id, ...d.data() } as IOrder;
-          const isNotTerminal = o.status !== 'CANCELLED' && o.status !== 'ARCHIVED' && (o.paymentStatus !== 'paid');
-          if (isNotTerminal) {
+          if (shouldIncludeOrder(o)) {
             linkedMap[o.orderId] = o;
           }
         });
@@ -210,7 +229,7 @@ export const billingService = {
           const primaryDocSnap = await getDoc(doc(db, 'restaurants', tenantId, 'orders', primaryOrderId));
           if (primaryDocSnap.exists()) {
             const po = { orderId: primaryDocSnap.id, ...primaryDocSnap.data() } as IOrder;
-            if (po.status !== 'CANCELLED' && po.status !== 'ARCHIVED' && po.paymentStatus !== 'paid') {
+            if (shouldIncludeOrder(po)) {
               linkedMap[primaryOrderId] = po;
             }
           }
@@ -226,22 +245,47 @@ export const billingService = {
       // Sort chronologically
       activeSessionOrders.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
-      // Track items across submissions, ensuring items from each supplementary order are added exactly once
+      // Combine all ordered items across rounds cleanly (merging identical item+price+notes entries)
       const combinedItems: any[] = [];
       let totalSubtotal = 0;
       let totalDiscount = 0;
+      let totalTax = 0;
+      let totalServiceCharge = 0;
       let totalTip = 0;
+      let totalStoredGrand = 0;
 
       activeSessionOrders.forEach((so) => {
         if (Array.isArray(so.items)) {
-          combinedItems.push(...so.items);
+          so.items.forEach((itm: any) => {
+            const count = Number(itm.count || itm.quantity || 1);
+            const price = Number(itm.pricePerUnit ?? itm.price ?? 0);
+            const notes = String(itm.notes || '');
+            const existingIdx = combinedItems.findIndex(
+              (m) =>
+                ((m.itemId && itm.itemId && m.itemId === itm.itemId) || (!m.itemId && m.name === itm.name)) &&
+                Number(m.pricePerUnit ?? m.price ?? 0) === price &&
+                String(m.notes || '') === notes
+            );
+            if (existingIdx >= 0) {
+              const prevCount = Number(combinedItems[existingIdx].count || combinedItems[existingIdx].quantity || 1);
+              combinedItems[existingIdx] = {
+                ...combinedItems[existingIdx],
+                count: prevCount + count,
+                quantity: prevCount + count,
+              };
+            } else {
+              combinedItems.push({ ...itm, count, quantity: count });
+            }
+          });
         }
         totalSubtotal += Number(so.subtotal || 0);
         totalDiscount += Number(so.discount || 0);
+        totalTax += Number(so.tax || 0);
+        totalServiceCharge += Number(so.serviceCharge || 0);
         totalTip += Number((so as any).tip || 0);
+        totalStoredGrand += Number(so.total ?? (so as any).totalAmount ?? 0);
       });
 
-      // Calculate tax and service charge percentages
       const rootOrder = activeSessionOrders[0] || primaryOrder;
       const taxRate = (rootOrder as any).taxPercent 
         ? ((rootOrder as any).taxPercent / 100) 
@@ -251,21 +295,33 @@ export const billingService = {
         : (rootOrder.subtotal && rootOrder.serviceCharge ? (Number(rootOrder.serviceCharge) / Number(rootOrder.subtotal)) : 0.05);
 
       const taxableAmount = Math.max(0, totalSubtotal - totalDiscount);
-      const calculatedTax = Math.round(taxableAmount * taxRate);
-      const calculatedServiceCharge = Math.round(taxableAmount * scRate);
-      const calculatedTotal = taxableAmount + calculatedTax + calculatedServiceCharge + totalTip;
+      const finalTax = totalStoredGrand > 0 ? totalTax : Math.round(taxableAmount * taxRate);
+      const finalServiceCharge = totalStoredGrand > 0 ? totalServiceCharge : Math.round(taxableAmount * scRate);
+      const finalTotal = totalStoredGrand > 0
+        ? totalStoredGrand
+        : taxableAmount + finalTax + finalServiceCharge + totalTip;
+
+      const latestOrder = activeSessionOrders[activeSessionOrders.length - 1] || rootOrder;
+      const rootPrimaryId =
+        ((rootOrder as any).primaryOrderId && (rootOrder as any).primaryOrderId !== rootOrder.orderId
+          ? (rootOrder as any).primaryOrderId
+          : rootOrder.orderId) || primaryOrder.orderId;
 
       return {
         ...rootOrder,
-        orderId: (rootOrder as any).primaryOrderId || rootOrder.orderId,
+        id: rootPrimaryId,
+        orderId: rootPrimaryId,
+        completedAt: (latestOrder as any).completedAt || latestOrder.updatedAt || (rootOrder as any).completedAt,
+        updatedAt: latestOrder.updatedAt || rootOrder.updatedAt,
         items: combinedItems,
         subtotal: totalSubtotal,
         discount: totalDiscount,
-        tax: calculatedTax,
-        serviceCharge: calculatedServiceCharge,
-        total: calculatedTotal,
+        tax: finalTax,
+        serviceCharge: finalServiceCharge,
+        tip: totalTip,
+        total: finalTotal,
         roundOff: 0
-      };
+      } as IOrder;
     } catch (err) {
       console.warn('[billingService] Session consolidation fallback to primary order:', err);
       return primaryOrder;

@@ -492,7 +492,7 @@ export const CustomerOrdersPage: React.FC = () => {
           if (parent.paymentStatus === 'paid' && order.paymentStatus !== 'paid') {
             parent.paymentStatus = order.paymentStatus;
           }
-          if (primaryId) {
+          if (primaryId && primaryId !== (order.orderId || order.id)) {
             parent.id = primaryId;
             parent.orderId = primaryId;
           }

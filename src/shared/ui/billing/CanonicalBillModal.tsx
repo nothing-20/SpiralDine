@@ -12,6 +12,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { paymentService } from '../../services/paymentService';
 import { SplitBillPanel } from './SplitBillPanel';
 import { getUserFriendlyError } from '../../utils/userFriendlyError';
+import { getActiveDiningSession, clearActiveDiningSession } from '../../utils/diningSession';
 import { 
   Receipt, 
   X, 
@@ -207,12 +208,21 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
     };
   }, [isOpen, tenantId, orderId, restaurantName]);
 
-  // Set default tab based on bill status
+  // Set default tab based on bill status & auto-leave settled table session
   useEffect(() => {
     if (bill?.paymentStatus === 'paid') {
       setActiveTab('details');
+      const cached = getActiveDiningSession(tenantId);
+      if (
+        cached &&
+        ((bill.sessionId && cached.sessionId === bill.sessionId) ||
+          (bill.orderId && (cached.primaryOrderId === bill.orderId || cached.activeOrderIds?.includes(bill.orderId))) ||
+          (bill.tableNumber && String(cached.tableNumber) === String(bill.tableNumber)))
+      ) {
+        clearActiveDiningSession();
+      }
     }
-  }, [bill?.paymentStatus]);
+  }, [bill?.paymentStatus, bill?.sessionId, bill?.orderId, bill?.tableNumber, tenantId]);
 
   // UPI configuration & Intent URI (supports split cover payable slice)
   const vpa = merchantVpa || 'spiraldine@upi';
@@ -522,6 +532,9 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
           transactionRef: verifyRes.paymentReference
         } as IBill;
         setBill(updatedBill);
+        if (fullyPaid) {
+          clearActiveDiningSession();
+        }
         if (fullyPaid && (bill?.tableId || bill?.tableNumber)) {
           tableService.setTableCleaning(
             tenantId,

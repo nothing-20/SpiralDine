@@ -14,6 +14,7 @@ import CustomerReceiptView from '../components/CustomerReceiptView';
 import PostDiningFeedbackView from '../components/reviews/PostDiningFeedbackView';
 import ErrorBoundary from '../../../shared/ui/feedback/ErrorBoundary';
 import { billingService } from '../../../shared/services/billingService';
+import { getActiveDiningSession, clearActiveDiningSession } from '../../../shared/utils/diningSession';
 import { IBill } from '../../../shared/domain/billing/types';
 import { CanonicalBillModal } from '../../../shared/ui/billing/CanonicalBillModal';
 import { IOrder } from '../../../shared/domain/orders/types';
@@ -309,7 +310,16 @@ export const OrderTracking: React.FC = () => {
     const currentSessionId = (order as any)?.sessionId || (session as any)?.sessionId;
     const effectiveCustomerId = (order as any)?.customerId || user?.uid;
     if (!effectiveTenant || !currentSessionId || currentSessionId === 'GUEST-SESSION' || !String(currentSessionId).startsWith('SES-') || !effectiveCustomerId) {
-      if (order) setConsolidatedOrder(order);
+      if (order) {
+        const hasPrimaryLink = Boolean((order as any).primaryOrderId || (order as any).isAdditionalOrder);
+        if (effectiveTenant && hasPrimaryLink) {
+          billingService.getConsolidatedSessionOrder(effectiveTenant, order, { includePaid: true })
+            .then((c) => setConsolidatedOrder(c))
+            .catch(() => setConsolidatedOrder(order));
+        } else {
+          setConsolidatedOrder(order);
+        }
+      }
       return;
     }
 
@@ -331,7 +341,11 @@ export const OrderTracking: React.FC = () => {
       setSessionOrders(orders);
 
       if (order) {
-        const consolidated = await billingService.getConsolidatedSessionOrder(effectiveTenant, order);
+        const consolidated = await billingService.getConsolidatedSessionOrder(
+          effectiveTenant,
+          order,
+          { includePaid: (order.paymentStatus || '').toLowerCase() === 'paid' || orders.some(o => (o.paymentStatus || '').toLowerCase() === 'paid') }
+        );
         setConsolidatedOrder(consolidated);
       }
     }, (err) => {
@@ -352,6 +366,28 @@ export const OrderTracking: React.FC = () => {
       });
     }
   }, [tenantId, resolvedTenantId, order?.tenantId, orderId, order?.status, canonicalBill, restaurantData]);
+
+  // Auto-leave active table session as soon as the bill / order is settled
+  useEffect(() => {
+    const paidNow =
+      (order?.paymentStatus || '').toLowerCase() === 'paid' ||
+      canonicalBill?.paymentStatus === 'paid';
+    if (!paidNow) return;
+    const effectiveTenant = order?.tenantId || resolvedTenantId || tenantId;
+    if (!effectiveTenant) return;
+    const cached = getActiveDiningSession(effectiveTenant);
+    if (!cached) return;
+    const orderSessionId = (order as any)?.sessionId;
+    const cachedPrimary = cached.primaryOrderId || (cached as any).orderId;
+    const matchesSession =
+      (orderSessionId && cached.sessionId === orderSessionId) ||
+      (cachedPrimary && (cachedPrimary === orderId || cachedPrimary === order?.orderId || cachedPrimary === (order as any)?.primaryOrderId)) ||
+      (order?.tableNumber && String(cached.tableNumber) === String(order.tableNumber));
+    if (matchesSession) {
+      clearActiveDiningSession();
+      setSession(null);
+    }
+  }, [order?.paymentStatus, canonicalBill?.paymentStatus, order?.tenantId, resolvedTenantId, tenantId, orderId, order?.orderId]);
 
   // 2. Real-time Listeners for Order & Waiter Requests, plus Tenant & Menu Info
   useEffect(() => {
@@ -975,8 +1011,7 @@ export const OrderTracking: React.FC = () => {
       // Do NOT reset table to Available here.
 
       // Clear local dining session cache
-      sessionStorage.removeItem('restaurantos_dining_session');
-      localStorage.removeItem('restaurantos_dining_session');
+      clearActiveDiningSession();
 
       await customerService.logCustomerEvent(tenantId, 'Feedback Submitted', `Customer submitted satisfaction rating: ${ratingCategory}`, {
         rating: ratingCategory,
@@ -1002,8 +1037,13 @@ export const OrderTracking: React.FC = () => {
   const orderServiceCharge = Number(effectiveDisplayOrder?.serviceCharge ?? order?.serviceCharge ?? 0);
   const orderDiscount = Number(effectiveDisplayOrder?.discount ?? order?.discount ?? 0);
   const orderTip = Number((effectiveDisplayOrder as any)?.tip ?? (order as any)?.tip ?? 0);
+  const isCanonicalBillComplete = Boolean(
+    canonicalBill &&
+    (sessionOrders.length <= 1 ||
+      Number(canonicalBill.total || 0) >= Number(effectiveDisplayOrder?.total || 0) - 50)
+  );
   const orderTotal = Number(
-    canonicalBill?.total ??
+    (isCanonicalBillComplete ? canonicalBill?.total : undefined) ??
     effectiveDisplayOrder?.total ??
     effectiveDisplayOrder?.totalAmount ??
     order?.total ??
@@ -1219,9 +1259,27 @@ export const OrderTracking: React.FC = () => {
 
   // 1. Explicit Receipt View Request (?view=receipt)
   if (isReceiptRequested) {
+    const receiptOrder = effectiveDisplayOrder
+      ? {
+          ...order,
+          ...effectiveDisplayOrder,
+          id: effectiveDisplayOrder.orderId || order.id,
+          orderId: effectiveDisplayOrder.orderId || order.orderId,
+          subtotal: orderSubtotal,
+          tax: orderTax,
+          serviceCharge: orderServiceCharge,
+          discount: orderDiscount,
+          tip: orderTip,
+          total: orderTotal,
+          totalAmount: orderTotal,
+          billId: canonicalBill?.billId || order.billId,
+          paymentStatus: canonicalBill?.paymentStatus || effectiveDisplayOrder.paymentStatus || order.paymentStatus,
+          paymentMethods: canonicalBill?.paymentMethods || (effectiveDisplayOrder as any).paymentMethods || (order as any).paymentMethods,
+        }
+      : order;
     return (
       <CustomerReceiptView
-        order={order}
+        order={receiptOrder}
         restaurantData={restaurantData}
         tenantId={tenantId}
       />

@@ -118,6 +118,8 @@ export const clearActiveDiningSession = (): void => {
   try {
     sessionStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(STORAGE_KEY);
+    window.dispatchEvent(new Event('restaurantos_dining_session_changed'));
+    window.dispatchEvent(new Event('storage'));
   } catch (err) {
     console.warn('[diningSession] Failed to clear session:', err);
   }

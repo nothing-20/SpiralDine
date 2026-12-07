@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -303,6 +304,56 @@ fun MainAppContent(
             tenantId = diningSession?.tenantId,
             sessionId = diningSession?.sessionId
         )
+    }
+
+    // Real-time auto-leave: automatically clear table session on Android when bill/session is settled
+    DisposableEffect(user?.uid, diningSession?.tenantId, diningSession?.sessionId) {
+        val sess = diningSession
+        val tId = sess?.tenantId?.trim().orEmpty()
+        val sId = sess?.sessionId?.trim().orEmpty()
+        val cUid = user?.uid?.trim().orEmpty().ifEmpty { sess?.customerId?.trim().orEmpty() }
+        if (tId.isEmpty() || !sId.startsWith("SES-")) {
+            onDispose {}
+        } else {
+            val db = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+            val regs = mutableListOf<com.google.firebase.firestore.ListenerRegistration>()
+
+            regs += db.collection("restaurants").document(tId)
+                .collection("diningSessions").document(sId)
+                .addSnapshotListener { snap, _ ->
+                    if (snap != null && snap.exists()) {
+                        val st = (snap.getString("status") ?: "").lowercase()
+                        val paySt = (snap.getString("paymentStatus") ?: snap.getString("billingStatus") ?: "").lowercase()
+                        if (st in listOf("completed", "closed", "settled") || paySt == "paid") {
+                            diningSessionRepository.clearSession()
+                        }
+                    }
+                }
+
+            if (cUid.isNotEmpty()) {
+                regs += db.collection("restaurants").document(tId)
+                    .collection("orders")
+                    .whereEqualTo("customerId", cUid)
+                    .whereEqualTo("sessionId", sId)
+                    .addSnapshotListener { snap, _ ->
+                        if (snap != null && !snap.isEmpty) {
+                            val activeNonCancelled = snap.documents.filter { d ->
+                                val st = (d.getString("status") ?: "").uppercase()
+                                st != "CANCELLED" && st != "ARCHIVED"
+                            }
+                            if (activeNonCancelled.isNotEmpty() && activeNonCancelled.all { d ->
+                                (d.getString("paymentStatus") ?: "").lowercase() == "paid"
+                            }) {
+                                diningSessionRepository.clearSession()
+                            }
+                        }
+                    }
+            }
+
+            onDispose {
+                regs.forEach { it.remove() }
+            }
+        }
     }
 
     // Foreground push notifications listener
@@ -1203,7 +1254,8 @@ fun MainAppContent(
                                 paymentStatus = "paid",
                                 paymentReference = ref
                             )
-                            showToast("Payment verified! Order #${order.orderId} settled.")
+                            diningSessionRepository.clearSession()
+                            showToast("Payment verified! Order #${order.orderId} settled and table released.")
                         } else {
                             showToast("Split share payment verified!")
                         }

@@ -129,6 +129,14 @@ export const serverBillingService = {
         tableExists = tableSnap.exists;
       }
 
+      let sessionRef: FirebaseFirestore.DocumentReference | null = null;
+      let sessionExists = false;
+      if (resolvedSessionId && resolvedSessionId !== 'GUEST-SESSION') {
+        sessionRef = restaurantRef.collection('diningSessions').doc(resolvedSessionId);
+        const sessionSnap = await tx.get(sessionRef);
+        sessionExists = sessionSnap.exists;
+      }
+
       let attemptRef: FirebaseFirestore.DocumentReference | null = null;
       let attemptExists = false;
       if (paymentAttemptId) {
@@ -265,6 +273,15 @@ export const serverBillingService = {
         tx.update(tableRef, {
           status: 'cleaning',
           cleaningStartedAt: nowIso,
+          updatedAt: nowIso,
+        });
+      }
+
+      if (sessionRef && sessionExists) {
+        tx.update(sessionRef, {
+          status: 'completed',
+          paymentStatus: 'paid',
+          closedAt: nowIso,
           updatedAt: nowIso,
         });
       }
