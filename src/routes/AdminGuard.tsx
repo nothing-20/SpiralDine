@@ -19,6 +19,11 @@ export const AdminGuard: React.FC = () => {
     return <Navigate to="/super-admin/login" replace />;
   }
 
+  const normalizedStatus = (user.status || 'active').toLowerCase();
+  if (normalizedStatus !== 'active' && normalizedStatus !== 'approved') {
+    return <Navigate to="/unauthorized" replace />;
+  }
+
   const isSuperAdmin = role === 'super_admin' || role === 'super-admin';
 
   if (!isSuperAdmin) {

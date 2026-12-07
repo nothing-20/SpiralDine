@@ -225,7 +225,7 @@ export async function handleStaffActivate(req: VercelRequest, res: VercelRespons
     const authUser = await requireAuthenticatedUser(req, {
       allowAnonymous: false,
       checkRevoked: true,
-      loadUserProfile: false,
+      loadUserProfile: true,
     });
 
     const body = (req.body || {}) as Record<string, unknown>;

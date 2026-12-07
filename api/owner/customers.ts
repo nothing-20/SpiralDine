@@ -151,7 +151,7 @@ export default async function handler(
 
   // Never trust a client-supplied tenantId unless caller is Super Admin
   let effectiveTenantId = '';
-  if (authUser.isSuperAdmin || normalizedRole === 'super_admin') {
+  if (authUser.isSuperAdmin === true && normalizedRole === 'super_admin') {
     effectiveTenantId = queryTenant || authUser.tenantId || '';
     if (!effectiveTenantId) {
       return res.status(400).json({ error: 'tenantId query parameter is required for Super Admin.' });

@@ -655,15 +655,18 @@ export const CartPage: React.FC = () => {
         if (currentSession?.sessionId) {
           const qSessionOrders = query(
             collection(db, 'restaurants', tenantId, 'orders'),
-            where('sessionId', '==', currentSession.sessionId)
+            where('sessionId', '==', currentSession.sessionId),
+            where('customerId', '==', authenticUid)
           );
           const sessionSnap = await getDocs(qSessionOrders);
-          sessionSnap.forEach(d => {
-            const od = d.data();
-            if (isOrderActive(od)) {
+          const sessionDocs = sessionSnap.docs
+            .map(d => ({ id: d.id, ...d.data() }))
+            .sort((a: any, b: any) => (a.orderSequence || 1) - (b.orderSequence || 1));
+          sessionDocs.forEach((od: any) => {
+            if (isOrderActive(od) && od.paymentStatus !== 'paid') {
               existingCount++;
               if (!primaryOrderId) {
-                primaryOrderId = (od as any).primaryOrderId || od.orderId || d.id;
+                primaryOrderId = od.primaryOrderId || od.orderId || od.id;
               }
             }
           });
@@ -714,6 +717,7 @@ export const CartPage: React.FC = () => {
       }, { dbInstance: db });
 
       const orderPayload = validatedResult.order;
+      primaryOrderId = (orderPayload as any)?.primaryOrderId || primaryOrderId;
 
       // Record atomic redemption on the promotion
       if (appliedPromotion?.id && tenantId) {
@@ -732,6 +736,7 @@ export const CartPage: React.FC = () => {
       currentSession.primaryOrderId = primaryOrderId;
       currentSession.activeOrderIds = Array.from(new Set([...(currentSession.activeOrderIds || []), orderId]));
       saveActiveDiningSession(currentSession);
+      setSession({ ...currentSession });
 
       // Persist order reference to signed-in non-anonymous customer profile
       if (user?.uid && !user.isAnonymous) {

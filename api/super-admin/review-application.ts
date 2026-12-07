@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { adminDb, FirebaseAdminInitError } from '../_lib/firebaseAdmin.js';
 import {
   handleAuthError,
+  invalidateAuthRevocationCache,
   requireSuperAdmin,
   VerifiedAuthContext,
 } from '../_lib/authMiddleware.js';
@@ -464,13 +465,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       );
 
       if (ownerUid) {
-        await adminDb.collection('users').doc(ownerUid).set(
+        const ownerUserRef = adminDb.collection('users').doc(ownerUid);
+        const ownerUserSnap = await ownerUserRef.get();
+        const existingTenantId =
+          ownerUserSnap.exists && typeof ownerUserSnap.data()?.tenantId === 'string'
+            ? String(ownerUserSnap.data()?.tenantId).trim()
+            : '';
+        const existingRole =
+          ownerUserSnap.exists && typeof ownerUserSnap.data()?.role === 'string'
+            ? String(ownerUserSnap.data()?.role).trim()
+            : '';
+
+        await ownerUserRef.set(
           {
             status: 'active',
+            ...(existingTenantId ? {} : { tenantId }),
+            ...(existingRole ? {} : { role: 'owner' }),
             updatedAt: nowIso,
           },
           { merge: true }
         );
+        invalidateAuthRevocationCache(ownerUid);
       }
 
       try {

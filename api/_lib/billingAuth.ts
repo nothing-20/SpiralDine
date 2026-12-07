@@ -79,18 +79,21 @@ export async function requireBillingAccess(
     }
   }
 
-  // Resolve branch profile independently after tenant authorization.
-  let userProfile: Record<string, unknown> = authUser.userDoc || {
-    branchId: authUser.branchId,
-    role: userRole,
-  };
-  if (!authUser.userDoc && authDeps?.loadUserDoc) {
+  // Resolve authoritative live branch profile loaded by requireTenantAccess (fail-closed)
+  let userProfile: Record<string, unknown> | null = authUser.userDoc ?? null;
+  if (!userProfile && authDeps?.loadUserDoc) {
     try {
-      const loaded = await authDeps.loadUserDoc(authUser.uid);
-      if (loaded) userProfile = loaded;
+      userProfile = await authDeps.loadUserDoc(authUser.uid);
     } catch {
-      // Keep verified authUser claims if profile reload fails after requireTenantAccess succeeded
+      userProfile = null;
     }
+  }
+  if (!userProfile) {
+    throw new AuthError(
+      403,
+      'USER_NOT_FOUND',
+      'Authoritative staff profile could not be loaded for billing access.'
+    );
   }
 
   const canonicalBranchRole: CanonicalWaiterRole =

@@ -3,8 +3,22 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import {
   FirebaseAdminInitError,
+  getAdminAuth,
   getAdminDb,
 } from './firebaseAdmin.js';
+import {
+  getServiceAccountCredentials,
+  lookupEmulatorAuthAccountByUid,
+  lookupFirebaseAuthAccountByUid,
+  type FirebaseAuthAccountState,
+} from './firebaseAdminAuth.js';
+import {
+  assertServerProjectSafe,
+  isValidServerEnvValue,
+  PRODUCTION_FIREBASE_PROJECT_ID,
+  resolveOptionalServerProjectId,
+  resolveServerEnvironment,
+} from './firebaseEnv.js';
 
 export type AuthErrorCode =
   | 'MISSING_AUTH_HEADER'
@@ -43,6 +57,7 @@ export interface VerifiedAuthContext {
   role: string | null;
   tenantId: string | null;
   branchId: string | null;
+  assignedBranchIds: string[];
   isSuperAdmin: boolean;
   userStatus: string | null;
   decodedToken: DecodedIdToken;
@@ -53,23 +68,164 @@ export interface VerifyAuthOptions {
   allowAnonymous?: boolean;
   checkRevoked?: boolean;
   loadUserProfile?: boolean;
+  /**
+   * Opt-in short-TTL (15s) cache for Firebase Auth revocation/disabled state lookups
+   * on high-frequency read paths. High-privilege guards bypass cache automatically.
+   */
+  allowCachedRevocation?: boolean;
+  /**
+   * Strictly for onboarding notification workflows (e.g. send-email admin_registration).
+   * Operational APIs leave this false so pending_approval owners fail closed.
+   */
+  allowPendingApproval?: boolean;
+}
+
+export interface VerifyDirectTokenOptions {
+  allowCachedRevocation?: boolean;
+  expectedProjectId?: string;
+  checkUserState?: (uid: string) => Promise<FirebaseAuthAccountState | null>;
 }
 
 export interface AuthDependencies {
-  verifyIdToken: (token: string, checkRevoked?: boolean) => Promise<DecodedIdToken>;
+  verifyIdToken: (
+    token: string,
+    checkRevoked?: boolean,
+    directOptions?: VerifyDirectTokenOptions
+  ) => Promise<DecodedIdToken>;
   loadUserDoc: (uid: string) => Promise<Record<string, unknown> | null>;
 }
 
-const DEFAULT_INACTIVE_STATUSES = new Set([
+export const ACTIVE_ACCOUNT_STATUSES = new Set(['active', 'approved']);
+
+export const PENDING_APPROVAL_STATUSES = new Set(['pending_approval', 'pending_review']);
+
+export const BLOCKED_ACCOUNT_STATUSES = new Set([
   'inactive',
   'disabled',
   'suspended',
   'revoked',
   'deleted',
+  'rejected',
+  'more_info_required',
+  'pending_approval',
+  'pending_review',
+  'blocked',
+  'terminated',
 ]);
+
+export const DEFAULT_INACTIVE_STATUSES = BLOCKED_ACCOUNT_STATUSES;
+
+/**
+ * Evaluates authoritative account lifecycle status under one server-side policy.
+ * Rejects pending_approval, rejected, more_info_required, suspended, disabled,
+ * revoked, deleted, inactive, or unrecognized non-active statuses.
+ */
+export function isAccountStatusAllowed(
+  rawStatus: unknown,
+  options: { allowPendingApproval?: boolean } = {}
+): boolean {
+  if (rawStatus === undefined || rawStatus === null) return true;
+  if (typeof rawStatus === 'string' && !rawStatus.trim()) return true;
+  if (typeof rawStatus !== 'string') return false;
+
+  const normalized = rawStatus.trim().toLowerCase();
+  if (ACTIVE_ACCOUNT_STATUSES.has(normalized)) return true;
+  if (options.allowPendingApproval && PENDING_APPROVAL_STATUSES.has(normalized)) return true;
+  return false;
+}
+
+/**
+ * Extracts normalized branch assignments (singular branchId/assignedBranchId plus arrays).
+ */
+export function extractAssignedBranches(userDoc?: Record<string, unknown> | null): string[] {
+  if (!userDoc) return [];
+  const list: string[] = [];
+
+  const primary = normalizeStringField(userDoc.branchId) || normalizeStringField(userDoc.assignedBranchId);
+  if (primary) list.push(primary);
+
+  const rawArray = (userDoc.assignedBranchIds as unknown) ?? (userDoc.branchIds as unknown);
+  if (Array.isArray(rawArray)) {
+    for (const item of rawArray) {
+      if (typeof item === 'string') {
+        const clean = item.trim();
+        if (clean && !list.includes(clean)) {
+          list.push(clean);
+        }
+      }
+    }
+  }
+  return list;
+}
+
+/**
+ * Resolves single-branch, multi-branch (`assignedBranchIds`), universal `'all'`, and optional owner-wide access.
+ */
+export function resolveUserBranchAccess(
+  userDoc: Record<string, unknown> | null | undefined,
+  targetBranchId: string | undefined,
+  normalizedRole: string | null,
+  options: { allowOwnerWide?: boolean } = {}
+): { isAuthorized: boolean; assignedBranches: string[]; effectiveBranchId: string } {
+  if (normalizedRole === 'super_admin') {
+    const effective = targetBranchId?.trim() || '*';
+    return { isAuthorized: true, assignedBranches: ['*'], effectiveBranchId: effective };
+  }
+
+  if (
+    options.allowOwnerWide !== false &&
+    (normalizedRole === 'owner' || normalizedRole === 'restaurant_owner' || normalizedRole === 'admin')
+  ) {
+    const effective = targetBranchId?.trim() || '*';
+    return { isAuthorized: true, assignedBranches: ['*'], effectiveBranchId: effective };
+  }
+
+  const assignedList = extractAssignedBranches(userDoc);
+  const isAll = assignedList.some((b) => b.toLowerCase() === 'all');
+  if (isAll) {
+    const effective = targetBranchId?.trim() || assignedList[0] || 'all';
+    return { isAuthorized: true, assignedBranches: assignedList, effectiveBranchId: effective };
+  }
+
+  const cleanTarget = targetBranchId?.trim();
+  if (cleanTarget) {
+    const hasMatch = assignedList.some((b) => b.toLowerCase() === cleanTarget.toLowerCase());
+    return { isAuthorized: hasMatch, assignedBranches: assignedList, effectiveBranchId: cleanTarget };
+  }
+
+  if (assignedList.length > 0) {
+    return { isAuthorized: true, assignedBranches: assignedList, effectiveBranchId: assignedList[0] };
+  }
+
+  return { isAuthorized: false, assignedBranches: [], effectiveBranchId: '' };
+}
 
 let cachedGoogleCerts: Record<string, string> | null = null;
 let googleCertsExpiresAt = 0;
+
+/**
+ * Documented Auth User State Cache (for opt-in `allowCachedRevocation: true` only):
+ * - Stores ONLY live non-disabled `{ disabled: false, validSinceSec }` for at most 15s (bounded at 1000 entries).
+ * - Sensitive operations (super-admin, billing, default `checkRevoked: true`) bypass this cache.
+ */
+const REVOCATION_CACHE_TTL_MS = 15_000;
+const MAX_REVOCATION_CACHE_ENTRIES = 1000;
+const authRevocationStateCache = new Map<
+  string,
+  { state: FirebaseAuthAccountState; expiresAtMs: number }
+>();
+
+export function invalidateAuthRevocationCache(uid?: string): void {
+  if (!uid) {
+    authRevocationStateCache.clear();
+    return;
+  }
+  for (const key of authRevocationStateCache.keys()) {
+    if (key.endsWith(`:${uid}`)) {
+      authRevocationStateCache.delete(key);
+    }
+  }
+}
 
 async function getGooglePublicCerts(): Promise<Record<string, string>> {
   const now = Date.now();
@@ -96,9 +252,256 @@ async function getGooglePublicCerts(): Promise<Record<string, string>> {
   }
 }
 
+async function resolveExpectedFirebaseProjectId(overrideProjectId?: string): Promise<string> {
+  if (overrideProjectId && overrideProjectId.trim()) {
+    return overrideProjectId.trim();
+  }
+  try {
+    const configured = resolveOptionalServerProjectId(process.env);
+    if (configured) return configured;
+  } catch (err: unknown) {
+    throw new AuthError(
+      500,
+      'AUTH_CONFIG_ERROR',
+      err instanceof Error ? err.message : 'Invalid Firebase project configuration.'
+    );
+  }
+  return PRODUCTION_FIREBASE_PROJECT_ID;
+}
+
+function validateStandardTokenClaims(
+  payload: Record<string, unknown>,
+  expectedProjectId: string
+): { uid: string; authTime: number } {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const exp = Number(payload.exp);
+  const iat = Number(payload.iat);
+  const authTime = Number(payload.auth_time);
+
+  if (!exp || exp <= nowSec) {
+    throw new AuthError(401, 'TOKEN_EXPIRED', 'Firebase ID token has expired.');
+  }
+  if (!iat || iat > nowSec + 300) {
+    throw new AuthError(401, 'INVALID_TOKEN', 'Token issued in the future.');
+  }
+  if (!authTime || authTime > nowSec + 300) {
+    throw new AuthError(401, 'INVALID_TOKEN', 'Token authentication time is in the future.');
+  }
+
+  if (payload.aud !== expectedProjectId) {
+    throw new AuthError(
+      401,
+      'INVALID_TOKEN',
+      `Token audience (${payload.aud}) does not match expected project (${expectedProjectId}).`
+    );
+  }
+  if (payload.iss !== `https://securetoken.google.com/${expectedProjectId}`) {
+    throw new AuthError(
+      401,
+      'INVALID_TOKEN',
+      `Token issuer (${payload.iss}) does not match expected issuer.`
+    );
+  }
+
+  const uid =
+    typeof payload.user_id === 'string' && payload.user_id.trim()
+      ? payload.user_id.trim()
+      : typeof payload.sub === 'string' && payload.sub.trim()
+      ? payload.sub.trim()
+      : '';
+  if (!uid) {
+    throw new AuthError(401, 'INVALID_TOKEN', 'Token subject identifier is missing.');
+  }
+
+  return { uid, authTime };
+}
+
+async function fetchLiveUserAuthState(
+  uid: string,
+  expectedProjectId: string,
+  isEmulatorMode: boolean,
+  directOptions?: VerifyDirectTokenOptions
+): Promise<FirebaseAuthAccountState | null> {
+  const cacheKey = `${expectedProjectId}:${uid}`;
+  const useCache = Boolean(directOptions?.allowCachedRevocation);
+  const nowMs = Date.now();
+
+  if (useCache) {
+    const cached = authRevocationStateCache.get(cacheKey);
+    if (cached && nowMs < cached.expiresAtMs) {
+      return cached.state;
+    }
+  }
+
+  let state: FirebaseAuthAccountState | null;
+  if (directOptions?.checkUserState) {
+    state = await directOptions.checkUserState(uid);
+  } else if (isEmulatorMode) {
+    const emuHost = String(process.env.FIREBASE_AUTH_EMULATOR_HOST || '').trim();
+    try {
+      state = await lookupEmulatorAuthAccountByUid(emuHost, expectedProjectId, uid);
+    } catch (err: unknown) {
+      throw new AuthError(
+        503,
+        'AUTH_CONFIG_ERROR',
+        `Firebase Auth emulator revocation check failed: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  } else {
+    let creds = null;
+    try {
+      creds = getServiceAccountCredentials();
+    } catch (err: unknown) {
+      throw new AuthError(
+        500,
+        'AUTH_CONFIG_ERROR',
+        err instanceof Error ? err.message : 'Invalid Firebase service account configuration.'
+      );
+    }
+
+    if (creds) {
+      try {
+        state = await lookupFirebaseAuthAccountByUid(creds, uid);
+      } catch (err: unknown) {
+        throw new AuthError(
+          503,
+          'AUTH_CONFIG_ERROR',
+          `Firebase Auth revocation check unavailable: ${err instanceof Error ? err.message : String(err)}`
+        );
+      }
+    } else {
+      try {
+        const userRecord = await getAdminAuth().getUser(uid);
+        const validAfterMs = userRecord.tokensValidAfterTime
+          ? Date.parse(userRecord.tokensValidAfterTime)
+          : NaN;
+        state = {
+          uid: userRecord.uid,
+          disabled: Boolean(userRecord.disabled),
+          validSinceSec: Number.isFinite(validAfterMs) ? Math.floor(validAfterMs / 1000) : null,
+        };
+      } catch (err: unknown) {
+        const code = (err as { code?: string })?.code;
+        if (code === 'auth/user-not-found') {
+          state = null;
+        } else if (err instanceof FirebaseAdminInitError) {
+          throw new AuthError(
+            err.statusCode,
+            'AUTH_CONFIG_ERROR',
+            'Firebase Admin SDK credentials are required to verify token revocation.'
+          );
+        } else {
+          throw new AuthError(
+            503,
+            'AUTH_CONFIG_ERROR',
+            'Unable to verify Firebase Auth revocation state.'
+          );
+        }
+      }
+    }
+  }
+
+  if (useCache && state && !state.disabled) {
+    if (authRevocationStateCache.size >= MAX_REVOCATION_CACHE_ENTRIES) {
+      const oldestKey = authRevocationStateCache.keys().next().value;
+      if (oldestKey) authRevocationStateCache.delete(oldestKey);
+    }
+    authRevocationStateCache.set(cacheKey, {
+      state,
+      expiresAtMs: Date.now() + REVOCATION_CACHE_TTL_MS,
+    });
+  } else {
+    authRevocationStateCache.delete(cacheKey);
+  }
+
+  return state;
+}
+
+async function assertUserNotRevokedOrDisabled(
+  uid: string,
+  authTime: number,
+  expectedProjectId: string,
+  isEmulatorMode: boolean,
+  directOptions?: VerifyDirectTokenOptions
+): Promise<void> {
+  const userState = await fetchLiveUserAuthState(
+    uid,
+    expectedProjectId,
+    isEmulatorMode,
+    directOptions
+  );
+
+  if (!userState) {
+    throw new AuthError(
+      401,
+      'TOKEN_REVOKED',
+      'User account no longer exists or session is invalid.'
+    );
+  }
+  if (userState.disabled) {
+    throw new AuthError(
+      401,
+      'TOKEN_REVOKED',
+      'Session has been revoked or user account is disabled.'
+    );
+  }
+  if (userState.validSinceSec !== null && authTime < userState.validSinceSec) {
+    throw new AuthError(
+      401,
+      'TOKEN_REVOKED',
+      'Firebase ID token has been revoked.'
+    );
+  }
+}
+
+async function verifyEmulatorToken(
+  header: { alg?: string; kid?: string; typ?: string },
+  payload: Record<string, unknown>,
+  expectedProjectId: string,
+  checkRevoked: boolean,
+  directOptions?: VerifyDirectTokenOptions
+): Promise<DecodedIdToken> {
+  const serverEnv = resolveServerEnvironment(process.env);
+  const vercelEnv = String(process.env.VERCEL_ENV || '').trim().toLowerCase();
+  const nodeEnv = String(process.env.NODE_ENV || '').trim().toLowerCase();
+  if (serverEnv === 'production' || vercelEnv === 'production' || nodeEnv === 'production') {
+    throw new AuthError(
+      500,
+      'AUTH_CONFIG_ERROR',
+      'Firebase Auth emulator host must not be set in production environments.'
+    );
+  }
+
+  try {
+    assertServerProjectSafe(expectedProjectId, '', '', process.env);
+  } catch (err: unknown) {
+    throw new AuthError(
+      500,
+      'AUTH_CONFIG_ERROR',
+      err instanceof Error ? err.message : 'Emulator verification blocked for production project.'
+    );
+  }
+
+  if (header.alg !== 'none' && header.alg !== 'RS256') {
+    throw new AuthError(401, 'INVALID_TOKEN', 'Unsupported emulator token algorithm.');
+  }
+
+  const { uid, authTime } = validateStandardTokenClaims(payload, expectedProjectId);
+
+  if (checkRevoked) {
+    await assertUserNotRevokedOrDisabled(uid, authTime, expectedProjectId, true, directOptions);
+  }
+
+  return {
+    ...payload,
+    uid,
+  } as unknown as DecodedIdToken;
+}
+
 export async function verifyFirebaseIdTokenDirect(
   token: string,
-  _checkRevoked = false
+  checkRevoked = true,
+  directOptions?: VerifyDirectTokenOptions
 ): Promise<DecodedIdToken> {
   if (!token || typeof token !== 'string') {
     throw new AuthError(401, 'INVALID_TOKEN', 'Missing or empty authentication token.');
@@ -120,54 +523,18 @@ export async function verifyFirebaseIdTokenDirect(
     throw new AuthError(401, 'INVALID_TOKEN', 'Failed to parse Firebase ID token.');
   }
 
-  // If in emulator mode, bypass Google public cert signature check
-  if (process.env.FIREBASE_AUTH_EMULATOR_HOST) {
-    return {
-      ...payload,
-      uid: String(payload.user_id || payload.sub || ''),
-    } as unknown as DecodedIdToken;
+  const expectedProjectId = await resolveExpectedFirebaseProjectId(directOptions?.expectedProjectId);
+  const hasEmulatorHost = isValidServerEnvValue(process.env.FIREBASE_AUTH_EMULATOR_HOST);
+
+  if (hasEmulatorHost) {
+    return verifyEmulatorToken(header, payload, expectedProjectId, checkRevoked, directOptions);
   }
 
   if (header.alg !== 'RS256' || !header.kid) {
     throw new AuthError(401, 'INVALID_TOKEN', 'Unsupported token algorithm or missing key ID.');
   }
 
-  const nowSec = Math.floor(Date.now() / 1000);
-  const exp = Number(payload.exp);
-  const iat = Number(payload.iat);
-  const authTime = Number(payload.auth_time);
-
-  if (!exp || exp <= nowSec) {
-    throw new AuthError(401, 'TOKEN_EXPIRED', 'Firebase ID token has expired.');
-  }
-  if (!iat || iat > nowSec + 300) {
-    throw new AuthError(401, 'INVALID_TOKEN', 'Token issued in the future.');
-  }
-  if (!authTime || authTime > nowSec + 300) {
-    throw new AuthError(401, 'INVALID_TOKEN', 'Token authentication time is in the future.');
-  }
-
-  const expectedProjectId =
-    process.env.FIREBASE_PROJECT_ID ||
-    process.env.VITE_FIREBASE_PROJECT_ID ||
-    'spiral-restaurant-saas-v1';
-  if (payload.aud !== expectedProjectId) {
-    throw new AuthError(
-      401,
-      'INVALID_TOKEN',
-      `Token audience (${payload.aud}) does not match expected project (${expectedProjectId}).`
-    );
-  }
-  if (payload.iss !== `https://securetoken.google.com/${expectedProjectId}`) {
-    throw new AuthError(
-      401,
-      'INVALID_TOKEN',
-      `Token issuer (${payload.iss}) does not match expected issuer.`
-    );
-  }
-  if (!payload.sub || typeof payload.sub !== 'string' || !payload.sub.trim()) {
-    throw new AuthError(401, 'INVALID_TOKEN', 'Token subject identifier is missing.');
-  }
+  const { uid, authTime } = validateStandardTokenClaims(payload, expectedProjectId);
 
   // Cryptographic signature check against Google public certs
   try {
@@ -198,9 +565,13 @@ export async function verifyFirebaseIdTokenDirect(
     throw new AuthError(401, 'INVALID_TOKEN', 'Cryptographic verification rejected token.');
   }
 
+  if (checkRevoked) {
+    await assertUserNotRevokedOrDisabled(uid, authTime, expectedProjectId, false, directOptions);
+  }
+
   return {
     ...payload,
-    uid: String(payload.user_id || payload.sub || ''),
+    uid,
   } as unknown as DecodedIdToken;
 }
 
@@ -212,10 +583,13 @@ function defaultLoadUserDoc(uid: string): Promise<Record<string, unknown> | null
     .then((snap) => (snap.exists ? (snap.data() as Record<string, unknown>) : null));
 }
 
-function getDefaultDeps(): AuthDependencies {
+function getDefaultDeps(allowCachedRevocation = false): AuthDependencies {
   return {
-    verifyIdToken: (token: string, checkRevoked = true) =>
-      verifyFirebaseIdTokenDirect(token, checkRevoked),
+    verifyIdToken: (token: string, checkRevoked = true, directOptions?: VerifyDirectTokenOptions) =>
+      verifyFirebaseIdTokenDirect(token, checkRevoked, {
+        allowCachedRevocation,
+        ...directOptions,
+      }),
     loadUserDoc: defaultLoadUserDoc,
   };
 }
@@ -296,14 +670,18 @@ export async function verifyRequestAuth(
     allowAnonymous = false,
     checkRevoked = true,
     loadUserProfile = false,
+    allowCachedRevocation = false,
+    allowPendingApproval = false,
   } = options;
 
   const token = extractBearerToken(req);
-  const resolvedDeps = deps ?? getDefaultDeps();
+  const resolvedDeps = deps ?? getDefaultDeps(allowCachedRevocation);
 
   let decoded: DecodedIdToken;
   try {
-    decoded = await resolvedDeps.verifyIdToken(token, checkRevoked);
+    decoded = await resolvedDeps.verifyIdToken(token, checkRevoked, {
+      allowCachedRevocation,
+    });
   } catch (err: unknown) {
     if (err instanceof AuthError) throw err;
     mapTokenVerificationError(err);
@@ -353,21 +731,43 @@ export async function verifyRequestAuth(
   }
 
   const dbStatus = normalizeStringField(userDoc?.status)?.toLowerCase() ?? null;
-  if (dbStatus && DEFAULT_INACTIVE_STATUSES.has(dbStatus)) {
-    throw new AuthError(403, 'USER_INACTIVE', 'User account is inactive or suspended.');
+  if (userDoc && !isAccountStatusAllowed(userDoc.status, { allowPendingApproval })) {
+    throw new AuthError(
+      403,
+      'USER_INACTIVE',
+      `User account is ${dbStatus || 'inactive'}. Access denied.`
+    );
   }
 
-  const dbRole = normalizeRole(userDoc?.role);
-  const role = claimRole ?? dbRole;
-  const tenantId =
-    claimTenantId ??
-    normalizeStringField(userDoc?.tenantId) ??
-    normalizeStringField(userDoc?.restaurantId);
-  const branchId =
-    claimBranchId ??
-    normalizeStringField(userDoc?.branchId) ??
-    normalizeStringField(userDoc?.assignedBranchId);
-  const isSuperAdmin = claimSuperAdmin || dbRole === 'super_admin';
+  // Authoritative policy: when live Firestore profile loading is enabled,
+  // Firestore users/{uid} is the single source of truth; stale JWT custom claims
+  // NEVER grant roles, tenant membership, branch access, or super_admin privileges
+  // after role demotion, removal, or profile deletion.
+  let role: string | null = null;
+  let tenantId: string | null = null;
+  let branchId: string | null = null;
+  let assignedBranchIds: string[] = [];
+  let isSuperAdmin = false;
+
+  if (loadUserProfile) {
+    if (userDoc) {
+      role = normalizeRole(userDoc.role);
+      tenantId =
+        normalizeStringField(userDoc.tenantId) ??
+        normalizeStringField(userDoc.restaurantId);
+      branchId =
+        normalizeStringField(userDoc.branchId) ??
+        normalizeStringField(userDoc.assignedBranchId);
+      assignedBranchIds = extractAssignedBranches(userDoc);
+      isSuperAdmin = role === 'super_admin';
+    }
+  } else {
+    role = claimRole;
+    tenantId = claimTenantId;
+    branchId = claimBranchId;
+    assignedBranchIds = claimBranchId ? [claimBranchId] : [];
+    isSuperAdmin = claimSuperAdmin;
+  }
 
   return {
     uid: decoded.uid,
@@ -378,6 +778,7 @@ export async function verifyRequestAuth(
     role,
     tenantId,
     branchId,
+    assignedBranchIds,
     isSuperAdmin,
     userStatus: dbStatus,
     decodedToken: decoded,
@@ -411,11 +812,12 @@ export async function requireSuperAdmin(
       allowAnonymous: false,
       checkRevoked: true,
       loadUserProfile: true,
+      allowCachedRevocation: false,
     },
     deps
   );
 
-  if (!ctx.isSuperAdmin || ctx.role !== 'super_admin') {
+  if (!ctx.userDoc || !ctx.isSuperAdmin || ctx.role !== 'super_admin') {
     throw new AuthError(
       403,
       'SUPER_ADMIN_REQUIRED',
@@ -442,7 +844,11 @@ export async function requireRole(
     deps
   );
 
-  if (ctx.isSuperAdmin && normalizedAllowed.has('super_admin')) {
+  if (!ctx.userDoc) {
+    throw new AuthError(403, 'USER_NOT_FOUND', 'Authoritative user profile not found.');
+  }
+
+  if (ctx.isSuperAdmin && ctx.role === 'super_admin' && normalizedAllowed.has('super_admin')) {
     return ctx;
   }
 
@@ -460,7 +866,7 @@ export async function requireRole(
 export async function requireTenantAccess(
   req: Pick<VercelRequest, 'headers'>,
   targetTenantId: string,
-  options: { allowSuperAdmin?: boolean; allowedRoles?: string[] } = {},
+  options: { allowSuperAdmin?: boolean; allowedRoles?: string[]; allowCachedRevocation?: boolean } = {},
   deps?: AuthDependencies
 ): Promise<VerifiedAuthContext> {
   const cleanTarget = normalizeStringField(targetTenantId);
@@ -470,9 +876,18 @@ export async function requireTenantAccess(
 
   const ctx = await verifyRequestAuth(
     req,
-    { allowAnonymous: false, checkRevoked: true, loadUserProfile: true },
+    {
+      allowAnonymous: false,
+      checkRevoked: true,
+      loadUserProfile: true,
+      allowCachedRevocation: options.allowCachedRevocation ?? false,
+    },
     deps
   );
+
+  if (!ctx.userDoc) {
+    throw new AuthError(403, 'USER_NOT_FOUND', 'Authoritative user profile not found.');
+  }
 
   if (options.allowSuperAdmin !== false && ctx.isSuperAdmin && ctx.role === 'super_admin') {
     return ctx;
@@ -507,19 +922,32 @@ export async function requireBranchAccess(
 ): Promise<VerifiedAuthContext> {
   const ctx = await requireTenantAccess(req, targetTenantId, { allowSuperAdmin: true }, deps);
 
-  if (ctx.isSuperAdmin) {
+  if (ctx.isSuperAdmin && ctx.role === 'super_admin') {
     return ctx;
   }
 
-  if (
-    options.allowOwnerWide !== false &&
-    (ctx.role === 'owner' || ctx.role === 'restaurant_owner' || ctx.role === 'admin')
-  ) {
-    return ctx;
+  if (!ctx.role || ctx.role === 'customer') {
+    throw new AuthError(
+      403,
+      'INSUFFICIENT_ROLE',
+      'Forbidden: User role does not permit branch operations.'
+    );
   }
 
   const cleanBranch = normalizeStringField(targetBranchId);
-  if (!cleanBranch || !ctx.branchId || ctx.branchId !== cleanBranch) {
+  if (!cleanBranch) {
+    throw new AuthError(
+      403,
+      'BRANCH_ACCESS_DENIED',
+      'Forbidden: Target branch ID is required.'
+    );
+  }
+
+  const branchResolution = resolveUserBranchAccess(ctx.userDoc, cleanBranch, ctx.role, {
+    allowOwnerWide: options.allowOwnerWide !== false,
+  });
+
+  if (!branchResolution.isAuthorized) {
     throw new AuthError(
       403,
       'BRANCH_ACCESS_DENIED',

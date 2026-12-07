@@ -3,6 +3,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import {
   AuthError,
   handleAuthError,
+  isAccountStatusAllowed,
   requireAuthenticatedUser,
   requireNonAnonymousUser,
   requireSuperAdmin,
@@ -140,7 +141,7 @@ function assertSelfOrTenantStaffDispatch(
   recipientEmail: string,
   tenantId?: string
 ): void {
-  if (authUser.isSuperAdmin || authUser.role === 'super_admin') {
+  if (authUser.isSuperAdmin === true && authUser.role === 'super_admin') {
     return;
   }
 
@@ -149,7 +150,8 @@ function assertSelfOrTenantStaffDispatch(
     tenantId &&
     normalizedRole &&
     STAFF_DISPATCH_ROLES.has(normalizedRole) &&
-    authUser.tenantId === tenantId
+    authUser.tenantId === tenantId &&
+    isAccountStatusAllowed(authUser.userStatus)
   ) {
     return;
   }
@@ -246,7 +248,11 @@ export default async function handler(
     ) {
       let authUser: VerifiedAuthContext;
       try {
-        authUser = await requireNonAnonymousUser(req, {}, deps?.authDeps);
+        authUser = await requireNonAnonymousUser(
+          req,
+          { checkRevoked: true, loadUserProfile: true },
+          deps?.authDeps
+        );
       } catch (authErr: unknown) {
         return handleAuthError(res, authErr);
       }
@@ -361,7 +367,11 @@ export default async function handler(
     if (emailType === 'order_confirmation' || body.orderNumber !== undefined) {
       let authUser: VerifiedAuthContext;
       try {
-        authUser = await requireNonAnonymousUser(req, {}, deps?.authDeps);
+        authUser = await requireNonAnonymousUser(
+          req,
+          { checkRevoked: true, loadUserProfile: true },
+          deps?.authDeps
+        );
       } catch (authErr: unknown) {
         return handleAuthError(res, authErr);
       }
@@ -405,7 +415,11 @@ export default async function handler(
     if (emailType === 'reservation' || body.partySize !== undefined) {
       let authUser: VerifiedAuthContext;
       try {
-        authUser = await requireNonAnonymousUser(req, {}, deps?.authDeps);
+        authUser = await requireNonAnonymousUser(
+          req,
+          { checkRevoked: true, loadUserProfile: true },
+          deps?.authDeps
+        );
       } catch (authErr: unknown) {
         return handleAuthError(res, authErr);
       }
@@ -459,7 +473,7 @@ export default async function handler(
       try {
         authUser = await requireNonAnonymousUser(
           req,
-          { checkRevoked: true, loadUserProfile: true },
+          { checkRevoked: true, loadUserProfile: true, allowPendingApproval: true },
           deps?.authDeps
         );
       } catch (authErr: unknown) {

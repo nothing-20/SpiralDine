@@ -107,72 +107,104 @@ export const CanonicalBillModal: React.FC<ICanonicalBillModalProps> = ({
     return () => unsub();
   }, [isOpen, tenantId, orderId]);
 
-  // 1. Real-time authoritative bill subscription with resilient Order fallback
+  // 1. Real-time authoritative bill subscription with resilient Order & Session consolidation fallback
   useEffect(() => {
     if (!isOpen || !tenantId || !orderId) return;
 
+    let activeUnsub: (() => void) | null = null;
+    let cancelled = false;
     setIsLoading(true);
-    const unsub = billingService.subscribeToCanonicalBill(tenantId, orderId, async (updatedBill) => {
-      if (updatedBill) {
-        setBill(updatedBill);
-        setIsLoading(false);
-      } else {
-        // Fallback: fetch order document directly from Firestore to construct authoritative draft bill
+
+    const subscribeForOrder = (targetSubOrderId: string) => {
+      if (activeUnsub) {
+        activeUnsub();
+        activeUnsub = null;
+      }
+      activeUnsub = billingService.subscribeToCanonicalBill(tenantId, targetSubOrderId, async (updatedBill) => {
+        if (cancelled) return;
+        if (updatedBill) {
+          setBill(updatedBill);
+          setIsLoading(false);
+          return;
+        }
+
+        // Fallback: fetch order document directly from Firestore to resolve primaryOrderId & consolidated session bill
         try {
-          const orderSnap = await getDoc(doc(db, 'restaurants', tenantId, 'orders', orderId));
+          const orderSnap = await getDoc(doc(db, 'restaurants', tenantId, 'orders', targetSubOrderId));
+          if (cancelled) return;
           if (orderSnap.exists()) {
             const oData = orderSnap.data() as IOrder;
-            const targetOrderId = (oData as any).primaryOrderId || orderId;
+            const targetOrderId = (oData as any).primaryOrderId || targetSubOrderId;
+
+            if (targetOrderId !== targetSubOrderId) {
+              subscribeForOrder(targetOrderId);
+              return;
+            }
+
             try {
               const resolved = await billingService.getOrCreateCanonicalBill(tenantId, { ...oData, orderId: targetOrderId });
-              if (resolved) {
+              if (resolved && !cancelled) {
                 setBill(resolved);
                 setIsLoading(false);
                 return;
               }
             } catch (_) {}
 
-            const subtotal = Number(oData.subtotal || 0);
-            const discount = Number(oData.discount || 0);
-            const tax = Number(oData.tax || 0);
-            const serviceCharge = Number(oData.serviceCharge || 0);
-            const tip = Number((oData as any).tip || 0);
-            const roundOff = Number(oData.roundOff || 0);
-            const total = Number(oData.total || (subtotal - discount + tax + serviceCharge + tip + roundOff));
+            let consolidatedOrder: IOrder = { ...oData, orderId: targetOrderId };
+            try {
+              if ((oData as any).sessionId || (oData as any).primaryOrderId) {
+                consolidatedOrder = await billingService.getConsolidatedSessionOrder(tenantId, consolidatedOrder);
+              }
+            } catch (_) {}
+            if (cancelled) return;
+
+            const subtotal = Number(consolidatedOrder.subtotal || 0);
+            const discount = Number(consolidatedOrder.discount || 0);
+            const tax = Number(consolidatedOrder.tax || 0);
+            const serviceCharge = Number(consolidatedOrder.serviceCharge || 0);
+            const tip = Number((consolidatedOrder as any).tip || 0);
+            const roundOff = Number(consolidatedOrder.roundOff || 0);
+            const total = Number(consolidatedOrder.total || (subtotal - discount + tax + serviceCharge + tip + roundOff));
+            const canonicalId = billingService.getCanonicalBillId(targetOrderId);
 
             const draftBill: IBill = {
-              id: billingService.getCanonicalBillId(orderId),
-              billId: billingService.getCanonicalBillId(orderId),
-              orderId,
+              id: canonicalId,
+              billId: canonicalId,
+              orderId: targetOrderId,
               tenantId,
-              tableNumber: String(oData.tableNumber || (oData.tableId ? String(oData.tableId).replace(/^TBL-/i, '') : 'Walk-in')),
-              tableId: oData.tableId,
-              items: oData.items || [],
+              tableNumber: String(consolidatedOrder.tableNumber || (consolidatedOrder.tableId ? String(consolidatedOrder.tableId).replace(/^TBL-/i, '') : 'Walk-in')),
+              tableId: consolidatedOrder.tableId,
+              items: consolidatedOrder.items || [],
               subtotal,
               discount,
               tax,
-              taxPercent: (oData as any).taxPercent || 8,
+              taxPercent: (consolidatedOrder as any).taxPercent || 8,
               serviceCharge,
-              serviceChargePercent: (oData as any).serviceChargePercent || 5,
+              serviceChargePercent: (consolidatedOrder as any).serviceChargePercent || 5,
               tip,
               roundOff,
               total,
-              invoiceNumber: oData.invoiceNumber || `INV-${orderId}`,
-              restaurantName: restaurantName || (oData as any).restaurantName || '',
-              paymentStatus: (oData.paymentStatus || 'pending') as any,
-              paymentMethods: oData.paymentMethods || { cash: 0, upi: 0, card: 0, wallet: 0 },
-              createdAt: oData.createdAt || new Date().toISOString()
+              invoiceNumber: consolidatedOrder.invoiceNumber || `INV-${targetOrderId}`,
+              restaurantName: restaurantName || (consolidatedOrder as any).restaurantName || '',
+              paymentStatus: (consolidatedOrder.paymentStatus || 'pending') as any,
+              paymentMethods: consolidatedOrder.paymentMethods || { cash: 0, upi: 0, card: 0, wallet: 0 },
+              createdAt: consolidatedOrder.createdAt || new Date().toISOString()
             };
             setBill(draftBill);
           }
         } catch (orderFetchErr) {
           console.warn('[CanonicalBillModal] Draft bill construction warning:', orderFetchErr);
         }
-        setIsLoading(false);
-      }
-    });
+        if (!cancelled) setIsLoading(false);
+      });
+    };
 
-    return () => unsub();
+    subscribeForOrder(orderId);
+
+    return () => {
+      cancelled = true;
+      if (activeUnsub) activeUnsub();
+    };
   }, [isOpen, tenantId, orderId, restaurantName]);
 
   // Set default tab based on bill status

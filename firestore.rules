@@ -2,9 +2,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     
-    // Helper function to check if user status is active (fail-closed on suspended/pending/revoked states)
+    // Helper function to check if user status is active (fail-closed on suspended/pending/revoked/unknown states)
     function isActiveUserStatus(statusVal) {
-      return !(statusVal in ['pending_approval', 'suspended', 'inactive', 'disabled', 'rejected', 'revoked', 'deleted']);
+      return statusVal in ['active', 'approved'];
     }
 
     // Helper function to check if user is authenticated
@@ -29,21 +29,23 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
-    // Helper to check if user is an authorized Super Admin (via active custom claim or active profile doc)
+    // Helper to check if a signed-in non-anonymous user has an active status (or no user doc yet, e.g. customer-only profile)
+    function isActiveSignedInUser() {
+      return isAuth() && !isAnonymousAuth() && (
+        !userExists() || isActiveUserStatus(getUserData().get('status', 'active'))
+      );
+    }
+
+    // Helper to check if user is an authorized Super Admin.
+    // Single-read policy: existing users/{uid} overrides stale JWT custom claims.
     function isSuperAdmin() {
       return isAuth() && !isAnonymousAuth() && (
-        (
-          (
-            request.auth.token.get('role', '') in ['super_admin', 'super-admin'] ||
-            request.auth.token.get('super_admin', false) == true
-          ) &&
-          isActiveUserStatus(request.auth.token.get('status', 'active'))
-        ) ||
-        (
-          userExists() &&
-          getUserData().get('role', '') in ['super_admin', 'super-admin'] &&
-          isActiveUserStatus(getUserData().get('status', 'active'))
-        )
+        userExists()
+          ? (getUserData().get('role', '') in ['super_admin', 'super-admin'] &&
+             isActiveUserStatus(getUserData().get('status', 'active')))
+          : ((request.auth.token.get('role', '') in ['super_admin', 'super-admin'] ||
+              request.auth.token.get('super_admin', false) == true) &&
+             isActiveUserStatus(request.auth.token.get('status', 'active')))
       );
     }
 
@@ -60,83 +62,81 @@ service cloud.firestore {
       return tenantId != null && tenantId != '' && userExists() && getUserData().get('tenantId', '') == tenantId;
     }
 
-    // Helper to check if user is a tenant owner/admin with tenant-wide authority
+    // Single-read flattened tenant owner check (avoids nested isSuperAdmin AST explosion)
     function isTenantOwner(tenantId) {
-      return isAuth() && !isAnonymousAuth() && tenantId != null && tenantId != '' && (
-        isSuperAdmin() ||
-        (
-          userExists() &&
-          getUserData().get('tenantId', '') == tenantId &&
-          getUserData().get('role', '') in ['owner', 'restaurant_owner', 'admin'] &&
-          isActiveUserStatus(getUserData().get('status', 'active'))
-        ) ||
-        (
-          request.auth.token.get('tenantId', '') == tenantId &&
-          request.auth.token.get('role', '') in ['owner', 'restaurant_owner', 'admin'] &&
-          isActiveUserStatus(request.auth.token.get('status', 'active'))
-        )
-      );
+      let uExists = userExists();
+      let src = uExists ? getUserData() : request.auth.token;
+      let uRole = src.get('role', '');
+      return isAuth() && !isAnonymousAuth() && tenantId != null && tenantId != '' &&
+        isActiveUserStatus(src.get('status', 'active')) && (
+          uRole in ['super_admin', 'super-admin'] ||
+          (!uExists && request.auth.token.get('super_admin', false) == true) ||
+          (src.get('tenantId', '') == tenantId && uRole in ['owner', 'restaurant_owner', 'admin'])
+        );
     }
 
-    // Helper to check if user is authorized staff for a tenant (never anonymous, never pending/suspended)
+    // Single-read flattened tenant staff check
     function isTenantStaff(tenantId) {
-      return isAuth() && !isAnonymousAuth() && tenantId != null && tenantId != '' && (
-        isSuperAdmin() ||
-        (userExists() && getUserData().get('tenantId', '') == tenantId && 
-         getUserData().get('role', '') in ['super_admin', 'super-admin', 'owner', 'restaurant_owner', 'admin', 'manager', 'branch_manager', 'restaurant_manager', 'floor_manager', 'captain', 'waiter', 'cashier', 'reception', 'kitchen', 'chef', 'staff'] &&
-         isActiveUserStatus(getUserData().get('status', 'active'))) ||
-        (!userExists() &&
-         request.auth.token.get('tenantId', '') == tenantId && 
-         request.auth.token.get('role', '') in ['super_admin', 'super-admin', 'owner', 'restaurant_owner', 'admin', 'manager', 'branch_manager', 'restaurant_manager', 'floor_manager', 'captain', 'waiter', 'cashier', 'reception', 'kitchen', 'chef', 'staff'] &&
-         isActiveUserStatus(request.auth.token.get('status', 'active')))
-      );
+      let uExists = userExists();
+      let src = uExists ? getUserData() : request.auth.token;
+      let uRole = src.get('role', '');
+      return isAuth() && !isAnonymousAuth() && tenantId != null && tenantId != '' &&
+        isActiveUserStatus(src.get('status', 'active')) && (
+          uRole in ['super_admin', 'super-admin'] ||
+          (!uExists && request.auth.token.get('super_admin', false) == true) ||
+          (
+            src.get('tenantId', '') == tenantId &&
+            uRole in ['owner', 'restaurant_owner', 'admin', 'manager', 'branch_manager', 'restaurant_manager', 'floor_manager', 'captain', 'waiter', 'cashier', 'reception', 'kitchen', 'chef', 'staff']
+          )
+        );
     }
 
-    // Helper to check if user is management staff for a tenant (never anonymous, never pending/suspended)
+    // Single-read flattened tenant manager check
     function isTenantManager(tenantId) {
-      return isAuth() && !isAnonymousAuth() && tenantId != null && tenantId != '' && (
-        isSuperAdmin() ||
-        (userExists() && getUserData().get('tenantId', '') == tenantId && 
-         getUserData().get('role', '') in ['super_admin', 'super-admin', 'owner', 'restaurant_owner', 'admin', 'manager', 'branch_manager', 'restaurant_manager', 'floor_manager'] &&
-         isActiveUserStatus(getUserData().get('status', 'active'))) ||
-        (!userExists() &&
-         request.auth.token.get('tenantId', '') == tenantId && 
-         request.auth.token.get('role', '') in ['super_admin', 'super-admin', 'owner', 'restaurant_owner', 'admin', 'manager', 'branch_manager', 'restaurant_manager', 'floor_manager'] &&
-         isActiveUserStatus(request.auth.token.get('status', 'active')))
-      );
+      let uExists = userExists();
+      let src = uExists ? getUserData() : request.auth.token;
+      let uRole = src.get('role', '');
+      return isAuth() && !isAnonymousAuth() && tenantId != null && tenantId != '' &&
+        isActiveUserStatus(src.get('status', 'active')) && (
+          uRole in ['super_admin', 'super-admin'] ||
+          (!uExists && request.auth.token.get('super_admin', false) == true) ||
+          (
+            src.get('tenantId', '') == tenantId &&
+            uRole in ['owner', 'restaurant_owner', 'admin', 'manager', 'branch_manager', 'restaurant_manager', 'floor_manager']
+          )
+        );
     }
 
-    // Fail-closed branch authorization helper.
-    // Validates branch assignment strictly against trusted users/{uid} profile or signed custom token claims.
-    // Missing user records or missing branch claims NEVER grant unrestricted branch access.
+    // Fail-closed single-read branch authorization helper.
+    // Eliminates nested isSuperAdmin/isTenantStaff/isTenantOwner expansions to stay well under the 1,000-expression cap.
     function hasBranchAccess(tenantId, branchId) {
-      let hasProfile = userExists();
-      let staffBranch = hasProfile
-        ? getUserData().get('branchId', getUserData().get('assignedBranchId', ''))
-        : request.auth.token.get('branchId', '');
-      let staffBranches = hasProfile
-        ? getUserData().get('assignedBranchIds', [])
-        : request.auth.token.get('assignedBranchIds', []);
-      let multiBranchFlag = hasProfile
-        ? (getUserData().get('isMultiBranch', false) == true)
-        : (request.auth.token.get('isMultiBranch', false) == true);
-      let hasWildcardBranch = multiBranchFlag ||
+      let uExists = userExists();
+      let src = uExists ? getUserData() : request.auth.token;
+      let uRole = src.get('role', '');
+      let staffBranch = src.get('branchId', src.get('assignedBranchId', ''));
+      let staffBranches = src.get('assignedBranchIds', []);
+      let hasWildcard = (src.get('isMultiBranch', false) == true) ||
         (staffBranch in ['*', 'all']) ||
         ('*' in staffBranches) ||
         ('all' in staffBranches);
 
-      return isTenantStaff(tenantId) && (
-        isTenantOwner(tenantId) ||
-        hasWildcardBranch ||
-        (
-          branchId != null &&
-          branchId != '' &&
+      return isAuth() && !isAnonymousAuth() && tenantId != null && tenantId != '' &&
+        isActiveUserStatus(src.get('status', 'active')) && (
+          uRole in ['super_admin', 'super-admin'] ||
+          (!uExists && request.auth.token.get('super_admin', false) == true) ||
           (
-            (staffBranch != '' && staffBranch == branchId) ||
-            (branchId in staffBranches)
+            src.get('tenantId', '') == tenantId && (
+              uRole in ['owner', 'restaurant_owner', 'admin'] ||
+              (
+                uRole in ['manager', 'branch_manager', 'restaurant_manager', 'floor_manager', 'captain', 'waiter', 'cashier', 'reception', 'kitchen', 'chef', 'staff'] &&
+                (
+                  hasWildcard ||
+                  (branchId != null && branchId != '' && ((staffBranch != '' && staffBranch == branchId) || (branchId in staffBranches)))
+                )
+              )
+            )
           )
-        )
-      );
+        );
     }
 
     // Helper to verify if customer bill creation matches the authentic order in Firestore
@@ -290,34 +290,54 @@ service cloud.firestore {
         );
     }
 
-    // Global settings & system features
+    // Global settings & system features (strictly restricted against anonymous/client reads)
     match /systemSettings/{settingsId} {
-      allow read: if isAuth();
-      allow write: if hasRole('super-admin');
+      allow read, write: if isSuperAdmin();
     }
 
     match /featureFlags/{flagId} {
-      allow read: if isAuth();
-      allow write: if hasRole('super-admin');
+      allow read: if isAuth() && !isAnonymousAuth();
+      allow write: if isSuperAdmin();
     }
 
-    // Customer support ticketing: strictly restricted to ticket owner and authorized support/management staff
+    // Customer support ticketing: strictly isolated to verified ticket owner, tenant-scoped active manager, or Super Admin
     match /supportTickets/{ticketId} {
-      allow read: if isAuth() && (
-        resource.data.customerId == request.auth.uid ||
-        isSuperAdmin() ||
-        (userExists() && getUserData().get('role', '') in ['super_admin', 'super-admin', 'admin', 'owner', 'manager', 'support'])
+      allow read: if isSuperAdmin() || (
+        isActiveSignedInUser() && (
+          resource.data.get('customerId', '') == request.auth.uid ||
+          (
+            resource.data.get('tenantId', '') != '' &&
+            isTenantManager(resource.data.get('tenantId', ''))
+          )
+        )
       );
-      allow create: if isAuth() && (
-        request.resource.data.customerId == request.auth.uid ||
-        isSuperAdmin()
+      allow create: if isSuperAdmin() || (
+        isActiveSignedInUser() &&
+        request.resource.data.get('customerId', '') == request.auth.uid &&
+        request.resource.data.get('status', 'open') in ['open', 'OPEN'] &&
+        !('adminNote' in request.resource.data) &&
+        !('resolvedAt' in request.resource.data)
       );
-      allow update: if isAuth() && (
-        (resource.data.customerId == request.auth.uid && request.resource.data.customerId == resource.data.customerId) ||
-        isSuperAdmin() ||
-        (userExists() && getUserData().get('role', '') in ['super_admin', 'super-admin', 'admin', 'owner', 'manager', 'support'])
+      allow update: if isSuperAdmin() || (
+        isActiveSignedInUser() && (
+          (
+            resource.data.get('customerId', '') == request.auth.uid &&
+            request.resource.data.get('customerId', '') == resource.data.get('customerId', '') &&
+            request.resource.data.get('tenantId', null) == resource.data.get('tenantId', null) &&
+            request.resource.data.get('status', '') == resource.data.get('status', '') &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'description', 'subject', 'message', 'category', 'orderId', 'bookingId', 'updatedAt'
+            ])
+          ) ||
+          (
+            resource.data.get('tenantId', '') != '' &&
+            isTenantManager(resource.data.get('tenantId', '')) &&
+            request.resource.data.get('tenantId', '') == resource.data.get('tenantId', '') &&
+            request.resource.data.get('customerId', '') == resource.data.get('customerId', '')
+          )
+        )
       );
-      allow delete: if hasRole('super-admin');
+      allow delete: if isSuperAdmin();
     }
 
     // Audit logs - Immutable, tenant-scoped & actor-verified
@@ -618,26 +638,28 @@ service cloud.firestore {
       );
     }
 
-    // Tenants base metadata profiles (Public read for customer discovery)
+    // Tenants base metadata profiles (Public read for customer discovery; active activation server/super-admin only)
     match /tenants/{tenantId} {
       allow read: if true;
-      allow create: if isAuth() && !isAnonymousAuth() && (
-        isSuperAdmin() || 
-        (
-          request.resource.data.get('ownerUid', '') == request.auth.uid &&
-          request.resource.data.get('status', '') in ['pending_approval', 'active']
-        )
+      allow create: if isSuperAdmin() || (
+        isActiveSignedInUser() &&
+        request.resource.data.get('ownerUid', '') == request.auth.uid &&
+        (request.resource.data.get('tenantId', tenantId) == tenantId) &&
+        (request.resource.data.get('id', tenantId) == tenantId) &&
+        request.resource.data.get('status', '') == 'pending_approval'
       );
-      allow update: if isAuth() && !isAnonymousAuth() && (
-        isSuperAdmin() || 
-        (
+      allow update: if isSuperAdmin() || (
+        isAuth() && !isAnonymousAuth() && (
+          isTenantManager(tenantId) ||
           (
-            isTenantManager(tenantId) || 
-            resource.data.get('ownerUid', '') == request.auth.uid
-          ) &&
-          // Immutability invariant: ownerUid cannot be reassigned or hijacked
-          request.resource.data.get('ownerUid', resource.data.get('ownerUid', '')) == resource.data.get('ownerUid', '')
-        )
+            resource.data.get('ownerUid', '') == request.auth.uid &&
+            userExists() &&
+            isActiveUserStatus(getUserData().get('status', 'active'))
+          )
+        ) &&
+        // Invariants: ownerUid and lifecycle status cannot be hijacked or self-activated client-side
+        request.resource.data.get('ownerUid', resource.data.get('ownerUid', '')) == resource.data.get('ownerUid', '') &&
+        request.resource.data.get('status', resource.data.get('status', '')) == resource.data.get('status', '')
       );
       allow delete: if isSuperAdmin();
     }
@@ -648,39 +670,33 @@ service cloud.firestore {
       allow list: if isSuperAdmin() || (isAuth() && !isAnonymousAuth() && (resource.data.get('ownerUid', '') == request.auth.uid || resource.data.get('ownerId', '') == request.auth.uid));
 
       // Separate CREATE:
-      // Only authorized registration applications (pending_approval), Super Admin, or verified active owners
-      allow create: if isAuth() && !isAnonymousAuth() && (
-        isSuperAdmin() ||
-        (
-          request.resource.data.get('ownerUid', '') == request.auth.uid &&
-          (request.resource.data.get('tenantId', '') == tenantId || request.resource.data.get('id', '') == tenantId) &&
-          request.resource.data.get('status', '') == 'pending_approval'
-        ) ||
-        (
-          userExists() &&
-          getUserData().get('role', '') in ['owner', 'admin'] &&
-          getUserData().get('status', '') == 'active' &&
-          request.resource.data.get('ownerUid', '') == request.auth.uid &&
-          (request.resource.data.get('tenantId', '') == tenantId || request.resource.data.get('id', '') == tenantId)
-        )
+      // Only onboarding applications (strictly pending_approval) or Super Admin (no client-side active tenant creation)
+      allow create: if isSuperAdmin() || (
+        isActiveSignedInUser() &&
+        request.resource.data.get('ownerUid', '') == request.auth.uid &&
+        (request.resource.data.get('tenantId', '') == tenantId || request.resource.data.get('id', '') == tenantId) &&
+        request.resource.data.get('status', '') == 'pending_approval'
       );
 
       // Separate UPDATE:
       // Verifies existing document ownership using resource.data.
-      // Explicitly prevents ownerUid hijacking and tenant hopping.
-      allow update: if isAuth() && !isAnonymousAuth() && (
-        isSuperAdmin() ||
-        (
+      // Prevents ownerUid hijacking, tenant hopping, and client-side status activation.
+      allow update: if isSuperAdmin() || (
+        isAuth() && !isAnonymousAuth() && (
+          isTenantManager(tenantId) ||
           (
-            isTenantManager(tenantId) ||
-            (resource.data.get('ownerUid', '') == request.auth.uid || resource.data.get('ownerId', '') == request.auth.uid)
-          ) &&
-          // Security Invariant: ownerUid is strictly immutable
-          request.resource.data.get('ownerUid', resource.data.get('ownerUid', '')) == resource.data.get('ownerUid', '') &&
-          // Security Invariant: tenant identity cannot be changed
-          request.resource.data.get('tenantId', tenantId) == tenantId &&
-          request.resource.data.get('id', tenantId) == tenantId
-        )
+            (resource.data.get('ownerUid', '') == request.auth.uid || resource.data.get('ownerId', '') == request.auth.uid) &&
+            userExists() &&
+            isActiveUserStatus(getUserData().get('status', 'active'))
+          )
+        ) &&
+        // Security Invariant: ownerUid is strictly immutable
+        request.resource.data.get('ownerUid', resource.data.get('ownerUid', '')) == resource.data.get('ownerUid', '') &&
+        // Security Invariant: status cannot be escalated or activated client-side
+        request.resource.data.get('status', resource.data.get('status', '')) == resource.data.get('status', '') &&
+        // Security Invariant: tenant identity cannot be changed
+        request.resource.data.get('tenantId', tenantId) == tenantId &&
+        request.resource.data.get('id', tenantId) == tenantId
       );
 
       // Separate DELETE:
@@ -690,7 +706,16 @@ service cloud.firestore {
       // Public & Customer readable subcollections (branches, tables)
       match /branches/{branchId} {
         allow read: if true;
-        allow write: if isAuth() && (isSuperAdmin() || isTenantManager(tenantId));
+        allow write: if isAuth() && !isAnonymousAuth() && (
+          isSuperAdmin() ||
+          isTenantManager(tenantId) ||
+          (
+            userExists() &&
+            getUserData().get('role', '') in ['owner', 'restaurant_owner'] &&
+            isActiveUserStatus(getUserData().get('status', 'active')) &&
+            get(/databases/$(database)/documents/restaurants/$(tenantId)).data.get('ownerUid', '') == request.auth.uid
+          )
+        );
       }
 
       match /tables/{tableId} {
@@ -711,7 +736,7 @@ service cloud.firestore {
 
       // Customer Orders - authoritative creation via Admin SDK (/api/orders/create) or branch-authorized staff only
       match /orders/{orderId} {
-        allow get: if hasBranchAccess(tenantId, resource.data.get('branchId', '')) || (
+        allow get: if hasBranchAccess(tenantId, resource != null ? resource.data.get('branchId', '') : '') || (
           isAuth() &&
           resource != null &&
           resource.data.get('customerId', '') != '' &&
@@ -843,7 +868,7 @@ service cloud.firestore {
       match /bills/{billId} {
         // Branch staff can get bills in their branch; Authentic owner (customer or authenticated guest) can get their own bill
         allow get: if (
-          hasBranchAccess(tenantId, resource.data.get('branchId', '')) ||
+          hasBranchAccess(tenantId, resource != null ? resource.data.get('branchId', '') : '') ||
           (
             resource != null &&
             isAuth() &&
@@ -1150,46 +1175,35 @@ service cloud.firestore {
       }
 
       // Universal rule for other management subcollections inside tenant workspace
-      // Strictly excludes specific collections that have custom security and immutability invariants
+      // Short-circuits excluded subcollections FIRST so sibling explicit matchers never hit the 1,000-expression cap.
       match /{subcollection}/{docId} {
-        allow read: if isSuperAdmin() || (
-          isTenantStaff(tenantId) &&
-          !(subcollection in [
+        allow read: if !(subcollection in [
             'bills', 'transactions', 'orders', 'kitchenTickets', 'printJobs',
             'tables', 'diningSessions', 'waiterRequests', 'requests',
             'inventory', 'stockMovements', 'waste', 'purchaseSuggestions',
             'recipes', 'shifts', 'handovers', 'shiftClosingRequests',
-            'auditLogs', 'notifications', 'alerts', 'reservations', 'paymentAttempts'
+            'auditLogs', 'notifications', 'alerts', 'reservations', 'paymentAttempts',
+            'branches', 'menu', 'promotions', 'coupons', 'satisfactionRatings'
           ]) &&
-          (
-            isTenantOwner(tenantId) ||
-            hasBranchAccess(tenantId, resource.data.get('branchId', ''))
-          )
-        );
-        allow create: if isTenantStaff(tenantId) &&
-          !(subcollection in [
+          hasBranchAccess(tenantId, resource != null ? resource.data.get('branchId', '') : '');
+        allow create: if !(subcollection in [
             'bills', 'transactions', 'orders', 'kitchenTickets', 'printJobs', 'tables',
             'diningSessions', 'waiterRequests', 'requests', 'stockMovements',
             'menu', 'inventory', 'waste', 'recipes', 'shifts', 'handovers',
             'shiftClosingRequests', 'auditLogs', 'notifications', 'alerts',
-            'reservations', 'paymentAttempts', 'purchaseSuggestions'
+            'reservations', 'paymentAttempts', 'purchaseSuggestions',
+            'branches', 'promotions', 'coupons', 'satisfactionRatings'
           ]) &&
-          (
-            isTenantOwner(tenantId) ||
-            hasBranchAccess(tenantId, request.resource.data.get('branchId', ''))
-          );
-        allow update, delete: if isTenantStaff(tenantId) &&
-          !(subcollection in [
+          hasBranchAccess(tenantId, request.resource.data.get('branchId', ''));
+        allow update, delete: if !(subcollection in [
             'bills', 'transactions', 'orders', 'kitchenTickets', 'printJobs', 'tables',
             'diningSessions', 'waiterRequests', 'requests', 'stockMovements',
             'menu', 'inventory', 'waste', 'recipes', 'shifts', 'handovers',
             'shiftClosingRequests', 'auditLogs', 'notifications', 'alerts',
-            'reservations', 'paymentAttempts', 'purchaseSuggestions'
+            'reservations', 'paymentAttempts', 'purchaseSuggestions',
+            'branches', 'promotions', 'coupons', 'satisfactionRatings'
           ]) &&
-          (
-            isTenantOwner(tenantId) ||
-            hasBranchAccess(tenantId, resource.data.get('branchId', ''))
-          );
+          hasBranchAccess(tenantId, resource.data.get('branchId', ''));
       }
     }
   }

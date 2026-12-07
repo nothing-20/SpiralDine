@@ -411,36 +411,47 @@ export const CustomerOrdersPage: React.FC = () => {
     return isOlderThan24h || hasNoItems;
   };
 
-  // Active Orders: Consolidated by dining session for dine-in visits to avoid duplicate fragmented cards
-  const activeOrders = useMemo(() => {
-    const raw = allOrdersList.filter(o => isOrderActive(o) && !isStaleUnresolvable(o));
-
-    // Group active dine-in orders by session key: `${tenantId}_${sessionId}_${table}`
+  // Shared helper: consolidate dine-in ordering rounds into a single visit & single bill card
+  const consolidateOrdersBySession = (ordersToGroup: CustomerOrder[]): CustomerOrder[] => {
     const consolidatedMap: Record<string, CustomerOrder> = {};
-    const standaloneActiveOrders: CustomerOrder[] = [];
+    const standaloneOrders: CustomerOrder[] = [];
 
-    raw.forEach(order => {
+    // Sort chronologically ascending so Round 1 establishes the primaryOrderId cleanly
+    const chronological = [...ordersToGroup].sort((a, b) => {
+      const seqA = Number((a as any).orderSequence || 1);
+      const seqB = Number((b as any).orderSequence || 1);
+      if (seqA !== seqB) return seqA - seqB;
+      const timeA = parseOrderTimestampMs(a.createdAt || a.updatedAt);
+      const timeB = parseOrderTimestampMs(b.createdAt || b.updatedAt);
+      return (isNaN(timeA) ? 0 : timeA) - (isNaN(timeB) ? 0 : timeB);
+    });
+
+    chronological.forEach(order => {
+      const isCancelled = (order.status || '').toUpperCase() === 'CANCELLED';
       const isDineIn = order.orderType === 'dine_in' || Boolean(order.tableNumber || order.tableId);
       const sid = order.sessionId || (order as any).sessionId;
+      const primaryId = (order as any).primaryOrderId;
       const tId = order.tenantId || order.restaurantId || '';
       const tableNorm = String(order.tableNumber || order.tableId || '').replace(/^TBL-/i, '').trim().toLowerCase();
 
-      // Only consolidate if it's active dine-in with an unambiguous valid session ID (starts with 'SES-')
-      if (isDineIn && sid && sid !== 'GUEST-SESSION' && String(sid).startsWith('SES-') && tId) {
-        const sessionKey = `${tId}_${sid}_${tableNorm}`;
-        if (!consolidatedMap[sessionKey]) {
-          // Initialize consolidated visit card with primary order
-          consolidatedMap[sessionKey] = {
+      const hasValidSession = Boolean(sid && sid !== 'GUEST-SESSION' && String(sid).startsWith('SES-'));
+      const groupKey = !isCancelled && isDineIn && tId
+        ? (hasValidSession ? `${tId}_${sid}_${tableNorm}` : (primaryId ? `${tId}_PRI_${primaryId}` : ''))
+        : '';
+
+      if (groupKey) {
+        if (!consolidatedMap[groupKey]) {
+          const canonicalOrderId = primaryId || order.orderId || order.id;
+          consolidatedMap[groupKey] = {
             ...order,
-            id: (order as any).primaryOrderId || order.orderId || order.id,
-            orderId: (order as any).primaryOrderId || order.orderId || order.id,
+            id: canonicalOrderId,
+            orderId: canonicalOrderId,
             items: order.items ? [...order.items] : [],
             submissionsCount: 1,
             submissionOrderIds: [order.orderId || order.id]
           };
         } else {
-          // Merge supplementary submission items and totals into single active table visit card
-          const parent = consolidatedMap[sessionKey];
+          const parent = consolidatedMap[groupKey];
           if (Array.isArray(order.items)) {
             const merged = [...(parent.items || [])];
             order.items.forEach(newItem => {
@@ -471,34 +482,55 @@ export const CustomerOrdersPage: React.FC = () => {
           parent.totalAmount = parent.total;
           parent.submissionsCount = (parent.submissionsCount || 1) + 1;
           parent.submissionOrderIds = [...(parent.submissionOrderIds || []), order.orderId || order.id];
-          // Keep active status alive
-          if (order.status && order.status !== 'NEW') {
+
+          // If ANY round in the dining session is still active, keep the consolidated visit active
+          if (isOrderActive(order)) {
+            parent.status = order.status || parent.status;
+          } else if (!isOrderActive(parent) && order.status && order.status !== 'NEW') {
             parent.status = order.status;
           }
-          // Preserve primary order ID
-          if ((order as any).primaryOrderId) {
-            parent.id = (order as any).primaryOrderId;
-            parent.orderId = (order as any).primaryOrderId;
+          if (parent.paymentStatus === 'paid' && order.paymentStatus !== 'paid') {
+            parent.paymentStatus = order.paymentStatus;
+          }
+          if (primaryId) {
+            parent.id = primaryId;
+            parent.orderId = primaryId;
+          }
+          const latestTs = parseOrderTimestampMs(order.updatedAt || order.createdAt);
+          const parentTs = parseOrderTimestampMs(parent.updatedAt || parent.createdAt);
+          if (!isNaN(latestTs) && (isNaN(parentTs) || latestTs > parentTs)) {
+            parent.updatedAt = order.updatedAt || order.createdAt;
           }
         }
       } else {
-        // Takeaway, delivery, or orders without active dining session remain individual
-        standaloneActiveOrders.push(order);
+        standaloneOrders.push(order);
       }
     });
 
-    const consolidatedList = [...Object.values(consolidatedMap), ...standaloneActiveOrders];
-    return consolidatedList.sort((a, b) => {
+    return [...Object.values(consolidatedMap), ...standaloneOrders].sort((a, b) => {
       const timeA = parseOrderTimestampMs(a.createdAt || a.updatedAt);
       const timeB = parseOrderTimestampMs(b.createdAt || b.updatedAt);
       return (isNaN(timeB) ? 0 : timeB) - (isNaN(timeA) ? 0 : timeA);
     });
+  };
+
+  // Consolidate all non-stale rounds first so mixed active+served rounds in one visit stay a single card
+  const consolidatedAllOrders = useMemo(() => {
+    const clean = allOrdersList.filter(o => !isStaleUnresolvable(o));
+    return consolidateOrdersBySession(clean);
   }, [allOrdersList, unresolvableOrders]);
 
-  // Past Orders: Successfully completed, paid, cancelled, or stale archived historical orders
+  // Active Orders: Consolidated by dining session for dine-in visits to avoid duplicate fragmented cards
+  const activeOrders = useMemo(() => {
+    return consolidatedAllOrders.filter(o => isOrderActive(o));
+  }, [consolidatedAllOrders]);
+
+  // Past Orders: Consolidated by dining session so settled dine-in visits show one single bill/receipt card
   const pastOrders = useMemo(() => {
-    return allOrdersList.filter(o => isOrderTerminal(o) || (!isOrderActive(o)) || isStaleUnresolvable(o));
-  }, [allOrdersList, unresolvableOrders]);
+    const terminalConsolidated = consolidatedAllOrders.filter(o => isOrderTerminal(o) || !isOrderActive(o));
+    const stale = allOrdersList.filter(o => isStaleUnresolvable(o));
+    return [...terminalConsolidated, ...stale];
+  }, [consolidatedAllOrders, allOrdersList, unresolvableOrders]);
 
   // Filtered list based on active tab and search filter
   const displayedOrders = useMemo(() => {

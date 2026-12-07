@@ -28,17 +28,7 @@ import {
 import { doc, setDoc, getDoc, runTransaction } from 'firebase/firestore';
 import { auth, db } from './config';
 import { TUserRole } from '../types';
-import { getCurrencySymbol, detectDefaultCountryAndCurrency } from '../utils/format';
-
-function slugify(text: string): string {
-  return text
-    .toString()
-    .toLowerCase()
-    .trim()
-    .replace(/\s+/g, '-')
-    .replace(/[^\w\-]+/g, '')
-    .replace(/\-\-+/g, '-');
-}
+import { detectDefaultCountryAndCurrency } from '../utils/format';
 
 export const signIn = async (email: string, password: string, _rememberMe?: boolean): Promise<UserCredential> => {
   // Always enforce tab-isolated browserSessionPersistence so login sessions never contaminate other tabs
@@ -78,123 +68,48 @@ export const signUpOwner = async (
   const userCredential = await createUserWithEmailAndPassword(auth, email, password);
   const user = userCredential.user;
 
-  const tenantId = `${slugify(restaurantName)}-${Math.random().toString(36).substring(2, 6)}`;
-
   // Determine localized settings
   const detected = detectDefaultCountryAndCurrency();
   const selectedCountry = countryInput || detected.country;
   const selectedCurrency = currencyInput || detected.currency;
   const selectedLocale = localeInput || detected.locale;
-  const symbol = getCurrencySymbol(selectedCurrency);
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
-  // 1. Create tenant document with null logo/cover and ownerUid
-  const tenantRef = doc(db, 'tenants', tenantId);
-  await setDoc(tenantRef, {
-    id: tenantId,
-    name: restaurantName,
-    restaurantName,
-    ownerUid: user.uid,
-    ownerEmail: email.trim().toLowerCase(),
-    ownerName: displayName.trim(),
-    logoUrl: null,
-    logo: null,
-    coverImageUrl: null,
-    coverImage: null,
-    planTier: 'starter',
-    status: 'pending_approval',
-    country: selectedCountry,
-    currency: selectedCurrency,
-    currencyCode: selectedCurrency,
-    currencySymbol: symbol,
-    locale: selectedLocale,
-    address: { street: '', city: '', zipCode: '' },
-    stripeCustomerId: '',
-    stripeSubscriptionId: '',
-    settings: {
-      currency: selectedCurrency,
-      currencySymbol: symbol,
-      locale: selectedLocale,
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-      taxPercent: 5,
-      serviceCharge: 0,
-      tableServiceEnabled: true,
-      qrOrderingEnabled: true,
-      language: 'en'
+  // Provision tenant, restaurant, application, and pending owner user record server-side via Admin SDK
+  const token = await user.getIdToken(true);
+  const registerRes = await fetch('/api/owner/register', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`
     },
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  });
-
-  // 2. Create corresponding restaurant document with pending_approval status
-  const restaurantRef = doc(db, 'restaurants', tenantId);
-  await setDoc(restaurantRef, {
-    id: tenantId,
-    tenantId,
-    name: restaurantName,
-    restaurantName,
-    ownerUid: user.uid,
-    ownerEmail: email.trim().toLowerCase(),
-    ownerName: displayName.trim(),
-    logoUrl: null,
-    logo: null,
-    coverImageUrl: null,
-    coverImage: null,
-    country: selectedCountry,
-    currency: selectedCurrency,
-    currencyCode: selectedCurrency,
-    currencySymbol: symbol,
-    locale: selectedLocale,
-    cuisine: [],
-    rating: 0,
-    reviewCount: 0,
-    priceRange: '$$',
-    status: 'pending_approval',
-    address: { street: '', city: '', zipCode: '' },
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  });
-
-  // 3. Create user profile in users/{uid} with pending_approval status
-  const userRef = doc(db, 'users', user.uid);
-  await setDoc(userRef, {
-    uid: user.uid,
-    email: email.trim().toLowerCase(),
-    fullName: displayName.trim(),
-    displayName: displayName.trim(),
-    tenantId,
-    role: 'owner' as TUserRole,
-    status: 'pending_approval',
-    branchId: '',
-    createdAt: new Date().toISOString()
-  });
-
-  // 4. Synchronize restaurant registration application document (safe write)
-  try {
-    const appRef = doc(db, 'restaurantApplications', tenantId);
-    await setDoc(appRef, {
-      id: tenantId,
-      tenantId,
-      restaurantName,
-      ownerUid: user.uid,
-      ownerEmail: email.trim().toLowerCase(),
-      ownerName: displayName.trim(),
+    body: JSON.stringify({
+      displayName: displayName.trim(),
+      restaurantName: restaurantName.trim(),
       country: selectedCountry,
       currency: selectedCurrency,
-      currencyCode: selectedCurrency,
-      currencySymbol: symbol,
       locale: selectedLocale,
-      status: 'pending_approval',
-      submittedAt: new Date().toISOString(),
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    });
-  } catch (appErr) {
-    console.warn('[AUTH signUpOwner] Note: restaurantApplications sync handled:', appErr);
+      timezone
+    })
+  });
+
+  const registerPayload = await registerRes.json().catch(() => ({} as Record<string, any>));
+  if (!registerRes.ok || !registerPayload?.tenantId) {
+    if (registerPayload?.code !== 'APPLICATION_ALREADY_EXISTS') {
+      try {
+        await user.delete();
+      } catch (cleanupErr) {
+        console.warn('[AUTH signUpOwner] Auth user cleanup note:', cleanupErr);
+      }
+    }
+    throw new Error(registerPayload?.error || 'Failed to register restaurant application.');
   }
 
-  // 5. Trigger asynchronous administrator notification (non-blocking)
+  const tenantId: string = registerPayload.tenantId;
+  const applicationId: string = registerPayload.applicationId || tenantId;
+
+  // Trigger asynchronous administrator notification (non-blocking)
   try {
-    const token = await user.getIdToken();
     fetch('/api/notify-admin-registration', {
       method: 'POST',
       headers: {
@@ -202,13 +117,8 @@ export const signUpOwner = async (
         'Authorization': `Bearer ${token}`
       },
       body: JSON.stringify({
-        applicationId: tenantId,
-        tenantId,
-        restaurantName,
-        ownerEmail: email.trim().toLowerCase(),
-        ownerName: displayName.trim(),
-        country: selectedCountry,
-        currency: selectedCurrency
+        applicationId,
+        tenantId
       })
     }).catch((err) => {
       console.warn('[AUTH signUpOwner] Admin notification dispatched (status handled):', err);
@@ -216,9 +126,6 @@ export const signUpOwner = async (
   } catch (notifErr) {
     console.warn('[AUTH signUpOwner] Failed to initiate admin notification fetch:', notifErr);
   }
-
-  // Note: Newly created restaurants start with ZERO mock/demo data.
-  // Tables, menus, inventory, staff, and strategies start completely empty.
 
   await user.getIdToken(true);
   return userCredential;

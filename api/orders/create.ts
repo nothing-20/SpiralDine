@@ -8,6 +8,7 @@ import {
 } from '../_lib/firebaseAdmin.js';
 import {
   handleAuthError,
+  isAccountStatusAllowed,
   requireAuthenticatedUser,
   VerifiedAuthContext,
   normalizeRole,
@@ -288,7 +289,11 @@ export default async function handler(
   // Guest QR diners authenticate via Firebase Anonymous Auth; allowAnonymous=true is intentional.
   let authUser: VerifiedAuthContext;
   try {
-    authUser = await requireAuthenticatedUser(req, { allowAnonymous: true }, authDeps);
+    authUser = await requireAuthenticatedUser(
+      req,
+      { allowAnonymous: true, checkRevoked: true, allowCachedRevocation: true },
+      authDeps
+    );
   } catch (authErr: unknown) {
     return handleAuthError(res, authErr);
   }
@@ -317,13 +322,16 @@ export default async function handler(
           null;
 
         const isSuperAdmin =
-          (authUser.isSuperAdmin && normalizedUserRole === 'super_admin') ||
-          normalizedUserRole === 'super_admin';
+          authUser.isSuperAdmin === true && normalizedUserRole === 'super_admin';
         const isTenantStaff = userTenantId === cleanTenantId || isSuperAdmin;
-        const isUserActive =
-          userData.status !== 'inactive' &&
-          userData.status !== 'disabled' &&
-          userData.status !== 'suspended';
+        const isUserActive = isAccountStatusAllowed(userData.status);
+
+        if (!isUserActive) {
+          return res.status(403).json({
+            error: 'Forbidden: User account is inactive, suspended, or pending verification.',
+            code: 'USER_INACTIVE',
+          });
+        }
 
         if (
           isTenantStaff &&
@@ -1101,12 +1109,72 @@ export default async function handler(
         .toUpperCase()}`;
 
     const seqNum = typeof body.orderSequence === 'number' ? body.orderSequence : 0;
-    const isAdditional = Boolean(body.isAdditionalOrder || seqNum > 1);
-    const primaryOrderId =
-      (typeof body.primaryOrderId === 'string' && body.primaryOrderId
+    const clientPrimaryOrderId =
+      typeof body.primaryOrderId === 'string' && body.primaryOrderId
         ? assertValidDocId(body.primaryOrderId, 'primaryOrderId')
-        : '') || targetOrderId;
-    const orderSequence = seqNum || (isAdditional ? 2 : 1);
+        : '';
+
+    // Server-authoritative dining session resolution: guarantee one single primaryOrderId & bill per session
+    let resolvedSessionPrimaryId = '';
+    let existingSessionOrderCount = 0;
+    const sessionDocRef = firestore
+      .collection('restaurants')
+      .doc(cleanTenantId)
+      .collection('diningSessions')
+      .doc(sessionId);
+
+    if (sessionId.startsWith('SES-')) {
+      try {
+        const [sessionDocSnap, existingOrdersSnap] = await Promise.all([
+          sessionDocRef.get(),
+          firestore
+            .collection('restaurants')
+            .doc(cleanTenantId)
+            .collection('orders')
+            .where('sessionId', '==', sessionId)
+            .get(),
+        ]);
+
+        const unpaidSessionOrders = existingOrdersSnap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }))
+          .filter((o) => {
+            const st = String(o.status || '').toUpperCase();
+            return st !== 'CANCELLED' && o.paymentStatus !== 'paid' && o.id !== targetOrderId;
+          })
+          .sort((a, b) => {
+            const seqA = Number(a.orderSequence || 1);
+            const seqB = Number(b.orderSequence || 1);
+            if (seqA !== seqB) return seqA - seqB;
+            return String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+          });
+
+        existingSessionOrderCount = unpaidSessionOrders.length;
+        if (unpaidSessionOrders.length > 0) {
+          const earliest = unpaidSessionOrders[0];
+          resolvedSessionPrimaryId = String(
+            earliest.primaryOrderId || earliest.orderId || earliest.id || ''
+          );
+        } else if (sessionDocSnap.exists) {
+          const sessData = sessionDocSnap.data() as Record<string, unknown> | undefined;
+          const sessPrimary = typeof sessData?.primaryOrderId === 'string' ? sessData.primaryOrderId : '';
+          if (sessPrimary && sessData?.status !== 'closed' && sessData?.paymentStatus !== 'paid') {
+            resolvedSessionPrimaryId = sessPrimary;
+          }
+        }
+      } catch (sessionLookupErr) {
+        console.warn('[api/orders/create] Session lookup warning:', sessionLookupErr);
+      }
+    }
+
+    const isAdditional = Boolean(
+      existingSessionOrderCount > 0 || body.isAdditionalOrder || seqNum > 1
+    );
+    const primaryOrderId =
+      resolvedSessionPrimaryId || clientPrimaryOrderId || targetOrderId;
+    const orderSequence =
+      existingSessionOrderCount > 0
+        ? Math.max(seqNum, existingSessionOrderCount + 1)
+        : seqNum || (isAdditional ? 2 : 1);
     const nowIso = new Date().toISOString();
 
     const cleanCouponCode = hasCouponCode ? String(body.couponCode).trim().toUpperCase() : undefined;
@@ -1270,11 +1338,6 @@ export default async function handler(
 
     // 8b. Update Dining Session document
     try {
-      const sessionDocRef = firestore
-        .collection('restaurants')
-        .doc(cleanTenantId)
-        .collection('diningSessions')
-        .doc(sessionId);
       await sessionDocRef.set(
         {
           sessionId,

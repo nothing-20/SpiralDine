@@ -954,12 +954,16 @@ export const CustomerMenu: React.FC = () => {
 
       await syncDiningSessionToFirestore(currentSession);
 
-      const isAdditional = activeOrders.length > 0;
-      const orderSequence = activeOrders.length + 1;
+      const isAdditional = activeOrders.length > 0 || Boolean(currentSession.primaryOrderId);
+      const orderSequence = activeOrders.length > 0
+        ? activeOrders.length + 1
+        : (currentSession.activeOrderIds?.length ? currentSession.activeOrderIds.length + 1 : 1);
       const orderId = generateUniqueOrderId();
-      const primaryOrderId = isAdditional
-        ? ((activeOrders[0] as any)?.primaryOrderId || activeOrders[0]?.orderId)
-        : orderId;
+      const primaryOrderId =
+        (activeOrders[0] as any)?.primaryOrderId ||
+        activeOrders[0]?.orderId ||
+        currentSession.primaryOrderId ||
+        orderId;
 
       const validatedResult = await orderService.createValidatedOrder({
         tenantId,

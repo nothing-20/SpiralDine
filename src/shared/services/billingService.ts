@@ -13,10 +13,68 @@ import {
   limit,
   Unsubscribe
 } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { db, auth } from '../firebase/config';
 import { IOrder, IBill, IShiftReport, IPaymentBreakdown, TPaymentStatus, ICoverSplit, TSplitType } from '../domain/index';
 import { logEvent } from './eventEngine';
 import { tableService } from './tableService';
+
+async function persistBillSplitWithFallback(
+  tenantId: string,
+  billIdOrOrderId: string,
+  splitType: TSplitType | 'CLEAR',
+  payload: Record<string, any>,
+  splits?: ICoverSplit[]
+): Promise<Partial<IBill>> {
+  const billId = billingService.getCanonicalBillId(billIdOrOrderId);
+  const orderId = billId.replace(/^BILL-/i, '');
+  const billRef = doc(db, 'restaurants', tenantId, 'bills', billId);
+  try {
+    await updateDoc(billRef, payload);
+    return payload;
+  } catch (err: any) {
+    const code = String(err?.code || '').toLowerCase();
+    const msg = String(err?.message || '').toLowerCase();
+    const shouldFallbackToServer =
+      code.includes('permission-denied') ||
+      code.includes('not-found') ||
+      msg.includes('permission') ||
+      msg.includes('not found') ||
+      msg.includes('no document to update');
+    if (!shouldFallbackToServer || typeof window === 'undefined' || typeof fetch === 'undefined') {
+      throw err;
+    }
+    const idToken = await auth.currentUser?.getIdToken().catch(() => null);
+    if (!idToken) throw err;
+    const resp = await fetch('/api/payments/create-order?action=split-bill', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`
+      },
+      body: JSON.stringify({
+        action: 'split-bill',
+        tenantId,
+        orderId,
+        billId,
+        splitType,
+        ...(splits ? { splits } : {})
+      })
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok || !json?.success) {
+      const apiErr: any = new Error(json?.error || err?.message || 'Split failed');
+      apiErr.code = resp.status === 403 ? 'permission-denied' : err?.code;
+      throw apiErr;
+    }
+    return {
+      isSplit: json.isSplit ?? payload.isSplit,
+      splitType: json.splitType ?? payload.splitType,
+      splits: json.splits ?? payload.splits,
+      remainingAmountCents: json.remainingAmountCents ?? payload.remainingAmountCents,
+      updatedAt: json.updatedAt ?? payload.updatedAt
+    };
+  }
+}
 
 export interface ISettlePaymentParams {
   method: 'cash' | 'upi' | 'card' | 'wallet' | 'mixed';
@@ -945,8 +1003,6 @@ export const billingService = {
     splits: ICoverSplit[],
     totalBillCents: number
   ): Promise<Partial<IBill>> => {
-    const billId = billingService.getCanonicalBillId(billIdOrOrderId);
-    const billRef = doc(db, 'restaurants', tenantId, 'bills', billId);
     const nowIso = new Date().toISOString();
     const payload: Partial<IBill> = {
       isSplit: true,
@@ -955,8 +1011,7 @@ export const billingService = {
       remainingAmountCents: Math.max(0, Math.round(totalBillCents)),
       updatedAt: nowIso
     };
-    await updateDoc(billRef, payload);
-    return payload;
+    return persistBillSplitWithFallback(tenantId, billIdOrOrderId, splitType, payload, splits);
   },
 
   /**
@@ -967,8 +1022,6 @@ export const billingService = {
     billIdOrOrderId: string,
     totalBillCents: number
   ): Promise<Partial<IBill>> => {
-    const billId = billingService.getCanonicalBillId(billIdOrOrderId);
-    const billRef = doc(db, 'restaurants', tenantId, 'bills', billId);
     const nowIso = new Date().toISOString();
     const payload: Record<string, any> = {
       isSplit: false,
@@ -977,8 +1030,7 @@ export const billingService = {
       remainingAmountCents: Math.max(0, Math.round(totalBillCents)),
       updatedAt: nowIso
     };
-    await updateDoc(billRef, payload);
-    return payload;
+    return persistBillSplitWithFallback(tenantId, billIdOrOrderId, 'CLEAR', payload);
   },
 
   /**

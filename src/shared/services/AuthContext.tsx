@@ -5,7 +5,7 @@ import { auth, db } from '../firebase/config';
 import { authService } from './authService';
 import { TUserRole, IUser, TAuthStatus } from '../types';
 import { getDashboardRoute } from '../utils/navigation';
-import { resolveAuthenticatedUser } from './roleResolver';
+import { normalizeAccountStatus, resolveAuthenticatedUser } from './roleResolver';
 
 export interface IAuthContextType {
   user: IUser | null;
@@ -113,13 +113,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               try {
                 if (userDoc.exists() && (userDoc.data().role || isCustomerProfile)) {
                   const data = userDoc.data();
-                  let roleCandidate = data.role || (isCustomerProfile ? 'customer' : null);
-                  try {
-                    const tokenResult = await fUser.getIdTokenResult();
-                    if (tokenResult?.claims?.role === 'super_admin' || tokenResult?.claims?.role === 'super-admin' || tokenResult?.claims?.super_admin === true) {
-                      roleCandidate = 'super_admin';
-                    }
-                  } catch (_e) {}
+                  const roleCandidate = data.role || (isCustomerProfile ? 'customer' : null);
                   const resolvedRole = (roleCandidate === 'super-admin' ? 'super_admin' : roleCandidate) as TUserRole;
                   const resolvedUser: IUser = {
                     uid: fUser.uid,
@@ -127,7 +121,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     displayName: data.fullName || data.displayName || fUser.displayName || (resolvedRole === 'customer' ? 'Customer' : 'User'),
                     tenantId: data.tenantId || '',
                     role: resolvedRole,
-                    status: (['inactive', 'pending_approval', 'rejected', 'more_info_required'].includes(data.status) ? data.status : 'active') as any,
+                    status: normalizeAccountStatus(data.status),
                     phoneNumber: data.phoneNumber || data.phone || '',
                     createdAt: data.createdAt || fUser.metadata.creationTime || new Date().toISOString()
                   };
@@ -155,7 +149,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                       displayName: profile.displayName,
                       tenantId: profile.tenantId,
                       role: resolvedRole,
-                      status: (['inactive', 'pending_approval', 'rejected', 'more_info_required'].includes(profile.status as string) ? (profile.status as any) : 'active'),
+                      status: normalizeAccountStatus(profile.status),
                       phoneNumber: profile.phoneNumber || '',
                       createdAt: profile.createdAt
                     };

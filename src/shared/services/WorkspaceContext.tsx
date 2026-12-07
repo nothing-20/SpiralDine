@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useAuth } from './AuthContext';
-import { doc, getDoc, collection, query, where, getDocs, setDoc } from 'firebase/firestore';
+import { doc, getDoc, collection, query, where, getDocs } from 'firebase/firestore';
 import { auth, db } from '../firebase/config';
 import { signOut } from 'firebase/auth';
 import toast from 'react-hot-toast';
@@ -210,68 +210,36 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       }
 
-      // Self-heal missing restaurant document for authenticated active owner
-      if (!tenantData && isOwner && !['pending_approval', 'rejected', 'more_info_required'].includes(userData.status)) {
-        tenantId = tenantId || `restaurant-${user.uid.slice(0, 8)}`;
-        tenantData = {
-          id: tenantId,
-          name: userData.restaurantName || userData.displayName || user.displayName || 'My Restaurant',
-          ownerUid: user.uid,
-          status: 'active',
-          planTier: 'starter',
-          subscriptionStatus: 'active',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        };
-        try {
-          await setDoc(doc(db, 'tenants', tenantId), tenantData, { merge: true });
-          await setDoc(doc(db, 'restaurants', tenantId), tenantData, { merge: true });
-          await setDoc(doc(db, 'users', user.uid), { tenantId }, { merge: true });
-        } catch (e) {
-          console.warn('[Workspace] Self-healing tenant doc write failed, using in-memory state:', e);
-        }
-      }
-
       const tenantFound = Boolean(tenantData);
-      const tenantActive = tenantData ? (tenantData.status === 'active' || !tenantData.status) : false;
+      const tenantActive = tenantData ? (!tenantData.status || tenantData.status === 'active' || tenantData.status === 'approved') : false;
 
       console.info('[WorkspaceValidation] Tenant lookup', {
         found: tenantFound,
         active: tenantActive
       });
 
+      // Fail closed if tenant document is missing — never self-create or synthesize active tenants client-side.
+      // Tenant activation and owner provisioning occur only through verified server/admin workflows.
       if (!tenantData) {
-        if (isOwner) {
-          tenantId = tenantId || `restaurant-${user.uid.slice(0, 8)}`;
-          tenantData = {
-            id: tenantId,
-            name: userData.restaurantName || userData.displayName || 'My Restaurant',
-            status: 'active',
-            subscriptionStatus: 'active'
-          };
-        } else {
-          console.info('[WorkspaceValidation] Result', { allowed: false, reason: 'TENANT_MISSING' });
-          setValidationError('workspace-unavailable');
-          setIsLoading(false);
-          return;
-        }
+        console.info('[WorkspaceValidation] Result', { allowed: false, reason: 'TENANT_MISSING' });
+        setValidationError('workspace-unavailable');
+        setIsLoading(false);
+        return;
       }
 
-      // Validate Tenant Status (owners are never locked out with 'tenant-suspended', but pending applications must be blocked)
+      // Validate Tenant Status for all roles including owners (blocks pending, rejected, suspended, or disabled tenants)
       const isTenantStatusActive = !tenantData.status || tenantData.status === 'active' || tenantData.status === 'approved';
       if (!isTenantStatusActive) {
-        if (['pending_approval', 'rejected', 'more_info_required'].includes(tenantData.status)) {
+        if (['pending_approval', 'pending_review', 'rejected', 'more_info_required'].includes(tenantData.status)) {
           console.info('[WorkspaceValidation] Result', { allowed: false, reason: 'APPLICATION_PENDING', status: tenantData.status });
           setValidationError('application-pending');
           setIsLoading(false);
           return;
         }
-        if (!isOwner) {
-          console.info('[WorkspaceValidation] Result', { allowed: false, reason: 'TENANT_DISABLED' });
-          setValidationError('tenant-suspended');
-          setIsLoading(false);
-          return;
-        }
+        console.info('[WorkspaceValidation] Result', { allowed: false, reason: 'TENANT_DISABLED', status: tenantData.status });
+        setValidationError('tenant-suspended');
+        setIsLoading(false);
+        return;
       }
 
       // Step 5: Validate Subscription
@@ -351,13 +319,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               branchId = primaryBranchDoc.id;
               branchFound = true;
               branchActive = true;
-
-              // Self-heal: persist canonical branchId to users/{uid} if missing or was 'main'
-              if (user.uid && userData.branchId !== branchId) {
-                try {
-                  await setDoc(doc(db, 'users', user.uid), { branchId }, { merge: true });
-                } catch (_e) {}
-              }
             } else {
               // Restaurant has branches configured, but ALL are explicitly disabled
               branchFound = true;
@@ -378,13 +339,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               status: 'active'
             };
             branchId = 'main';
-
-            // Self-heal: reset any stale mock or invalid branchId to 'main'
-            if (user.uid && userData.branchId && userData.branchId !== 'main') {
-              try {
-                await setDoc(doc(db, 'users', user.uid), { branchId: 'main' }, { merge: true });
-              } catch (_e) {}
-            }
           }
         } catch (err) {
           console.warn('[WorkspaceValidation] Error querying restaurant branches subcollection:', err);

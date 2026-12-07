@@ -1,31 +1,87 @@
 package com.spiraldine.kitchen.ui.kds
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Notes
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.spiraldine.kitchen.data.local.KitchenOrderEntity
 import com.spiraldine.kitchen.data.local.KitchenOrderItemEntity
 import com.spiraldine.kitchen.data.model.KdsOrderWithItems
-import com.spiraldine.kitchen.theme.*
+import com.spiraldine.kitchen.data.model.KitchenEmployee
+import com.spiraldine.kitchen.data.model.OrderOperationalMeta
+import com.spiraldine.kitchen.theme.BorderLight
+import com.spiraldine.kitchen.theme.CreamBeige
+import com.spiraldine.kitchen.theme.CreamSoftPill
+import com.spiraldine.kitchen.theme.ErrorRed
+import com.spiraldine.kitchen.theme.ErrorRedLight
+import com.spiraldine.kitchen.theme.ForestGreen
+import com.spiraldine.kitchen.theme.ForestGreenLight
+import com.spiraldine.kitchen.theme.InfoBlue
+import com.spiraldine.kitchen.theme.InfoBlueLight
+import com.spiraldine.kitchen.theme.SuccessGreen
+import com.spiraldine.kitchen.theme.SuccessGreenLight
+import com.spiraldine.kitchen.theme.SurfaceWhite
+import com.spiraldine.kitchen.theme.TerracottaOrange
+import com.spiraldine.kitchen.theme.TerracottaOrangeLight
+import com.spiraldine.kitchen.theme.TextMuted
+import com.spiraldine.kitchen.theme.TextPrimary
+import com.spiraldine.kitchen.theme.TextSecondary
+import com.spiraldine.kitchen.theme.WarmCreamBackground
+import com.spiraldine.kitchen.theme.WarningAmber
+import com.spiraldine.kitchen.theme.WarningAmberLight
 import com.spiraldine.kitchen.ui.components.VegNonVegIndicator
 import com.spiraldine.kitchen.ui.components.getStationColor
 import com.spiraldine.kitchen.ui.util.KitchenTimerUtils
-import com.spiraldine.kitchen.ui.util.OrderUrgency
 
 @Composable
 fun OrderDetailsDialog(
@@ -34,16 +90,29 @@ fun OrderDetailsDialog(
     onUpdateItemStatus: (orderId: String, orderItemId: String, newStatus: String, expectedCurrentStatus: String?) -> Unit = { _, _, _, _ -> },
     onBulkUpdateStatus: (orderId: String, itemIds: List<String>, newStatus: String) -> Unit = { _, _, _ -> },
     onReprintKot: (orderId: String, station: String, reason: String?) -> Unit = { _, _, _ -> },
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    orderMeta: OrderOperationalMeta? = null,
+    employees: List<KitchenEmployee> = emptyList(),
+    currentChefName: String = "Chef",
+    currentChefId: String = "",
+    onAssignChef: (orderId: String, chefId: String?, chefName: String?) -> Unit = { _, _, _ -> },
+    onPauseOrder: (orderId: String, reason: String) -> Unit = { _, _ -> },
+    onResumeOrder: (orderId: String) -> Unit = {},
+    onRecallOrder: (orderId: String, reason: String) -> Unit = { _, _ -> },
+    onUpdatePriority: (orderId: String, priority: String) -> Unit = { _, _ -> },
+    onUpdateNotes: (orderId: String, notes: String) -> Unit = { _, _ -> }
 ) {
     val order = orderWithItems.order
     val items = orderWithItems.items
     val elapsedMinutes = KitchenTimerUtils.getElapsedMinutes(order.serverCreatedAt, currentTimeMs)
-    val urgency = KitchenTimerUtils.getUrgencyLevel(order.status, order.priority, elapsedMinutes)
-    val formattedDuration = KitchenTimerUtils.formatElapsedDuration(order.serverCreatedAt, currentTimeMs)
-    val orderTime = KitchenTimerUtils.formatOrderTime(order.serverCreatedAt)
+    val isPaused = (orderMeta?.rawStatus ?: order.status).equals("PAUSED", ignoreCase = true)
+    val isReadyOrDone = (orderMeta?.rawStatus ?: order.status).uppercase() in setOf("READY", "COMPLETED", "SERVED", "DELIVERED")
 
     var showReprintDialog by remember { mutableStateOf(false) }
+    var showChefPicker by remember { mutableStateOf(false) }
+    var showPauseDialog by remember { mutableStateOf(false) }
+    var showRecallDialog by remember { mutableStateOf(false) }
+    var showNotesDialog by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -51,158 +120,153 @@ fun OrderDetailsDialog(
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .fillMaxHeight(0.90f),
+                .fillMaxWidth(0.95f)
+                .fillMaxHeight(0.9f),
             shape = RoundedCornerShape(20.dp),
-            color = KitchenDarkSurface,
-            border = BorderStroke(1.dp, KitchenBorder)
+            color = WarmCreamBackground,
+            border = BorderStroke(1.dp, BorderLight)
         ) {
-            Column(modifier = Modifier.padding(24.dp)) {
-                // Header: Table, Order ID, Close Button
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+            ) {
+                // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            color = KitchenOrange,
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = order.tableNumber.uppercase(),
-                                color = SurfaceWhite,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
+                    Column(modifier = Modifier.weight(1f)) {
+                        val tableTitle = when {
+                            !order.tableName.isNullOrBlank() -> order.tableName!!
+                            order.tableNumber.isNotBlank() && !order.tableNumber.equals("Takeout", ignoreCase = true) ->
+                                "Table ${order.tableNumber.removePrefix("Table ").removePrefix("T-")}"
+                            else -> order.orderType.replace("_", " ")
                         }
+                        Text(
+                            text = "$tableTitle • #${order.orderId.takeLast(6).uppercase()}",
+                            fontSize = 20.sp,
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "Placed ${KitchenTimerUtils.formatOrderTime(order.serverCreatedAt)} • ${elapsedMinutes}m elapsed • ${order.orderType.uppercase()}",
+                            fontSize = 12.sp,
+                            color = TextSecondary
+                        )
+                    }
 
-                        Spacer(modifier = Modifier.width(12.dp))
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TextPrimary)
+                    }
+                }
 
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "Order #${order.orderId}",
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TextLight
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Surface(
-                                    color = KitchenDarkCard,
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text(
-                                        text = "v${order.orderVersion}",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TextMuted,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Operational Status / Priority / Chef Chips
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MetaInfoPill(
+                        label = "STATUS",
+                        value = if (isPaused) "ON HOLD" else order.status.replace("_", " "),
+                        color = if (isPaused) WarningAmber else ForestGreen
+                    )
+
+                    val activePriority = orderMeta?.priority ?: order.priority
+                    MetaInfoPill(
+                        label = "PRIORITY (TAP)",
+                        value = activePriority.uppercase().ifBlank { "NORMAL" },
+                        color = if (activePriority.equals("normal", true)) TextSecondary else TerracottaOrange,
+                        onClick = {
+                            val next = when (activePriority.lowercase()) {
+                                "normal" -> "high"
+                                "high" -> "critical"
+                                else -> "normal"
                             }
+                            onUpdatePriority(order.orderId, next)
+                        }
+                    )
+
+                    MetaInfoPill(
+                        label = "CHEF (TAP)",
+                        value = orderMeta?.assignedChefName ?: "Unassigned",
+                        color = ForestGreen,
+                        onClick = { showChefPicker = true }
+                    )
+
+                    MetaInfoPill(
+                        label = "NOTES (TAP)",
+                        value = if ((orderMeta?.kitchenNotes ?: order.kitchenNotes).isNullOrBlank()) "Add Note" else "Edit Note",
+                        color = InfoBlue,
+                        onClick = { showNotesDialog = true }
+                    )
+                }
+
+                val activeNotes = orderMeta?.kitchenNotes ?: order.kitchenNotes
+                if (!activeNotes.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        color = WarningAmberLight,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Notes, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Placed at $orderTime • $formattedDuration elapsed",
+                                text = "Instructions: $activeNotes",
                                 fontSize = 12.sp,
-                                color = TextMuted
+                                fontWeight = FontWeight.Medium,
+                                color = TextPrimary
                             )
                         }
                     }
+                }
 
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(36.dp)
+                if (isPaused && !orderMeta?.pauseReason.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        color = WarningAmberLight,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = TextLight
+                        Text(
+                            text = "On Hold: ${orderMeta.pauseReason}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = WarningAmber,
+                            modifier = Modifier.padding(10.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider(color = KitchenBorder)
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Order Meta Stats Bar
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    MetaInfoPill(
-                        label = "Order Status",
-                        value = order.status.replace("_", " "),
-                        color = when (order.status) {
-                            "READY" -> SuccessGreen
-                            "PREPARING" -> WarningAmber
-                            "NEW" -> InfoBlue
-                            else -> TextLight
-                        }
-                    )
-                    MetaInfoPill(
-                        label = "Customer Type",
-                        value = order.orderType.replace("_", " ").uppercase(),
-                        color = TextLight
-                    )
-                    MetaInfoPill(
-                        label = "Customer",
-                        value = order.customerName,
-                        color = TextLight
-                    )
-                    MetaInfoPill(
-                        label = "Priority",
-                        value = order.priority.uppercase(),
-                        color = if (urgency == OrderUrgency.CRITICAL) ErrorRed else TextLight
-                    )
-                }
-
-                if (!order.kitchenNotes.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Surface(
-                        color = KitchenDarkCard,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Notes, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "Chef Instructions: ${order.kitchenNotes}",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = WarningAmber
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Items List Header
                 Text(
-                    text = "Dishes in Order (${items.size})",
-                    fontSize = 15.sp,
+                    text = "Dishes in Ticket (${items.size})",
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = TextLight,
+                    color = TextPrimary,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
 
-                // Items Lazy Column
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
-                    items(
-                        items = items,
-                        key = { it.orderItemId }
-                    ) { item ->
+                    items(items = items, key = { it.orderItemId }) { item ->
                         DetailedOrderItemCard(
                             item = item,
                             onUpdateItemStatus = onUpdateItemStatus
@@ -210,89 +274,95 @@ fun OrderDetailsDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider(color = KitchenBorder)
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+                HorizontalDivider(color = BorderLight)
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Phase 5 Active Kitchen Operations Toolbar
-                Surface(
-                    color = KitchenDarkCard,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, KitchenBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                // Mobile-Friendly Action Bar
+                val unstartedItemIds = items.filter { it.status == "NOT_STARTED" || it.status == "NEW" }.map { it.orderItemId }
+                val unreadyItemIds = items.filter { it.status != "READY" && it.status != "SERVED" && it.status != "CANCELLED" }.map { it.orderItemId }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Left: Cook Delay Buttons
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Default.Schedule, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
-                            Text("Cook Delay:", fontSize = 12.sp, color = TextMuted, fontWeight = FontWeight.Medium)
-                            listOf(5, 10, 15).forEach { mins ->
-                                Surface(
-                                    color = KitchenDarkSurface,
-                                    shape = RoundedCornerShape(6.dp),
-                                    border = BorderStroke(1.dp, KitchenBorder),
-                                    modifier = Modifier.padding(horizontal = 2.dp)
-                                ) {
-                                    Text(
-                                        text = "+${mins}m",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = WarningAmber,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
+                        if (isPaused) {
+                            Button(
+                                onClick = { onResumeOrder(order.orderId) },
+                                colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Resume Ticket", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
-                        }
-
-                        // Right: Order Bulk Action Buttons
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            val unstartedItemIds = items.filter { it.status == "NOT_STARTED" || it.status == "NEW" }.map { it.orderItemId }
-                            val unreadyItemIds = items.filter { it.status != "READY" && it.status != "SERVED" && it.status != "CANCELLED" }.map { it.orderItemId }
-
+                        } else if (isReadyOrDone) {
+                            Button(
+                                onClick = { showRecallDialog = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = WarningAmber),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Replay, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Recall Ticket", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
+                        } else {
                             if (unstartedItemIds.isNotEmpty()) {
                                 Button(
                                     onClick = { onBulkUpdateStatus(order.orderId, unstartedItemIds, "PREPARING") },
-                                    colors = ButtonDefaults.buttonColors(containerColor = KitchenOrange),
-                                    shape = RoundedCornerShape(8.dp)
+                                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Start All Items (${unstartedItemIds.size})", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Start (${unstartedItemIds.size})", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 }
                             }
-
                             if (unreadyItemIds.isNotEmpty()) {
                                 Button(
                                     onClick = { onBulkUpdateStatus(order.orderId, unreadyItemIds, "READY") },
                                     colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Default.Check, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Mark All Ready", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Mark Ready", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 }
                             }
+                        }
+                    }
 
-                            // Reprint KOT Button
-                            Button(
-                                onClick = { showReprintDialog = true },
-                                colors = ButtonDefaults.buttonColors(containerColor = KitchenDarkSurface),
-                                border = BorderStroke(1.dp, KitchenBorder),
-                                shape = RoundedCornerShape(8.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (!isPaused && !isReadyOrDone) {
+                            OutlinedButton(
+                                onClick = { showPauseDialog = true },
+                                border = BorderStroke(1.dp, WarningAmber),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Default.Print, contentDescription = "Reprint KOT", tint = InfoBlue, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Reprint", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = InfoBlue)
+                                Icon(Icons.Default.Pause, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Put On Hold", color = WarningAmber, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }
+                        }
+
+                        OutlinedButton(
+                            onClick = { showReprintDialog = true },
+                            border = BorderStroke(1.dp, BorderLight),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Print, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Reprint KOT", color = ForestGreen, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
                     }
                 }
@@ -311,6 +381,174 @@ fun OrderDetailsDialog(
             onDismiss = { showReprintDialog = false }
         )
     }
+
+    if (showChefPicker) {
+        AlertDialog(
+            onDismissRequest = { showChefPicker = false },
+            containerColor = SurfaceWhite,
+            title = { Text("Assign Kitchen Chef", fontWeight = FontWeight.Bold, color = TextPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        onClick = {
+                            onAssignChef(order.orderId, currentChefId.ifBlank { null }, currentChefName)
+                            showChefPicker = false
+                        },
+                        color = ForestGreenLight,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Person, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Assign to Me ($currentChefName)", fontWeight = FontWeight.Bold, color = ForestGreen)
+                        }
+                    }
+                    employees.filter { !it.name.equals(currentChefName, ignoreCase = true) }.forEach { emp ->
+                        Surface(
+                            onClick = {
+                                onAssignChef(order.orderId, emp.id, emp.name)
+                                showChefPicker = false
+                            },
+                            color = CreamBeige,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(emp.name, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                                Text(emp.role, fontSize = 11.sp, color = TextSecondary)
+                            }
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            onAssignChef(order.orderId, null, null)
+                            showChefPicker = false
+                        },
+                        modifier = Modifier.align(Alignment.End)
+                    ) {
+                        Text("Unassign Chef", color = ErrorRed)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showChefPicker = false }) { Text("Close") }
+            }
+        )
+    }
+
+    if (showPauseDialog) {
+        var reason by remember { mutableStateOf("Waiting for dish prep") }
+        AlertDialog(
+            onDismissRequest = { showPauseDialog = false },
+            containerColor = SurfaceWhite,
+            title = { Text("Put Ticket On Hold", fontWeight = FontWeight.Bold, color = TextPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = reason,
+                        onValueChange = { reason = it },
+                        label = { Text("Hold Reason") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Guest requested later", "Ingredient prep").forEach { preset ->
+                            Surface(
+                                onClick = { reason = preset },
+                                color = CreamSoftPill,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(preset, fontSize = 11.sp, color = TextPrimary, modifier = Modifier.padding(8.dp))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onPauseOrder(order.orderId, reason)
+                        showPauseDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = WarningAmber)
+                ) {
+                    Text("Put On Hold", color = SurfaceWhite)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPauseDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showRecallDialog) {
+        var recallReason by remember { mutableStateOf("Remake / Reheat requested") }
+        AlertDialog(
+            onDismissRequest = { showRecallDialog = false },
+            containerColor = SurfaceWhite,
+            title = { Text("Recall Ticket to Kitchen", fontWeight = FontWeight.Bold, color = TextPrimary) },
+            text = {
+                OutlinedTextField(
+                    value = recallReason,
+                    onValueChange = { recallReason = it },
+                    label = { Text("Recall Reason") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onRecallOrder(order.orderId, recallReason)
+                        showRecallDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
+                ) {
+                    Text("Recall Order", color = SurfaceWhite)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRecallDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showNotesDialog) {
+        var editedNote by remember { mutableStateOf(orderMeta?.kitchenNotes ?: order.kitchenNotes ?: "") }
+        AlertDialog(
+            onDismissRequest = { showNotesDialog = false },
+            containerColor = SurfaceWhite,
+            title = { Text("Kitchen Instructions", fontWeight = FontWeight.Bold, color = TextPrimary) },
+            text = {
+                OutlinedTextField(
+                    value = editedNote,
+                    onValueChange = { editedNote = it },
+                    label = { Text("Special instructions / allergies") },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateNotes(order.orderId, editedNote)
+                        showNotesDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
+                ) {
+                    Text("Save Notes", color = SurfaceWhite)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNotesDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -325,19 +563,19 @@ fun DetailedOrderItemCard(
         "PREPARING" -> WarningAmber
         "SERVED" -> TextMuted
         "CANCELLED" -> ErrorRed
-        else -> TextLight
+        else -> ForestGreen
     }
 
     Surface(
-        color = KitchenDarkCard,
+        color = SurfaceWhite,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, KitchenBorder),
+        border = BorderStroke(1.dp, BorderLight),
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -346,139 +584,86 @@ fun DetailedOrderItemCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 VegNonVegIndicator(isVeg = item.isVeg)
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
                 Surface(
-                    color = KitchenDarkSurface,
+                    color = CreamBeige,
                     shape = RoundedCornerShape(6.dp)
                 ) {
                     Text(
                         text = "${item.count}x",
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = KitchenOrange,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column {
-                    Text(
-                        text = item.name,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextLight
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (!item.course.isNullOrBlank()) {
-                            Text(
-                                text = item.course ?: "",
-                                fontSize = 11.sp,
-                                color = TextMuted
-                            )
-                        }
-                        if (item.prepTimeMinutes > 0) {
-                            Text(
-                                text = "• ~${item.prepTimeMinutes}m prep",
-                                fontSize = 11.sp,
-                                color = TextMuted
-                            )
-                        }
-                    }
-                    if (!item.notes.isNullOrBlank()) {
-                        Text(
-                            text = "Special: ${item.notes}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = WarningAmber
-                        )
-                    }
-                }
-            }
-
-            // Right: Station + Status
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    color = stationColor.copy(alpha = 0.15f),
-                    shape = RoundedCornerShape(6.dp)
-                ) {
-                    Text(
-                        text = item.station,
-                        color = stationColor,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
+                        color = ForestGreen,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
 
                 Spacer(modifier = Modifier.width(10.dp))
 
-                Surface(
-                    color = itemStatusColor.copy(alpha = 0.15f),
-                    shape = RoundedCornerShape(6.dp)
-                ) {
+                Column {
                     Text(
-                        text = item.status,
-                        color = itemStatusColor,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        text = item.name,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (item.status == "SERVED" || item.status == "CANCELLED") TextMuted else TextPrimary
                     )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = item.station.replace("_", " "),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = stationColor
+                        )
+                        if (!item.notes.isNullOrBlank()) {
+                            Text(
+                                text = "• ${item.notes}",
+                                fontSize = 11.sp,
+                                color = WarningAmber
+                            )
+                        }
+                    }
                 }
+            }
 
-                Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
-                // Phase 5 Chef Action Buttons
-                when (item.status) {
-                    "NOT_STARTED", "NEW" -> {
-                        Button(
-                            onClick = { onUpdateItemStatus(item.orderId, item.orderItemId, "PREPARING", item.status) },
-                            colors = ButtonDefaults.buttonColors(containerColor = KitchenOrange),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                            shape = RoundedCornerShape(6.dp),
-                            modifier = Modifier.height(30.dp)
-                        ) {
-                            Text("▶ Start", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite)
-                        }
+            when (item.status) {
+                "NOT_STARTED", "NEW" -> {
+                    Button(
+                        onClick = { onUpdateItemStatus(item.orderId, item.orderItemId, "PREPARING", item.status) },
+                        colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("Start", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite)
                     }
-                    "PREPARING" -> {
-                        Button(
-                            onClick = { onUpdateItemStatus(item.orderId, item.orderItemId, "READY", item.status) },
-                            colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                            shape = RoundedCornerShape(6.dp),
-                            modifier = Modifier.height(30.dp)
-                        ) {
-                            Text("✓ Ready", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite)
-                        }
+                }
+                "PREPARING", "COOKING" -> {
+                    Button(
+                        onClick = { onUpdateItemStatus(item.orderId, item.orderItemId, "READY", item.status) },
+                        colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("Done", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite)
                     }
-                    "READY" -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Button(
-                                onClick = { onUpdateItemStatus(item.orderId, item.orderItemId, "SERVED", item.status) },
-                                colors = ButtonDefaults.buttonColors(containerColor = KitchenDarkSurface),
-                                border = BorderStroke(1.dp, SuccessGreen),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                shape = RoundedCornerShape(6.dp),
-                                modifier = Modifier.height(30.dp)
-                            ) {
-                                Text("Serve", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SuccessGreen)
-                            }
-                            OutlinedButton(
-                                onClick = { onUpdateItemStatus(item.orderId, item.orderItemId, "PREPARING", item.status) },
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = WarningAmber),
-                                border = BorderStroke(1.dp, WarningAmber),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                shape = RoundedCornerShape(6.dp),
-                                modifier = Modifier.height(30.dp)
-                            ) {
-                                Text("Remake", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
+                }
+                else -> {
+                    Surface(
+                        color = itemStatusColor.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = item.status,
+                            color = itemStatusColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
                     }
                 }
             }
@@ -490,94 +675,66 @@ fun DetailedOrderItemCard(
 fun MetaInfoPill(
     label: String,
     value: String,
-    color: androidx.compose.ui.graphics.Color
+    color: Color,
+    onClick: (() -> Unit)? = null
 ) {
     Surface(
-        color = KitchenDarkCard,
-        shape = RoundedCornerShape(8.dp)
+        color = SurfaceWhite,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, BorderLight),
+        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-            Text(label.uppercase(), fontSize = 10.sp, color = TextMuted, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(value, fontSize = 12.sp, color = color, fontWeight = FontWeight.Bold)
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+            Text(text = label, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TextMuted)
+            Text(text = value, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color)
         }
     }
 }
 
 @Composable
 fun ReprintStationDialog(
-    order: com.spiraldine.kitchen.data.local.KitchenOrderEntity,
+    order: KitchenOrderEntity,
     availableStations: List<String>,
     onConfirm: (station: String, reason: String?) -> Unit,
     onDismiss: () -> Unit
 ) {
     val canonicalStations = listOf(
-        "ALL" to "All Kitchen Stations",
-        "TANDOOR" to "Tandoor / Grill",
-        "CHINESE" to "Chinese / Wok",
-        "STARTERS" to "Starters & Snacks",
-        "MAIN_KITCHEN" to "Main Kitchen / Curries",
-        "BEVERAGES" to "Beverages / Bar",
-        "DESSERTS" to "Desserts & Bakery"
+        "ALL" to "Full Order Ticket",
+        "MAIN_KITCHEN" to "Main Course",
+        "TANDOOR" to "Tandoor",
+        "CHINESE" to "Chinese",
+        "STARTERS" to "Starters",
+        "BEVERAGES" to "Beverages",
+        "DESSERTS" to "Desserts"
     )
-
     var selectedStation by remember { mutableStateOf("ALL") }
-    var selectedReason by remember { mutableStateOf("Kitchen staff reprint request") }
-    val commonReasons = listOf(
-        "Kitchen staff reprint request",
-        "Printer paper jam / unreadable",
-        "Lost / water damaged ticket",
-        "Chef station extra copy"
-    )
+    var selectedReason by remember { mutableStateOf("Kitchen Ticket Reprint") }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    Dialog(onDismissRequest = onDismiss) {
         Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.55f)
-                .wrapContentHeight(),
-            shape = RoundedCornerShape(16.dp),
-            color = KitchenDarkSurface,
-            border = BorderStroke(1.dp, KitchenBorder)
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = SurfaceWhite,
+            border = BorderStroke(1.dp, BorderLight)
         ) {
-            Column(modifier = Modifier.padding(24.dp)) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Print, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(22.dp))
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text("Reprint Kitchen Ticket", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = SurfaceWhite)
-                            Text("Order #${order.orderId} • Table ${order.tableNumber}", fontSize = 12.sp, color = TextMuted)
-                        }
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TextMuted)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-                HorizontalDivider(color = KitchenBorder)
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Station Selection Title
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = "Reprint KOT • #${order.orderId.takeLast(6).uppercase()}",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+                Spacer(modifier = Modifier.height(12.dp))
                 Text("TARGET PRINTER STATION", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = TextMuted)
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
-                // Radio options for stations
                 canonicalStations.forEach { (stationKey, stationLabel) ->
                     val isSelected = selectedStation == stationKey
                     Surface(
                         onClick = { selectedStation = stationKey },
-                        color = if (isSelected) KitchenDarkCard else KitchenDarkSurface,
+                        color = if (isSelected) ForestGreenLight else CreamBeige,
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, if (isSelected) InfoBlue else KitchenBorder),
+                        border = BorderStroke(1.dp, if (isSelected) ForestGreen else BorderLight),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
@@ -585,72 +742,40 @@ fun ReprintStationDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(
                                 selected = isSelected,
                                 onClick = { selectedStation = stationKey },
-                                colors = RadioButtonDefaults.colors(selectedColor = InfoBlue)
+                                colors = RadioButtonDefaults.colors(selectedColor = ForestGreen)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = stationLabel,
                                 fontSize = 13.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) SurfaceWhite else TextSecondary
+                                color = if (isSelected) ForestGreen else TextPrimary
                             )
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
-                // Reason Title
-                Text("REPRINT REASON", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = TextMuted)
-                Spacer(modifier = Modifier.height(8.dp))
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    commonReasons.take(2).forEach { reason ->
-                        val isSelected = selectedReason == reason
-                        Surface(
-                            onClick = { selectedReason = reason },
-                            shape = RoundedCornerShape(6.dp),
-                            color = if (isSelected) InfoBlueLight.copy(alpha = 0.15f) else KitchenDarkCard,
-                            border = BorderStroke(1.dp, if (isSelected) InfoBlue else KitchenBorder),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = reason,
-                                fontSize = 11.sp,
-                                color = if (isSelected) InfoBlue else TextMuted,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-                // Action Buttons
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Cancel", color = TextMuted, fontWeight = FontWeight.Medium)
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
+                    TextButton(onClick = onDismiss) { Text("Cancel", color = TextSecondary) }
+                    Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = { onConfirm(selectedStation, selectedReason) },
-                        colors = ButtonDefaults.buttonColors(containerColor = InfoBlue),
-                        shape = RoundedCornerShape(8.dp)
+                        colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                        shape = RoundedCornerShape(10.dp)
                     ) {
                         Icon(Icons.Default.Print, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Send to Printer", color = SurfaceWhite, fontWeight = FontWeight.Bold)
+                        Text("Send KOT", color = SurfaceWhite, fontWeight = FontWeight.Bold)
                     }
                 }
             }

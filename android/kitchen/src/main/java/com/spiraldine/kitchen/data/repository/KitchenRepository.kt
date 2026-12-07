@@ -363,6 +363,27 @@ open class KitchenRepository(
         return count
     }
 
+    /**
+     * Immediately updates Room item/order status as SYNCED after an atomic direct Firestore transaction
+     * so local UI and Web/Tablet listeners stay 100% in sync with zero stale DIRTY locks.
+     */
+    suspend fun applySyncedItemsUpdate(
+        tenantId: String,
+        branchId: String,
+        orderId: String,
+        orderItemIds: List<String>,
+        newStatus: String
+    ) = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        for (itemId in orderItemIds) {
+            itemDao.updateItemStatusLocally(itemId, newStatus, "SYNCED", now)
+        }
+        val orderItems = itemDao.getItemsForOrder(orderId)
+        val derivedStatus = KitchenOrderStatusDeriver.deriveOrderStatus(orderItems)
+        orderDao.updateOrderStatusLocally(orderId, derivedStatus, "SYNCED", now)
+        loadCachedOrders(tenantId, branchId)
+    }
+
     @Synchronized
     fun stopListeners() {
         orderListenerRegistration?.remove()

@@ -1,10 +1,15 @@
 package com.spiraldine.kitchen.data.repository
 
+import com.google.firebase.Timestamp
 import com.spiraldine.kitchen.data.local.KitchenOrderEntity
 import com.spiraldine.kitchen.data.local.KitchenOrderItemEntity
 import com.spiraldine.kitchen.data.local.KitchenTicketEntity
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Mapper between raw Firestore documents and Room entities.
@@ -27,8 +32,8 @@ object KitchenFirestoreMapper {
         val orderType = (data["orderType"] as? String) ?: "dine_in"
         val status = normalizeOrderStatus(data["status"] as? String)
         val orderVersion = (data["orderVersion"] as? Number)?.toLong() ?: 1L
-        val serverCreatedAt = (data["createdAt"] as? String) ?: ""
-        val serverUpdatedAt = data["updatedAt"] as? String
+        val serverCreatedAt = parseTimestampAsIso(data["createdAt"]) ?: ""
+        val serverUpdatedAt = parseTimestampAsIso(data["updatedAt"])
         val priority = (data["priority"] as? String) ?: "normal"
         val totalAmount = (data["total"] as? Number)?.toLong()
             ?: (data["totalAmount"] as? Number)?.toLong()
@@ -57,9 +62,9 @@ object KitchenFirestoreMapper {
                 val isVeg = (itemMap["isVeg"] as? Boolean) ?: (itemMap["veg"] as? Boolean) ?: false
                 val assignedChefId = itemMap["assignedChefId"] as? String
                 val assignedChefName = itemMap["assignedChefName"] as? String
-                val preparationStartedAt = itemMap["preparationStartedAt"] as? String
-                val readyAt = itemMap["readyAt"] as? String
-                val servedAt = itemMap["servedAt"] as? String
+                val preparationStartedAt = parseTimestampAsIso(itemMap["preparationStartedAt"])
+                val readyAt = parseTimestampAsIso(itemMap["readyAt"])
+                val servedAt = parseTimestampAsIso(itemMap["servedAt"])
 
                 orderItems.add(
                     KitchenOrderItemEntity(
@@ -129,8 +134,8 @@ object KitchenFirestoreMapper {
         val status = normalizeKotStatus(data["status"] as? String)
         val source = (data["source"] as? String) ?: "pos"
         val specialInstructions = data["specialInstructions"] as? String
-        val serverCreatedAt = (data["createdAt"] as? String) ?: ""
-        val serverUpdatedAt = data["updatedAt"] as? String
+        val serverCreatedAt = parseTimestampAsIso(data["createdAt"]) ?: ""
+        val serverUpdatedAt = parseTimestampAsIso(data["updatedAt"])
 
         val rawItems = data["items"] as? List<*> ?: emptyList<Any>()
         val itemsArray = JSONArray()
@@ -215,5 +220,25 @@ object KitchenFirestoreMapper {
             "COMPLETED" -> "SERVED"
             else -> "NEW"
         }
+    }
+
+    private fun parseTimestampAsIso(raw: Any?): String? {
+        return when (raw) {
+            is String -> raw.takeIf { it.isNotBlank() }
+            is Timestamp -> formatUtcIso(raw.toDate())
+            is Date -> formatUtcIso(raw)
+            is Number -> formatUtcIso(Date(raw.toLong()))
+            is Map<*, *> -> {
+                val secs = (raw["seconds"] as? Number)?.toLong() ?: (raw["_seconds"] as? Number)?.toLong()
+                secs?.let { formatUtcIso(Date(it * 1000L)) }
+            }
+            else -> null
+        }
+    }
+
+    private fun formatUtcIso(date: Date): String {
+        val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+        fmt.timeZone = TimeZone.getTimeZone("UTC")
+        return fmt.format(date)
     }
 }

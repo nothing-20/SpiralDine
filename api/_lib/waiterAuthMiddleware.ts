@@ -4,8 +4,11 @@ import { getAdminDb, FirebaseAdminInitError } from './firebaseAdmin.js';
 import {
   AuthError,
   AuthErrorCode,
+  BLOCKED_ACCOUNT_STATUSES,
   extractBearerToken,
+  isAccountStatusAllowed,
   normalizeRole,
+  resolveUserBranchAccess,
   verifyFirebaseIdTokenDirect,
   type AuthDependencies,
 } from './authMiddleware.js';
@@ -22,13 +25,7 @@ export const CANONICAL_WAITER_ROLES = [
 
 export type CanonicalWaiterRole = (typeof CANONICAL_WAITER_ROLES)[number];
 
-export const INACTIVE_STATUSES = new Set([
-  'inactive',
-  'disabled',
-  'suspended',
-  'revoked',
-  'deleted',
-]);
+export const INACTIVE_STATUSES = BLOCKED_ACCOUNT_STATUSES;
 
 export interface VerifiedWaiterContext {
   readonly waiterUid: string;
@@ -107,50 +104,9 @@ export function resolveBranchAuthorization(
   targetBranchId?: string,
   canonicalRole: CanonicalWaiterRole = 'waiter'
 ): { isAuthorized: boolean; assignedBranches: string[]; effectiveBranchId: string } {
-  // 1. Super Admin and Owners bypass branch restrictions
-  if (canonicalRole === 'super_admin' || canonicalRole === 'owner') {
-    const effective = targetBranchId?.trim() || '*';
-    return { isAuthorized: true, assignedBranches: ['*'], effectiveBranchId: effective };
-  }
-
-  // 2. Extract singular branchId
-  const primaryBranch = normalizeStringField(userDoc.branchId) ||
-    normalizeStringField(userDoc.assignedBranchId) || '';
-
-  // 3. Extract array assignments
-  const rawList = (userDoc.assignedBranchIds as unknown[]) ??
-    (userDoc.branchIds as unknown[]) ?? [];
-  const assignedList = (Array.isArray(rawList) ? rawList : [])
-    .map((b) => (typeof b === 'string' ? b.trim() : ''))
-    .filter((b) => b.length > 0);
-
-  if (primaryBranch && !assignedList.includes(primaryBranch)) {
-    assignedList.push(primaryBranch);
-  }
-
-  // 4. Universal branch access check
-  const isAll = primaryBranch.toLowerCase() === 'all' ||
-    assignedList.some((b) => b.toLowerCase() === 'all');
-  if (isAll) {
-    const effective = targetBranchId?.trim() || primaryBranch || 'all';
-    return { isAuthorized: true, assignedBranches: assignedList.length > 0 ? assignedList : ['all'], effectiveBranchId: effective };
-  }
-
-  // 5. If specific target branch requested, check membership
-  const cleanTarget = targetBranchId?.trim();
-  if (cleanTarget) {
-    const hasMatch = assignedList.some(
-      (b) => b.toLowerCase() === cleanTarget.toLowerCase()
-    );
-    return { isAuthorized: hasMatch, assignedBranches: assignedList, effectiveBranchId: cleanTarget };
-  }
-
-  // 6. If no target requested and assigned list has at least one branch
-  if (assignedList.length > 0) {
-    return { isAuthorized: true, assignedBranches: assignedList, effectiveBranchId: assignedList[0] };
-  }
-
-  return { isAuthorized: false, assignedBranches: [], effectiveBranchId: '' };
+  return resolveUserBranchAccess(userDoc, targetBranchId, canonicalRole, {
+    allowOwnerWide: canonicalRole === 'owner' || canonicalRole === 'super_admin',
+  });
 }
 
 /**
@@ -218,9 +174,9 @@ export async function requireActiveWaiterContext(
     );
   }
 
-  // 3. Check live account status
+  // 3. Check live account status using canonical status policy
   const rawStatus = normalizeStringField(userDoc.status)?.toLowerCase() ?? 'active';
-  if (INACTIVE_STATUSES.has(rawStatus)) {
+  if (!isAccountStatusAllowed(userDoc.status)) {
     throw new AuthError(
       403,
       'USER_INACTIVE',
@@ -228,9 +184,8 @@ export async function requireActiveWaiterContext(
     );
   }
 
-  // 4. Validate canonical role
-  const rawRole = normalizeStringField(userDoc.role) ??
-    normalizeStringField((decoded as Record<string, unknown>).role) ?? '';
+  // 4. Validate canonical role from live Firestore profile only (no stale claim fallback)
+  const rawRole = normalizeStringField(userDoc.role) ?? '';
   const canonicalRole = canonicalizeWaiterRole(rawRole);
 
   if (!canonicalRole) {
@@ -261,10 +216,9 @@ export async function requireActiveWaiterContext(
     }
   }
 
-  // 5. Tenant validation
+  // 5. Tenant validation (from authoritative live Firestore profile only)
   const userTenantId = normalizeStringField(userDoc.tenantId) ??
-    normalizeStringField(userDoc.restaurantId) ??
-    normalizeStringField((decoded as Record<string, unknown>).tenantId);
+    normalizeStringField(userDoc.restaurantId);
 
   if (!userTenantId && canonicalRole !== 'super_admin') {
     throw new AuthError(403, 'TENANT_ACCESS_DENIED', 'Staff profile has no assigned restaurant.');

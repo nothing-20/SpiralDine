@@ -53,32 +53,35 @@ export const WorkspaceGuard: React.FC = () => {
     );
   }
 
-  // Block pending or rejected applications immediately
-  if (validationError === 'application-pending' || (user?.status && ['pending_approval', 'rejected', 'more_info_required'].includes(user.status))) {
+  // Block pending, rejected, or inactive/suspended accounts immediately (including owners)
+  const normalizedUserStatus = (user?.status || 'active').toLowerCase();
+  if (
+    validationError === 'application-pending' ||
+    ['pending_approval', 'pending_review', 'rejected', 'more_info_required'].includes(normalizedUserStatus)
+  ) {
     return <Navigate to="/application-pending" replace />;
+  }
+  if (
+    validationError === 'user-suspended' ||
+    (normalizedUserStatus !== 'active' && normalizedUserStatus !== 'approved')
+  ) {
+    return <Navigate to="/workspace-error?type=user-suspended" replace />;
   }
 
   // Redirect to workspace error if validation has failed
   if (validationError) {
-    if (isOwner) {
+    if (isOwner && validationError === 'subscription-expired') {
       const currentPath = window.location.pathname;
-      if (validationError === 'subscription-expired') {
-        if (currentPath === '/owner/billing' || currentPath === '/dashboard/owner/billing') {
-          return <Outlet />;
-        }
-        return <Navigate to="/owner/billing" replace />;
+      if (currentPath === '/owner/billing' || currentPath === '/dashboard/owner/billing') {
+        return <Outlet />;
       }
-      // Owner has full clearance to access owner dashboard
-      return <Outlet />;
+      return <Navigate to="/owner/billing" replace />;
     }
     return <Navigate to={`/workspace-error?type=${validationError}`} replace />;
   }
 
-  // Fallback check: if no workspace has been generated
+  // Fallback check: if no valid workspace was verified (do not fabricate owner clearance)
   if (!workspace || !workspace.isValid) {
-    if (isOwner) {
-      return <Outlet />;
-    }
     return <Navigate to="/staff/login" replace />;
   }
 

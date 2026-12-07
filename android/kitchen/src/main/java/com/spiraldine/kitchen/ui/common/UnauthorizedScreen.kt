@@ -1,19 +1,40 @@
 package com.spiraldine.kitchen.ui.common
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.spiraldine.kitchen.theme.*
+import com.spiraldine.kitchen.theme.BorderLight
+import com.spiraldine.kitchen.theme.ErrorRed
+import com.spiraldine.kitchen.theme.ErrorRedLight
+import com.spiraldine.kitchen.theme.ForestGreen
+import com.spiraldine.kitchen.theme.SurfaceWhite
+import com.spiraldine.kitchen.theme.TextPrimary
+import com.spiraldine.kitchen.theme.TextSecondary
+import com.spiraldine.kitchen.theme.WarmCreamBackground
 
 @Composable
 fun UnauthorizedScreen(
@@ -24,59 +45,61 @@ fun UnauthorizedScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(KitchenDarkBackground)
+            .background(WarmCreamBackground)
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = KitchenDarkSurface),
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+            color = SurfaceWhite,
+            border = BorderStroke(1.dp, BorderLight)
         ) {
             Column(
                 modifier = Modifier.padding(28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.Center
             ) {
                 Surface(
                     color = ErrorRedLight,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.size(56.dp)
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.size(64.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = "Unauthorized",
+                            imageVector = Icons.Default.Block,
+                            contentDescription = "Blocked",
                             tint = ErrorRed,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(32.dp)
                         )
                     }
                 }
-
+                Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     text = title,
-                    fontSize = 20.sp,
+                    fontSize = 22.sp,
+                    fontFamily = FontFamily.Serif,
                     fontWeight = FontWeight.Bold,
-                    color = TextLight
+                    color = TextPrimary,
+                    textAlign = TextAlign.Center
                 )
-
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = message,
-                    fontSize = 13.sp,
-                    color = TextMuted,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 18.sp
+                    fontSize = 14.sp,
+                    color = TextSecondary,
+                    textAlign = TextAlign.Center
                 )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
+                Spacer(modifier = Modifier.height(24.dp))
                 Button(
                     onClick = onLogout,
-                    colors = ButtonDefaults.buttonColors(containerColor = KitchenOrange),
+                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
                 ) {
-                    Text("Return to Login", fontWeight = FontWeight.Bold)
+                    Text("Sign Out & Switch Account", fontWeight = FontWeight.Bold, color = SurfaceWhite)
                 }
             }
         }

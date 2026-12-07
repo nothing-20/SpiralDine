@@ -16,6 +16,27 @@ interface ServiceAccountCredentials {
   privateKey: string;
 }
 
+export interface FirebaseAuthAccountState {
+  uid: string;
+  disabled: boolean;
+  validSinceSec: number | null;
+}
+
+interface CachedAccessToken {
+  cacheKey: string;
+  accessToken: string;
+  expiresAtMs: number;
+}
+
+let cachedGoogleAccessToken: CachedAccessToken | null = null;
+
+/**
+ * Clears the cached OAuth2 access token (intended for isolated unit tests).
+ */
+export function clearCachedGoogleAccessToken(): void {
+  cachedGoogleAccessToken = null;
+}
+
 export function getServiceAccountCredentials(): ServiceAccountCredentials | null {
   const configuredProjectId = resolveOptionalServerProjectId(process.env);
 
@@ -73,10 +94,20 @@ export function getServiceAccountCredentials(): ServiceAccountCredentials | null
 }
 
 /**
- * Mint Google OAuth2 access token for Google Identity Toolkit
+ * Mint (and cache up to expiry - 120s) a Google OAuth2 access token for Google Identity Toolkit.
  */
 export async function getGoogleAccessToken(creds: ServiceAccountCredentials): Promise<string> {
-  const now = Math.floor(Date.now() / 1000);
+  const cacheKey = `${creds.projectId}:${creds.clientEmail}`;
+  const nowMs = Date.now();
+  if (
+    cachedGoogleAccessToken &&
+    cachedGoogleAccessToken.cacheKey === cacheKey &&
+    nowMs < cachedGoogleAccessToken.expiresAtMs
+  ) {
+    return cachedGoogleAccessToken.accessToken;
+  }
+
+  const now = Math.floor(nowMs / 1000);
   const header = { alg: 'RS256', typ: 'JWT' };
   const claimSet = {
     iss: creds.clientEmail,
@@ -106,7 +137,95 @@ export async function getGoogleAccessToken(creds: ServiceAccountCredentials): Pr
     throw new Error(tokenData.error_description || tokenData.error || 'Failed to authenticate service account with Google OAuth2.');
   }
 
-  return tokenData.access_token;
+  const expiresInSec = Number(tokenData.expires_in) || 3600;
+  cachedGoogleAccessToken = {
+    cacheKey,
+    accessToken: String(tokenData.access_token),
+    expiresAtMs: Date.now() + Math.max(60, expiresInSec - 120) * 1000,
+  };
+
+  return cachedGoogleAccessToken.accessToken;
+}
+
+function parseAccountLookupState(data: any): FirebaseAuthAccountState | null {
+  if (!data || !Array.isArray(data.users) || data.users.length === 0) {
+    return null;
+  }
+  const u = data.users[0] as Record<string, unknown>;
+  const uid = typeof u.localId === 'string' ? u.localId.trim() : '';
+  if (!uid) return null;
+
+  const disabled = Boolean(u.disabled);
+  const rawValidSince = u.validSince;
+  let validSinceSec: number | null = null;
+  if (typeof rawValidSince === 'number' && Number.isFinite(rawValidSince)) {
+    validSinceSec = Math.floor(rawValidSince);
+  } else if (typeof rawValidSince === 'string' && rawValidSince.trim()) {
+    const parsed = Number(rawValidSince.trim());
+    if (Number.isFinite(parsed)) {
+      validSinceSec = Math.floor(parsed);
+    }
+  }
+
+  return { uid, disabled, validSinceSec };
+}
+
+/**
+ * Look up live account disabled/revocation state by UID via Google Identity Toolkit REST API.
+ */
+export async function lookupFirebaseAuthAccountByUid(
+  creds: ServiceAccountCredentials,
+  uid: string
+): Promise<FirebaseAuthAccountState | null> {
+  const token = await getGoogleAccessToken(creds);
+
+  const res = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(creds.projectId)}/accounts:lookup`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ localId: [uid] }),
+    }
+  );
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.error?.message || `Identity Toolkit lookup failed with HTTP ${res.status}`);
+  }
+
+  return parseAccountLookupState(data);
+}
+
+/**
+ * Look up live account disabled/revocation state by UID against local Firebase Auth Emulator.
+ */
+export async function lookupEmulatorAuthAccountByUid(
+  emulatorHost: string,
+  projectId: string,
+  uid: string
+): Promise<FirebaseAuthAccountState | null> {
+  const cleanHost = emulatorHost.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  const res = await fetch(
+    `http://${cleanHost}/identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/accounts:lookup`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer owner',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ localId: [uid] }),
+    }
+  );
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.error?.message || `Auth emulator lookup failed with HTTP ${res.status}`);
+  }
+
+  return parseAccountLookupState(data);
 }
 
 /**

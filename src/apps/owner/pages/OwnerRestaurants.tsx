@@ -11,7 +11,7 @@ import {
   where, 
   onSnapshot 
 } from 'firebase/firestore';
-import { db } from '../../../config/firebase';
+import { auth, db } from '../../../config/firebase';
 import { useAuth } from '../../../context/AuthContext';
 import { ITenant } from '../../../types';
 import { logAuditEvent } from '../../../shared/services/auditService';
@@ -381,7 +381,7 @@ export const OwnerRestaurants: React.FC = () => {
     setIsFormOpen(true);
   };
 
-  // Submit Add / Edit Form
+  // Submit Add / Edit Form via authenticated server API
   const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formName.trim()) {
@@ -391,60 +391,79 @@ export const OwnerRestaurants: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      const restId = isEditing ? editingId : `rest-${Date.now().toString(36)}`;
-      const now = new Date().toISOString();
+      const currentUser = auth.currentUser;
+      if (!currentUser) {
+        throw new Error('Authentication session required. Please sign in again.');
+      }
+      const idToken = await currentUser.getIdToken(true);
+      const cuisineList = formCuisine
+        ? formCuisine.split(',').map((s) => s.trim()).filter(Boolean)
+        : ['Multicuisine'];
 
-      const payload = {
-        id: restId,
-        name: formName.trim(),
-        ownerUid: user?.uid || '',
-        city: formCity.trim() || 'Hyderabad',
-        address: formAddress.trim() ? { street: formAddress.trim(), city: formCity.trim(), zipCode: '' } : formAddress.trim(),
-        phone: formPhone.trim(),
-        cuisine: formCuisine ? formCuisine.split(',').map(s => s.trim()) : ['Multicuisine'],
-        planTier: formPlan,
-        status: isEditing ? (selectedRestaurant?.status || 'active') : 'active',
-        updatedAt: now,
-        ...(isEditing ? {} : { createdAt: now })
-      };
-
-      await setDoc(doc(db, 'restaurants', restId), payload, { merge: true });
-      await setDoc(doc(db, 'tenants', restId), payload, { merge: true });
-
-      await logAuditEvent({
-        userId: user?.uid || 'unknown',
-        userEmail: user?.email || '',
-        userName: user?.displayName || 'Owner',
-        userRole: user?.role || 'owner',
-        tenantId: restId,
-        restaurantName: formName,
-        module: 'Restaurants',
-        action: isEditing ? 'UPDATE' : 'CREATE',
-        targetEntity: `Restaurant ${formName} (${restId})`,
-        newValue: payload
-      });
-
-      toast.success(isEditing ? 'Restaurant profile updated' : 'Restaurant added successfully');
-      setIsFormOpen(false);
-
-      // Refresh local state
-      setRestaurants(prev => {
-        if (isEditing) {
-          return prev.map(r => r.id === restId ? { ...r, ...payload } : r);
+      if (isEditing) {
+        const response = await fetch('/api/owner/restaurants', {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            restaurantId: editingId,
+            action: 'update_details',
+            name: formName.trim(),
+            city: formCity.trim() || 'Hyderabad',
+            address: formAddress.trim(),
+            phone: formPhone.trim(),
+            cuisine: cuisineList,
+            planTier: formPlan,
+          }),
+        });
+        const resData = await response.json().catch(() => ({} as Record<string, any>));
+        if (!response.ok || !resData?.success) {
+          throw new Error(resData?.error || 'Failed to update restaurant.');
         }
+
+        const updatedFields = resData.restaurant || {};
+        setRestaurants((prev) =>
+          prev.map((r) => (r.id === editingId ? { ...r, ...updatedFields } : r))
+        );
+        toast.success('Restaurant profile updated');
+      } else {
+        const response = await fetch('/api/owner/restaurants', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            name: formName.trim(),
+            city: formCity.trim() || 'Hyderabad',
+            address: formAddress.trim(),
+            phone: formPhone.trim(),
+            cuisine: cuisineList,
+            planTier: formPlan,
+          }),
+        });
+        const resData = await response.json().catch(() => ({} as Record<string, any>));
+        if (!response.ok || !resData?.restaurant) {
+          throw new Error(resData?.error || 'Failed to create restaurant.');
+        }
+
+        const createdRest = resData.restaurant;
         const newRecord: IRestaurantWithStats = {
-          ...payload,
-          createdAt: now,
-          updatedAt: now,
-          logoUrl: '',
-          stripeCustomerId: '',
-          stripeSubscriptionId: '',
+          ...createdRest,
+          logoUrl: createdRest.logoUrl || '',
+          stripeCustomerId: createdRest.stripeCustomerId || '',
+          stripeSubscriptionId: createdRest.stripeSubscriptionId || '',
           todaySales: 0,
           todayOrders: 0,
-          tableCount: 0
+          tableCount: 0,
         };
-        return [newRecord, ...prev];
-      });
+        setRestaurants((prev) => [newRecord, ...prev]);
+        toast.success('Restaurant added successfully');
+      }
+
+      setIsFormOpen(false);
     } catch (err: any) {
       console.error('Save restaurant error:', err);
       toast.error(err.message || 'Failed to save restaurant');
@@ -453,36 +472,44 @@ export const OwnerRestaurants: React.FC = () => {
     }
   };
 
-  // Toggle Activate / Deactivate status
+  // Toggle Activate / Deactivate status via authenticated server API
   const confirmToggleStatus = async () => {
     if (!statusDialogData) return;
-    const { id, currentStatus, name } = statusDialogData;
+    const { id, currentStatus } = statusDialogData;
     const newStatus = currentStatus === 'active' ? 'suspended' : 'active';
 
     try {
-      await updateDoc(doc(db, 'restaurants', id), { status: newStatus, updatedAt: new Date().toISOString() });
-      await updateDoc(doc(db, 'tenants', id), { status: newStatus, updatedAt: new Date().toISOString() });
+      const currentUser = auth.currentUser;
+      if (!currentUser) {
+        throw new Error('Authentication session required. Please sign in again.');
+      }
+      const idToken = await currentUser.getIdToken(true);
 
-      await logAuditEvent({
-        userId: user?.uid || '',
-        userEmail: user?.email || '',
-        userName: user?.displayName || 'Owner',
-        userRole: user?.role || 'owner',
-        tenantId: id,
-        restaurantName: name,
-        module: 'Restaurants',
-        action: 'STATUS_CHANGE',
-        targetEntity: `Restaurant status changed to ${newStatus}`,
-        previousValue: currentStatus,
-        newValue: newStatus
+      const response = await fetch('/api/owner/restaurants', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          restaurantId: id,
+          action: 'update_status',
+          status: newStatus,
+        }),
       });
+      const resData = await response.json().catch(() => ({} as Record<string, any>));
+      if (!response.ok || !resData?.success) {
+        throw new Error(resData?.error || 'Failed to change restaurant status.');
+      }
 
-      setRestaurants(prev => prev.map(r => r.id === id ? { ...r, status: newStatus as any } : r));
+      setRestaurants((prev) =>
+        prev.map((r) => (r.id === id ? { ...r, status: newStatus as any } : r))
+      );
       toast.success(`Restaurant ${newStatus === 'active' ? 'activated' : 'deactivated'}`);
       setStatusDialogData(null);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Toggle status error:', err);
-      toast.error('Failed to change status');
+      toast.error(err?.message || 'Failed to change status');
     }
   };
 

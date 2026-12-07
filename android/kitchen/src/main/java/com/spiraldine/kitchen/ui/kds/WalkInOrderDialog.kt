@@ -1,25 +1,61 @@
 package com.spiraldine.kitchen.ui.kds
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.spiraldine.kitchen.data.model.MenuBatchItem
 import com.spiraldine.kitchen.data.repository.WalkInOrderItemInput
-import com.spiraldine.kitchen.theme.*
+import com.spiraldine.kitchen.theme.BorderLight
+import com.spiraldine.kitchen.theme.CreamBeige
+import com.spiraldine.kitchen.theme.CreamSoftPill
+import com.spiraldine.kitchen.theme.ForestGreen
+import com.spiraldine.kitchen.theme.ForestGreenLight
+import com.spiraldine.kitchen.theme.SurfaceWhite
+import com.spiraldine.kitchen.theme.TextMuted
+import com.spiraldine.kitchen.theme.TextPrimary
+import com.spiraldine.kitchen.theme.TextSecondary
+import com.spiraldine.kitchen.theme.WarmCreamBackground
+import com.spiraldine.kitchen.ui.components.VegNonVegIndicator
 
 data class QuickMenuPreset(
     val itemId: String,
@@ -45,34 +81,56 @@ val DEFAULT_QUICK_MENU = listOf(
 @Composable
 fun WalkInOrderDialog(
     onDismiss: () -> Unit,
-    onSubmitOrder: (tableNumber: String, diningOption: String, customerName: String?, notes: String?, items: List<WalkInOrderItemInput>) -> Unit
+    onSubmitOrder: (tableNumber: String, diningOption: String, customerName: String?, notes: String?, items: List<WalkInOrderItemInput>) -> Unit,
+    liveMenuItems: List<MenuBatchItem> = emptyList()
 ) {
     var tableNumber by remember { mutableStateOf("T-01") }
     var diningOption by remember { mutableStateOf("dine_in") }
     var customerName by remember { mutableStateOf("") }
     var kitchenNotes by remember { mutableStateOf("") }
+    var menuSearch by remember { mutableStateOf("") }
     var isSubmitting by remember { mutableStateOf(false) }
 
-    // Selected items map: itemId -> count
-    val itemQuantities = remember { mutableStateMapOf<String, Int>() }
+    val catalog = remember(liveMenuItems) {
+        val activeLive = liveMenuItems.filter { it.isAvailable }.map {
+            QuickMenuPreset(
+                itemId = it.id,
+                name = it.name,
+                category = it.category,
+                station = it.station,
+                price = it.price,
+                isVeg = it.isVeg
+            )
+        }
+        activeLive.ifEmpty { DEFAULT_QUICK_MENU }
+    }
 
-    val selectedItemsList = remember(itemQuantities.toMap()) {
-        itemQuantities.filter { it.value > 0 }.mapNotNull { (itemId, count) ->
-            val preset = DEFAULT_QUICK_MENU.firstOrNull { it.itemId == itemId }
-            preset?.let {
-                WalkInOrderItemInput(
-                    itemId = it.itemId,
-                    name = it.name,
-                    count = count,
-                    price = it.price,
-                    isVeg = it.isVeg,
-                    station = it.station
-                )
-            }
+    val filteredCatalog = remember(catalog, menuSearch) {
+        if (menuSearch.isBlank()) catalog
+        else catalog.filter {
+            it.name.contains(menuSearch, ignoreCase = true) ||
+                it.category.contains(menuSearch, ignoreCase = true)
         }
     }
 
-    val totalItemsCount = selectedItemsList.sumOf { it.count }
+    val itemQuantities = remember { mutableStateMapOf<String, Int>() }
+
+    val selectedItems = remember(itemQuantities.toMap(), catalog) {
+        itemQuantities.entries.mapNotNull { (itemId, count) ->
+            if (count <= 0) return@mapNotNull null
+            val preset = catalog.firstOrNull { it.itemId == itemId } ?: return@mapNotNull null
+            WalkInOrderItemInput(
+                itemId = preset.itemId,
+                name = preset.name,
+                count = count,
+                price = preset.price,
+                isVeg = preset.isVeg,
+                station = preset.station
+            )
+        }
+    }
+
+    val totalAmount = selectedItems.sumOf { it.price * it.count }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -80,283 +138,204 @@ fun WalkInOrderDialog(
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .fillMaxHeight(0.92f),
+                .fillMaxWidth(0.95f)
+                .fillMaxHeight(0.9f),
             shape = RoundedCornerShape(20.dp),
-            color = KitchenDarkSurface,
-            border = BorderStroke(1.dp, KitchenBorder)
+            color = WarmCreamBackground,
+            border = BorderStroke(1.dp, BorderLight)
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp)
+                    .fillMaxWidth()
+                    .padding(16.dp)
             ) {
-                // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            color = KitchenOrange,
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AddShoppingCart,
-                                contentDescription = null,
-                                tint = SurfaceWhite,
-                                modifier = Modifier.padding(8.dp).size(22.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = "New Walk-in Order",
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextLight
-                            )
-                            Text(
-                                text = "Create order and fire canonical KOT tickets instantly",
-                                fontSize = 12.sp,
-                                color = TextMuted
-                            )
-                        }
+                    Column {
+                        Text(
+                            text = "New Kitchen Order (Walk-in)",
+                            fontSize = 20.sp,
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "Dispatch ticket directly to KDS stations",
+                            fontSize = 12.sp,
+                            color = TextSecondary
+                        )
                     }
-
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TextLight)
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TextPrimary)
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider(color = KitchenBorder)
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                // Table, Type & Customer Info Row
+                // Table + Dining Option Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Table Number
                     OutlinedTextField(
                         value = tableNumber,
                         onValueChange = { tableNumber = it },
-                        label = { Text("Table Number") },
-                        modifier = Modifier.weight(1f),
+                        label = { Text("Table / Tag") },
                         singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = KitchenOrange,
-                            unfocusedBorderColor = KitchenBorder,
-                            focusedTextColor = TextLight,
-                            unfocusedTextColor = TextLight,
-                            focusedLabelColor = KitchenOrange,
-                            unfocusedLabelColor = TextMuted
+                            focusedBorderColor = ForestGreen,
+                            unfocusedBorderColor = BorderLight
                         )
                     )
-
-                    // Dining Type Toggle
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Dining Option",
-                            fontSize = 12.sp,
-                            color = TextMuted,
-                            modifier = Modifier.padding(bottom = 6.dp)
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
+                    listOf("dine_in" to "Dine-in", "takeout" to "Takeaway").forEach { (key, label) ->
+                        val active = diningOption == key
+                        Surface(
+                            onClick = { diningOption = key },
+                            color = if (active) ForestGreen else SurfaceWhite,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, if (active) ForestGreen else BorderLight)
                         ) {
-                            Surface(
-                                onClick = { diningOption = "dine_in" },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (diningOption == "dine_in") KitchenOrange else KitchenDarkCard,
-                                border = BorderStroke(1.dp, if (diningOption == "dine_in") KitchenOrange else KitchenBorder),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(vertical = 12.dp)
-                                ) {
-                                    Text(
-                                        text = "Dine-In",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        color = if (diningOption == "dine_in") SurfaceWhite else TextLight
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                onClick = { diningOption = "takeaway" },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (diningOption == "takeaway") KitchenOrange else KitchenDarkCard,
-                                border = BorderStroke(1.dp, if (diningOption == "takeaway") KitchenOrange else KitchenBorder),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(vertical = 12.dp)
-                                ) {
-                                    Text(
-                                        text = "Takeaway",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        color = if (diningOption == "takeaway") SurfaceWhite else TextLight
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Customer Name (Optional)
-                    OutlinedTextField(
-                        value = customerName,
-                        onValueChange = { customerName = it },
-                        label = { Text("Customer Name (Optional)") },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = KitchenOrange,
-                            unfocusedBorderColor = KitchenBorder,
-                            focusedTextColor = TextLight,
-                            unfocusedTextColor = TextLight,
-                            focusedLabelColor = KitchenOrange,
-                            unfocusedLabelColor = TextMuted
-                        )
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Kitchen Notes Input
-                OutlinedTextField(
-                    value = kitchenNotes,
-                    onValueChange = { kitchenNotes = it },
-                    label = { Text("Kitchen Notes / Allergies (e.g. Less spicy, Jain prep)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = KitchenOrange,
-                        unfocusedBorderColor = KitchenBorder,
-                        focusedTextColor = TextLight,
-                        unfocusedTextColor = TextLight,
-                        focusedLabelColor = KitchenOrange,
-                        unfocusedLabelColor = TextMuted
-                    )
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Menu Dishes Selector Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Select Dishes (${totalItemsCount} total items)",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextLight
-                    )
-
-                    if (totalItemsCount > 0) {
-                        TextButton(onClick = { itemQuantities.clear() }) {
-                            Text("Clear All", color = ErrorRed, fontSize = 12.sp)
+                            Text(
+                                text = label,
+                                color = if (active) SurfaceWhite else TextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)
+                            )
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Dishes List
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = customerName,
+                        onValueChange = { customerName = it },
+                        label = { Text("Customer (Optional)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ForestGreen,
+                            unfocusedBorderColor = BorderLight
+                        )
+                    )
+                    OutlinedTextField(
+                        value = kitchenNotes,
+                        onValueChange = { kitchenNotes = it },
+                        label = { Text("Notes (Optional)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ForestGreen,
+                            unfocusedBorderColor = BorderLight
+                        )
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OutlinedTextField(
+                    value = menuSearch,
+                    onValueChange = { menuSearch = it },
+                    placeholder = { Text("Search menu dishes...") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = SurfaceWhite,
+                        unfocusedContainerColor = SurfaceWhite,
+                        focusedBorderColor = ForestGreen,
+                        unfocusedBorderColor = BorderLight
+                    )
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(DEFAULT_QUICK_MENU) { dish ->
-                        val currentCount = itemQuantities[dish.itemId] ?: 0
-
+                    items(filteredCatalog, key = { it.itemId }) { dish ->
+                        val count = itemQuantities[dish.itemId] ?: 0
                         Surface(
-                            color = KitchenDarkCard,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, if (currentCount > 0) KitchenOrange else KitchenBorder),
+                            color = SurfaceWhite,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, if (count > 0) ForestGreen else BorderLight),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    .padding(12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(
-                                        color = if (dish.isVeg) SuccessGreen.copy(alpha = 0.2f) else ErrorRed.copy(alpha = 0.2f),
-                                        shape = RoundedCornerShape(4.dp)
-                                    ) {
-                                        Text(
-                                            text = if (dish.isVeg) "VEG" else "NON-VEG",
-                                            color = if (dish.isVeg) SuccessGreen else ErrorRed,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    VegNonVegIndicator(isVeg = dish.isVeg)
                                     Spacer(modifier = Modifier.width(10.dp))
-
                                     Column {
                                         Text(
                                             text = dish.name,
                                             fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = TextLight
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "${dish.category} • ${dish.station} • ₹${dish.price.toInt()}",
-                                            fontSize = 11.sp,
-                                            color = TextMuted
+                                            text = "${dish.category} • ₹${dish.price.toInt()}",
+                                            fontSize = 12.sp,
+                                            color = TextSecondary
                                         )
                                     }
                                 }
 
-                                // Quantity Controls
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    if (currentCount > 0) {
-                                        IconButton(
-                                            onClick = { itemQuantities[dish.itemId] = currentCount - 1 },
+                                    if (count > 0) {
+                                        Surface(
+                                            onClick = { itemQuantities[dish.itemId] = count - 1 },
+                                            color = CreamSoftPill,
+                                            shape = RoundedCornerShape(8.dp),
                                             modifier = Modifier.size(32.dp)
                                         ) {
-                                            Icon(Icons.Default.Remove, contentDescription = "Decrease", tint = TextLight, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Default.Remove, contentDescription = "Remove", tint = TextPrimary, modifier = Modifier.padding(6.dp))
                                         }
-
-                                        Surface(
-                                            color = KitchenOrange,
-                                            shape = RoundedCornerShape(6.dp)
-                                        ) {
-                                            Text(
-                                                text = "$currentCount",
-                                                color = SurfaceWhite,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                                            )
-                                        }
+                                        Text(
+                                            text = count.toString(),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            color = ForestGreen,
+                                            modifier = Modifier.padding(horizontal = 4.dp)
+                                        )
                                     }
-
-                                    IconButton(
-                                        onClick = { itemQuantities[dish.itemId] = currentCount + 1 },
+                                    Surface(
+                                        onClick = { itemQuantities[dish.itemId] = count + 1 },
+                                        color = ForestGreenLight,
+                                        shape = RoundedCornerShape(8.dp),
                                         modifier = Modifier.size(32.dp)
                                     ) {
-                                        Icon(Icons.Default.Add, contentDescription = "Increase", tint = KitchenOrange, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.Add, contentDescription = "Add", tint = ForestGreen, modifier = Modifier.padding(6.dp))
                                     }
                                 }
                             }
@@ -364,56 +343,49 @@ fun WalkInOrderDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider(color = KitchenBorder)
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Bottom Action Bar
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(
-                        onClick = onDismiss,
-                        enabled = !isSubmitting
-                    ) {
-                        Text("Cancel", color = TextMuted, fontSize = 14.sp)
+                    Column {
+                        Text(
+                            text = "${selectedItems.sumOf { it.count }} items selected",
+                            fontSize = 12.sp,
+                            color = TextSecondary
+                        )
+                        Text(
+                            text = "₹${totalAmount.toInt()}",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
                     }
 
-                    Button(
-                        onClick = {
-                            if (tableNumber.isNotBlank() && selectedItemsList.isNotEmpty()) {
-                                isSubmitting = true
-                                onSubmitOrder(
-                                    tableNumber.trim(),
-                                    diningOption,
-                                    customerName.trim().ifEmpty { null },
-                                    kitchenNotes.trim().ifEmpty { null },
-                                    selectedItemsList
-                                )
-                            }
-                        },
-                        enabled = !isSubmitting && tableNumber.isNotBlank() && selectedItemsList.isNotEmpty(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = KitchenOrange,
-                            disabledContainerColor = KitchenDarkCard
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.height(48.dp)
-                    ) {
-                        if (isSubmitting) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = SurfaceWhite,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text("Firing Order...", color = SurfaceWhite, fontWeight = FontWeight.Bold)
-                        } else {
-                            Icon(Icons.Default.LocalFireDepartment, contentDescription = null, tint = SurfaceWhite)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Fire Order to Kitchen (${totalItemsCount} items)", color = SurfaceWhite, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(10.dp)) {
+                            Text("Cancel", color = TextSecondary)
+                        }
+                        Button(
+                            onClick = {
+                                if (selectedItems.isNotEmpty() && !isSubmitting) {
+                                    isSubmitting = true
+                                    onSubmitOrder(
+                                        tableNumber.ifBlank { "T-01" },
+                                        diningOption,
+                                        customerName.takeIf { it.isNotBlank() },
+                                        kitchenNotes.takeIf { it.isNotBlank() },
+                                        selectedItems
+                                    )
+                                }
+                            },
+                            enabled = selectedItems.isNotEmpty() && !isSubmitting,
+                            colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Send to Kitchen", color = SurfaceWhite, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

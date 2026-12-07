@@ -1,7 +1,7 @@
 import { User } from 'firebase/auth';
 import { doc, getDoc, setDoc, collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '../firebase/config';
-import { TUserRole, IUser } from '../types';
+import { TUserRole, IUser, TAccountStatus } from '../types';
 
 export interface IResolvedUserProfile {
   uid: string;
@@ -12,10 +12,17 @@ export interface IResolvedUserProfile {
   tenantId: string;
   branchId?: string;
   department?: string;
-  status?: 'active' | 'approved' | 'inactive' | 'pending_approval' | 'rejected' | 'more_info_required';
+  status?: TAccountStatus;
   phoneNumber?: string;
   createdAt: string;
   updatedAt?: string;
+}
+
+export function normalizeAccountStatus(rawStatus: unknown): TAccountStatus {
+  if (typeof rawStatus !== 'string') return 'active';
+  const normalized = rawStatus.trim().toLowerCase();
+  if (!normalized) return 'active';
+  return normalized as TAccountStatus;
 }
 
 /**
@@ -51,30 +58,8 @@ export async function resolveAuthenticatedUser(fUser: User): Promise<IResolvedUs
 
   console.log('[AUTH ROLE RESOLVER] Resolving profile for UID:', fUser.uid);
 
-  // Check Firebase Auth Custom Claims first for authoritative Super Admin privilege
-  try {
-    const tokenResult = await fUser.getIdTokenResult();
-    const claimRole = tokenResult?.claims?.role;
-    const isSuperAdminClaim = claimRole === 'super_admin' || claimRole === 'super-admin' || tokenResult?.claims?.super_admin === true;
-    if (isSuperAdminClaim) {
-      console.log('[AUTH ROLE RESOLVER] Authoritative super_admin claim detected for UID:', fUser.uid);
-      return {
-        uid: fUser.uid,
-        email: cleanEmail,
-        displayName: fUser.displayName || cleanEmail.split('@')[0] || 'Super Admin',
-        role: 'super_admin',
-        tenantId: '',
-        branchId: '',
-        department: 'Platform Administration',
-        status: 'active',
-        phoneNumber: fUser.phoneNumber || '',
-        createdAt: fUser.metadata.creationTime || new Date().toISOString()
-      };
-    }
-  } catch (claimErr) {
-    console.warn('[AUTH ROLE RESOLVER] Unable to inspect token claims:', claimErr);
-  }
-
+  // Authoritative Step 1: Read Firestore users/{uid} FIRST so stale JWT claims
+  // can never override role demotions, role removal, or suspended/inactive statuses.
   let userSnap;
   try {
     userSnap = await getDoc(userDocRef);
@@ -84,7 +69,7 @@ export async function resolveAuthenticatedUser(fUser: User): Promise<IResolvedUs
   }
 
   // =========================================================================
-  // STEP 1: Authoritative Precedence — Existing Staff / Owner in users/{uid}
+  // STEP 1: Authoritative Precedence — Existing Staff / Owner / Super Admin in users/{uid}
   // Existing staff or owner accounts MUST NEVER be demoted or overwritten as customer.
   // =========================================================================
   if (userSnap.exists()) {
@@ -107,7 +92,7 @@ export async function resolveAuthenticatedUser(fUser: User): Promise<IResolvedUs
         tenantId: data.tenantId || data.restaurantId || '',
         branchId: data.branchId || '',
         department: data.department || '',
-        status: data.status || 'active',
+        status: normalizeAccountStatus(data.status),
         phoneNumber: data.phoneNumber || fUser.phoneNumber || '',
         createdAt: data.createdAt || fUser.metadata.creationTime || new Date().toISOString()
       };
@@ -134,7 +119,7 @@ export async function resolveAuthenticatedUser(fUser: User): Promise<IResolvedUs
             tenantId: custData.tenantId || '',
             branchId: '',
             department: '',
-            status: custData.status || data.status || 'active',
+            status: normalizeAccountStatus(custData.status ?? data.status),
             phoneNumber: custData.phoneNumber || data.phoneNumber || fUser.phoneNumber || '',
             createdAt: custData.createdAt || data.createdAt || new Date().toISOString()
           };
@@ -150,7 +135,7 @@ export async function resolveAuthenticatedUser(fUser: User): Promise<IResolvedUs
         tenantId: '',
         branchId: '',
         department: '',
-        status: data.status || 'active',
+        status: normalizeAccountStatus(data.status),
         phoneNumber: data.phoneNumber || fUser.phoneNumber || '',
         createdAt: data.createdAt || new Date().toISOString()
       };

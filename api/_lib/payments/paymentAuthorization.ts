@@ -65,7 +65,7 @@ export async function authorizePaymentActor(
     loadUserProfile: true,
   });
 
-  if (authUser.isSuperAdmin || authUser.role === 'super_admin') {
+  if (authUser.isSuperAdmin === true && authUser.role === 'super_admin') {
     return authUser;
   }
 

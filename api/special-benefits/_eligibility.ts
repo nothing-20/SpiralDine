@@ -45,8 +45,9 @@ export default async function handler(
       req,
       {
         allowAnonymous: false,
-        checkRevoked: false, // Fast validation for customer preview
-        loadUserProfile: false,
+        checkRevoked: true,
+        loadUserProfile: true,
+        allowCachedRevocation: true,
       },
       deps?.authDeps
     );

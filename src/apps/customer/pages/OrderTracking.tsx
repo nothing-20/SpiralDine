@@ -752,11 +752,22 @@ export const OrderTracking: React.FC = () => {
         cancelledBy: null
       }, { merge: true });
 
-      // Update Order billRequestedAt
+      // Update Order billRequestedAt + transition to DINING_COMPLETED if needed for customer bill creation rule
+      const nowIso = new Date().toISOString();
       const orderRef = doc(db, 'restaurants', tenantId, 'orders', orderId);
-      await updateDoc(orderRef, {
-        billRequestedAt: new Date().toISOString()
-      });
+      const curOrderStatus = (order.status || '').toUpperCase();
+      const orderUpdates: Record<string, any> = {
+        billRequestedAt: nowIso,
+        updatedAt: nowIso
+      };
+      let nextOrder = order;
+      if (curOrderStatus !== 'DINING_COMPLETED' && curOrderStatus !== 'COMPLETED') {
+        orderUpdates.status = 'DINING_COMPLETED';
+        orderUpdates.diningCompletedAt = nowIso;
+        nextOrder = { ...order, status: 'DINING_COMPLETED', billRequestedAt: nowIso };
+      }
+      await updateDoc(orderRef, orderUpdates);
+      setOrder(nextOrder);
 
       // Update Table Status to 'bill_requested'
       const tableId = session?.tableId || (order.tableNumber ? `TBL-${order.tableNumber}` : '');
@@ -772,7 +783,7 @@ export const OrderTracking: React.FC = () => {
       }
 
       // Generate or fetch canonical authoritative bill for immediate display
-      const bill = await billingService.getOrCreateCanonicalBill(tenantId, order, restaurantData);
+      const bill = await billingService.getOrCreateCanonicalBill(tenantId, nextOrder, restaurantData);
       setCanonicalBill(bill);
       setIsCanonicalBillModalOpen(true);
 

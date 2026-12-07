@@ -498,10 +498,11 @@ export const CustomerPortal: React.FC = () => {
       }, { dbInstance: db });
 
       const orderPayload = validatedResult.order;
-      console.log('[STEP 4] Order validated and written to Firestore', { orderId, total: orderPayload.total });
+      const resolvedPrimaryId = (orderPayload as any)?.primaryOrderId || primaryOrderId;
+      console.log('[STEP 4] Order validated and written to Firestore', { orderId, primaryOrderId: resolvedPrimaryId, total: orderPayload.total });
 
       // Update and persist dining session
-      currentSession.primaryOrderId = primaryOrderId;
+      currentSession.primaryOrderId = resolvedPrimaryId;
       currentSession.activeOrderIds = Array.from(new Set([...(currentSession.activeOrderIds || []), orderId]));
       saveActiveDiningSession(currentSession);
       syncDiningSessionToFirestore(currentSession).catch(() => {});
@@ -512,6 +513,7 @@ export const CustomerPortal: React.FC = () => {
           await setDoc(doc(db, 'customers', user.uid, 'orders', orderId), {
             id: orderId,
             orderId,
+            primaryOrderId: resolvedPrimaryId,
             tenantId,
             restaurantName: restaurantName || tenantId,
             tableNumber: tableNumber || 'Walk-in',
