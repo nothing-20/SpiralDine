@@ -2,6 +2,7 @@ import React from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { TUserRole } from '../types';
+import { PageSkeletonFallback } from '../shared/ui/feedback/PageSkeletonFallback';
 
 interface IProtectedRouteProps {
   allowedRoles: TUserRole[];
@@ -12,12 +13,7 @@ export const ProtectedRoute: React.FC<IProtectedRouteProps> = ({ allowedRoles, r
   const { user, role, isLoading } = useAuth();
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center space-y-4">
-        <div className="w-12 h-12 rounded-full border-4 border-slate-700 border-t-primary animate-spin" />
-        <span className="text-mutedAsh text-sm font-medium">Validating security clearance...</span>
-      </div>
-    );
+    return <PageSkeletonFallback />;
   }
 
   if (!user || !role) {

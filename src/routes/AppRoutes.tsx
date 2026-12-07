@@ -11,7 +11,7 @@ import RoleGuard from './RoleGuard';
 import AuthLayout from '../components/layout/AuthLayout';
 import CustomerLayout from '../components/layout/CustomerLayout';
 import LandingPage from '../features/landing-page/LandingPage';
-import LoadingSpinner from '../components/ui/LoadingSpinner/LoadingSpinner';
+import { PageSkeletonFallback } from '../shared/ui/feedback/PageSkeletonFallback';
 
 const DashboardLayout = React.lazy(() => import('../components/layout/DashboardLayout'));
 
@@ -166,11 +166,7 @@ const RootRedirect: React.FC = () => {
   const { user, role, authStatus } = useAuth();
 
   if (authStatus === 'AUTH_LOADING' || authStatus === 'PROFILE_LOADING') {
-    return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 space-y-4">
-        <LoadingSpinner label="Authenticating session..." />
-      </div>
-    );
+    return <PageSkeletonFallback variant="customer" />;
   }
 
   if (authStatus === 'PROFILE_MISSING') {
@@ -282,11 +278,7 @@ export const AppRoutes: React.FC = () => {
   }
 
   return (
-    <React.Suspense fallback={
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6">
-        <LoadingSpinner label="Loading page..." />
-      </div>
-    }>
+    <React.Suspense fallback={<PageSkeletonFallback />}>
       <Routes>
         {/* 1. Public Front facing routes */}
         <Route path="/" element={<LandingPage />} />
