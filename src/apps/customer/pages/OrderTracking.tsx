@@ -329,7 +329,7 @@ export const OrderTracking: React.FC = () => {
       where('sessionId', '==', currentSessionId)
     );
 
-    const unsub = onSnapshot(q, async (snap) => {
+    const unsub = onSnapshot(q, (snap) => {
       const orders: IOrder[] = [];
       snap.forEach(d => {
         const o = { orderId: d.id, ...d.data() } as IOrder;
@@ -340,13 +340,10 @@ export const OrderTracking: React.FC = () => {
       orders.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
       setSessionOrders(orders);
 
-      if (order) {
-        const consolidated = await billingService.getConsolidatedSessionOrder(
-          effectiveTenant,
-          order,
-          { includePaid: (order.paymentStatus || '').toLowerCase() === 'paid' || orders.some(o => (o.paymentStatus || '').toLowerCase() === 'paid') }
-        );
-        setConsolidatedOrder(consolidated);
+      if (orders.length > 0 && order) {
+        setConsolidatedOrder(billingService.consolidateOrderList(orders, order));
+      } else if (order) {
+        setConsolidatedOrder(order);
       }
     }, (err) => {
       console.warn('[OrderTracking] Session orders stream warning:', err);

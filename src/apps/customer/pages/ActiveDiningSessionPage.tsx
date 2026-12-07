@@ -59,7 +59,7 @@ const STATUS_BADGES: Record<string, { label: string; bg: string; text: string; d
 export const ActiveDiningSessionPage: React.FC = () => {
   const { tenantId: routeTenantId } = useParams<{ tenantId: string }>();
   const navigate = useNavigate();
-  const { ensureGuestAuth } = useAuth();
+  const { user, ensureGuestAuth } = useAuth();
 
   useEffect(() => {
     ensureGuestAuth().catch(err => {
@@ -113,7 +113,7 @@ export const ActiveDiningSessionPage: React.FC = () => {
 
   // 3. Subscribe to real-time orders for this session & table
   useEffect(() => {
-    if (!resolvedTenantId) {
+    if (!resolvedTenantId || !user?.uid) {
       setIsLoading(false);
       return;
     }
@@ -121,10 +121,20 @@ export const ActiveDiningSessionPage: React.FC = () => {
     const tableNum = activeSession?.tableNumber;
     const ordersCol = collection(db, 'restaurants', resolvedTenantId, 'orders');
 
-    // Query orders for this table
-    let q = query(ordersCol);
-    if (tableNum) {
-      q = query(ordersCol, where('tableNumber', '==', String(tableNum).replace(/^TBL-/i, '')));
+    // Query customer-owned orders for this session/table (satisfies Firestore rules)
+    let q = query(ordersCol, where('customerId', '==', user.uid));
+    if (activeSession?.sessionId && activeSession.sessionId.startsWith('SES-')) {
+      q = query(
+        ordersCol,
+        where('customerId', '==', user.uid),
+        where('sessionId', '==', activeSession.sessionId)
+      );
+    } else if (tableNum) {
+      q = query(
+        ordersCol,
+        where('customerId', '==', user.uid),
+        where('tableNumber', '==', String(tableNum).replace(/^TBL-/i, ''))
+      );
     }
 
     const unsub = onSnapshot(q, (snapshot) => {
@@ -159,7 +169,7 @@ export const ActiveDiningSessionPage: React.FC = () => {
     });
 
     return () => unsub();
-  }, [resolvedTenantId, activeSession?.tableNumber, activeSession?.sessionId]);
+  }, [resolvedTenantId, user?.uid, activeSession?.tableNumber, activeSession?.sessionId]);
 
   // Financial aggregates across all orders in session
   const { combinedSubtotal, combinedTax, combinedServiceCharge, grandTotal, totalItemsCount, totalPaidAmount, outstandingAmount } = useMemo(() => {

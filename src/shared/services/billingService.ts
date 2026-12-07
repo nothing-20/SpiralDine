@@ -146,6 +146,96 @@ export const billingService = {
   },
 
   /**
+   * Synchronously consolidates an ordered list of round submissions into a single cumulative visit order.
+   */
+  consolidateOrderList: (ordersList: IOrder[], primaryOrder: IOrder): IOrder => {
+    if (!Array.isArray(ordersList) || ordersList.length <= 1) {
+      return ordersList?.[0] || primaryOrder;
+    }
+
+    const sorted = [...ordersList].sort(
+      (a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
+    );
+
+    const combinedItems: any[] = [];
+    let totalSubtotal = 0;
+    let totalDiscount = 0;
+    let totalTax = 0;
+    let totalServiceCharge = 0;
+    let totalTip = 0;
+    let totalStoredGrand = 0;
+
+    sorted.forEach((so) => {
+      if (Array.isArray(so.items)) {
+        so.items.forEach((itm: any) => {
+          const count = Number(itm.count || itm.quantity || 1);
+          const price = Number(itm.pricePerUnit ?? itm.price ?? 0);
+          const notes = String(itm.notes || '');
+          const existingIdx = combinedItems.findIndex(
+            (m) =>
+              ((m.itemId && itm.itemId && m.itemId === itm.itemId) || (!m.itemId && m.name === itm.name)) &&
+              Number(m.pricePerUnit ?? m.price ?? 0) === price &&
+              String(m.notes || '') === notes
+          );
+          if (existingIdx >= 0) {
+            const prevCount = Number(combinedItems[existingIdx].count || combinedItems[existingIdx].quantity || 1);
+            combinedItems[existingIdx] = {
+              ...combinedItems[existingIdx],
+              count: prevCount + count,
+              quantity: prevCount + count,
+            };
+          } else {
+            combinedItems.push({ ...itm, count, quantity: count });
+          }
+        });
+      }
+      totalSubtotal += Number(so.subtotal || 0);
+      totalDiscount += Number(so.discount || 0);
+      totalTax += Number(so.tax || 0);
+      totalServiceCharge += Number(so.serviceCharge || 0);
+      totalTip += Number((so as any).tip || 0);
+      totalStoredGrand += Number(so.total ?? (so as any).totalAmount ?? 0);
+    });
+
+    const rootOrder = sorted[0] || primaryOrder;
+    const taxRate = (rootOrder as any).taxPercent
+      ? ((rootOrder as any).taxPercent / 100)
+      : (rootOrder.subtotal && rootOrder.tax ? (Number(rootOrder.tax) / Number(rootOrder.subtotal)) : 0.08);
+    const scRate = (rootOrder as any).serviceChargePercent
+      ? ((rootOrder as any).serviceChargePercent / 100)
+      : (rootOrder.subtotal && rootOrder.serviceCharge ? (Number(rootOrder.serviceCharge) / Number(rootOrder.subtotal)) : 0.05);
+
+    const taxableAmount = Math.max(0, totalSubtotal - totalDiscount);
+    const finalTax = totalStoredGrand > 0 ? totalTax : Math.round(taxableAmount * taxRate);
+    const finalServiceCharge = totalStoredGrand > 0 ? totalServiceCharge : Math.round(taxableAmount * scRate);
+    const finalTotal = totalStoredGrand > 0
+      ? totalStoredGrand
+      : taxableAmount + finalTax + finalServiceCharge + totalTip;
+
+    const latestOrder = sorted[sorted.length - 1] || rootOrder;
+    const rootPrimaryId =
+      ((rootOrder as any).primaryOrderId && (rootOrder as any).primaryOrderId !== rootOrder.orderId
+        ? (rootOrder as any).primaryOrderId
+        : rootOrder.orderId) || primaryOrder.orderId;
+
+    return {
+      ...rootOrder,
+      id: rootPrimaryId,
+      orderId: rootPrimaryId,
+      completedAt: (latestOrder as any).completedAt || latestOrder.updatedAt || (rootOrder as any).completedAt,
+      updatedAt: latestOrder.updatedAt || rootOrder.updatedAt,
+      items: combinedItems,
+      subtotal: totalSubtotal,
+      discount: totalDiscount,
+      tax: finalTax,
+      serviceCharge: finalServiceCharge,
+      tip: totalTip,
+      total: finalTotal,
+      roundOff: 0
+    } as IOrder;
+  },
+
+  /**
    * Consolidates billable items across multiple active orders for a running dining session or table.
    * Guarantees that each submitted item appears exactly once, avoiding duplicate billing.
    * Strictly scopes by valid active sessionId or primaryOrderId and prevents cross-table merging.
@@ -165,10 +255,9 @@ export const billingService = {
       const includePaid =
         options?.includePaid ??
         ((primaryOrder.paymentStatus || '').toLowerCase() === 'paid');
-      const cleanTableNum = String(
-        primaryOrder.tableNumber || 
-        (primaryOrder.tableId ? String(primaryOrder.tableId).replace(/^TBL-/i, '') : '')
-      ).trim();
+      const normTable = (val: any) =>
+        String(val || '').replace(/^(tbl-|table\s*#?|#)/i, '').trim().toLowerCase();
+      const cleanTableNum = normTable(primaryOrder.tableNumber || primaryOrder.tableId);
 
       // Only consolidate if an unambiguous session or primaryOrderId identity exists
       const isValidSession = Boolean(sessionId && sessionId !== 'GUEST-SESSION' && String(sessionId).startsWith('SES-'));
@@ -198,8 +287,8 @@ export const billingService = {
         snapSession.forEach(d => {
           const o = { orderId: d.id, ...d.data() } as IOrder;
           // Double verify table matches to guarantee strict table isolation
-          const oTable = String(o.tableNumber || (o.tableId ? String(o.tableId).replace(/^TBL-/i, '') : '')).trim();
-          if (shouldIncludeOrder(o) && (!cleanTableNum || !oTable || oTable.toLowerCase() === cleanTableNum.toLowerCase())) {
+          const oTable = normTable(o.tableNumber || o.tableId);
+          if (shouldIncludeOrder(o) && (!cleanTableNum || !oTable || oTable === cleanTableNum)) {
             activeSessionOrders.push(o);
           }
         });
@@ -242,86 +331,7 @@ export const billingService = {
         return primaryOrder;
       }
 
-      // Sort chronologically
-      activeSessionOrders.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-
-      // Combine all ordered items across rounds cleanly (merging identical item+price+notes entries)
-      const combinedItems: any[] = [];
-      let totalSubtotal = 0;
-      let totalDiscount = 0;
-      let totalTax = 0;
-      let totalServiceCharge = 0;
-      let totalTip = 0;
-      let totalStoredGrand = 0;
-
-      activeSessionOrders.forEach((so) => {
-        if (Array.isArray(so.items)) {
-          so.items.forEach((itm: any) => {
-            const count = Number(itm.count || itm.quantity || 1);
-            const price = Number(itm.pricePerUnit ?? itm.price ?? 0);
-            const notes = String(itm.notes || '');
-            const existingIdx = combinedItems.findIndex(
-              (m) =>
-                ((m.itemId && itm.itemId && m.itemId === itm.itemId) || (!m.itemId && m.name === itm.name)) &&
-                Number(m.pricePerUnit ?? m.price ?? 0) === price &&
-                String(m.notes || '') === notes
-            );
-            if (existingIdx >= 0) {
-              const prevCount = Number(combinedItems[existingIdx].count || combinedItems[existingIdx].quantity || 1);
-              combinedItems[existingIdx] = {
-                ...combinedItems[existingIdx],
-                count: prevCount + count,
-                quantity: prevCount + count,
-              };
-            } else {
-              combinedItems.push({ ...itm, count, quantity: count });
-            }
-          });
-        }
-        totalSubtotal += Number(so.subtotal || 0);
-        totalDiscount += Number(so.discount || 0);
-        totalTax += Number(so.tax || 0);
-        totalServiceCharge += Number(so.serviceCharge || 0);
-        totalTip += Number((so as any).tip || 0);
-        totalStoredGrand += Number(so.total ?? (so as any).totalAmount ?? 0);
-      });
-
-      const rootOrder = activeSessionOrders[0] || primaryOrder;
-      const taxRate = (rootOrder as any).taxPercent 
-        ? ((rootOrder as any).taxPercent / 100) 
-        : (rootOrder.subtotal && rootOrder.tax ? (Number(rootOrder.tax) / Number(rootOrder.subtotal)) : 0.08);
-      const scRate = (rootOrder as any).serviceChargePercent 
-        ? ((rootOrder as any).serviceChargePercent / 100) 
-        : (rootOrder.subtotal && rootOrder.serviceCharge ? (Number(rootOrder.serviceCharge) / Number(rootOrder.subtotal)) : 0.05);
-
-      const taxableAmount = Math.max(0, totalSubtotal - totalDiscount);
-      const finalTax = totalStoredGrand > 0 ? totalTax : Math.round(taxableAmount * taxRate);
-      const finalServiceCharge = totalStoredGrand > 0 ? totalServiceCharge : Math.round(taxableAmount * scRate);
-      const finalTotal = totalStoredGrand > 0
-        ? totalStoredGrand
-        : taxableAmount + finalTax + finalServiceCharge + totalTip;
-
-      const latestOrder = activeSessionOrders[activeSessionOrders.length - 1] || rootOrder;
-      const rootPrimaryId =
-        ((rootOrder as any).primaryOrderId && (rootOrder as any).primaryOrderId !== rootOrder.orderId
-          ? (rootOrder as any).primaryOrderId
-          : rootOrder.orderId) || primaryOrder.orderId;
-
-      return {
-        ...rootOrder,
-        id: rootPrimaryId,
-        orderId: rootPrimaryId,
-        completedAt: (latestOrder as any).completedAt || latestOrder.updatedAt || (rootOrder as any).completedAt,
-        updatedAt: latestOrder.updatedAt || rootOrder.updatedAt,
-        items: combinedItems,
-        subtotal: totalSubtotal,
-        discount: totalDiscount,
-        tax: finalTax,
-        serviceCharge: finalServiceCharge,
-        tip: totalTip,
-        total: finalTotal,
-        roundOff: 0
-      } as IOrder;
+      return billingService.consolidateOrderList(activeSessionOrders, primaryOrder);
     } catch (err) {
       console.warn('[billingService] Session consolidation fallback to primary order:', err);
       return primaryOrder;

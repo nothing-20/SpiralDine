@@ -537,7 +537,7 @@ export const CustomerMenu: React.FC = () => {
   // 2. Real-time Listener for Active Orders in this Session
   // -------------------------------------------------------------
   useEffect(() => {
-    if (!tenantId || (!session?.sessionId && !tableNumber)) {
+    if (!tenantId || (!session?.sessionId && !tableNumber) || !user?.uid) {
       setActiveOrders([]);
       return;
     }
@@ -545,11 +545,19 @@ export const CustomerMenu: React.FC = () => {
     const ordersColRef = collection(db, 'restaurants', tenantId, 'orders');
     const cleanTableNum = String(tableNumber || session?.tableNumber || '').replace(/^TBL-/i, '');
 
-    let q = query(ordersColRef);
-    if (cleanTableNum) {
-      q = query(ordersColRef, where('tableNumber', '==', cleanTableNum));
-    } else if (session?.sessionId) {
-      q = query(ordersColRef, where('sessionId', '==', session.sessionId));
+    let q = query(ordersColRef, where('customerId', '==', user.uid));
+    if (session?.sessionId && session.sessionId.startsWith('SES-')) {
+      q = query(
+        ordersColRef,
+        where('customerId', '==', user.uid),
+        where('sessionId', '==', session.sessionId)
+      );
+    } else if (cleanTableNum) {
+      q = query(
+        ordersColRef,
+        where('customerId', '==', user.uid),
+        where('tableNumber', '==', cleanTableNum)
+      );
     }
 
     const unsubActiveOrders = onSnapshot(q, (snap) => {
@@ -578,7 +586,7 @@ export const CustomerMenu: React.FC = () => {
     });
 
     return () => unsubActiveOrders();
-  }, [tenantId, session?.sessionId, tableNumber, session?.tableNumber]);
+  }, [tenantId, user?.uid, session?.sessionId, tableNumber, session?.tableNumber]);
 
   // Combined dining bill total for all active orders in session
   const activeOrdersTotal = useMemo(() => {
