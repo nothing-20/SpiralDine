@@ -11,7 +11,12 @@ export interface IResolvedUserProfile {
   role: TUserRole;
   tenantId: string;
   branchId?: string;
+  assignedBranchId?: string;
+  assignedBranchIds?: string[];
+  assignedBranches?: string[];
+  isMultiBranch?: boolean;
   department?: string;
+  restaurantName?: string;
   status?: TAccountStatus;
   phoneNumber?: string;
   createdAt: string;
@@ -90,7 +95,12 @@ export async function resolveAuthenticatedUser(fUser: User): Promise<IResolvedUs
         displayName: data.fullName || data.displayName || fUser.displayName || cleanEmail.split('@')[0] || 'User',
         role: resolvedRole,
         tenantId: data.tenantId || data.restaurantId || '',
-        branchId: data.branchId || '',
+        branchId: data.branchId || data.assignedBranchId || '',
+        ...(data.assignedBranchId ? { assignedBranchId: data.assignedBranchId } : {}),
+        ...(Array.isArray(data.assignedBranchIds) ? { assignedBranchIds: data.assignedBranchIds } : {}),
+        ...(Array.isArray(data.assignedBranches) ? { assignedBranches: data.assignedBranches } : {}),
+        ...(typeof data.isMultiBranch === 'boolean' ? { isMultiBranch: data.isMultiBranch } : {}),
+        ...(data.restaurantName ? { restaurantName: data.restaurantName } : {}),
         department: data.department || '',
         status: normalizeAccountStatus(data.status),
         phoneNumber: data.phoneNumber || fUser.phoneNumber || '',
@@ -275,7 +285,12 @@ export async function resolveAuthenticatedUser(fUser: User): Promise<IResolvedUs
       displayName: empData.fullName || empData.name || fUser.displayName || cleanEmail.split('@')[0] || 'Staff Member',
       role: empData.role as TUserRole,
       tenantId: empData.tenantId || '',
-      branchId: empData.branchId || '',
+      branchId: empData.branchId || empData.assignedBranchId || '',
+      ...(empData.assignedBranchId ? { assignedBranchId: empData.assignedBranchId } : {}),
+      ...(Array.isArray(empData.assignedBranchIds) ? { assignedBranchIds: empData.assignedBranchIds } : {}),
+      ...(Array.isArray(empData.assignedBranches) ? { assignedBranches: empData.assignedBranches } : {}),
+      ...(typeof empData.isMultiBranch === 'boolean' ? { isMultiBranch: empData.isMultiBranch } : {}),
+      ...(empData.restaurantName ? { restaurantName: empData.restaurantName } : {}),
       department: empData.department || '',
       status: empData.status || 'active',
       phoneNumber: empData.phoneNumber || empData.phone || fUser.phoneNumber || '',

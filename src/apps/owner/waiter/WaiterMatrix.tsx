@@ -611,6 +611,9 @@ export const WaiterMatrix: React.FC = () => {
         return numA.localeCompare(numB, undefined, { numeric: true });
       });
       setTables(list);
+    }, (err) => {
+      console.error('[WaiterMatrix] Tables stream error:', err);
+      setIsLoading(false);
     });
 
     const ordersRef = collection(db, 'restaurants', user.tenantId, 'orders');

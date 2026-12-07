@@ -94,8 +94,8 @@ export function buildBranchScopedQuery(
 export function matchesWaiterBranchScope(docBranchId: unknown, scope: WaiterBranchScope): boolean {
   if (scope.mode === 'none') return false;
   if (scope.mode === 'all') return true;
-  const branch = String(docBranchId || '').trim();
+  const branch = String(docBranchId || '').trim().toLowerCase();
   if (!branch) return false;
-  if (scope.mode === 'single') return branch === scope.branchId;
-  return scope.branches.includes(branch);
+  if (scope.mode === 'single') return branch === scope.branchId.trim().toLowerCase();
+  return scope.branches.some((b) => b.trim().toLowerCase() === branch);
 }

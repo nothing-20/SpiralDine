@@ -22,6 +22,13 @@ export interface IUser {
   email: string;
   displayName: string;
   tenantId: string;
+  branchId?: string;
+  assignedBranchId?: string;
+  assignedBranchIds?: string[];
+  assignedBranches?: string[];
+  isMultiBranch?: boolean;
+  department?: string;
+  restaurantName?: string;
   role: TUserRole;
   status: TAccountStatus;
   phoneNumber?: string;
