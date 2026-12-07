@@ -80,6 +80,10 @@
       "destination": "/api/payments/verify?action=availability"
     },
     {
+      "source": "/api/owner/(.*)",
+      "destination": "/api/owner?route=$1"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/$1"
     },

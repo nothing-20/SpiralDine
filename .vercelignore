@@ -4,6 +4,7 @@
 # special-benefits/eligibility and super-admin/setup are routed via admin.ts and review-application.ts.
 api/health.ts
 api/waiter/**
+api/owner/**
 api/orders/*/**
 api/special-benefits/eligibility.ts
 api/super-admin/setup.ts
