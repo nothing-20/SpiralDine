@@ -34,13 +34,25 @@ data class BillItem(
 
     companion object {
         fun fromJson(obj: JSONObject): BillItem {
+            val count = obj.optInt("count", obj.optInt("quantity", 1)).coerceAtLeast(1)
+            val unitCents = when {
+                obj.has("unitPriceCents") && !obj.isNull("unitPriceCents") -> obj.optLong("unitPriceCents", 0L)
+                obj.has("pricePerUnit") && !obj.isNull("pricePerUnit") -> obj.optLong("pricePerUnit", 0L)
+                obj.has("price") && !obj.isNull("price") -> obj.optLong("price", 0L)
+                else -> 0L
+            }
+            val totalCents = if (obj.has("totalPriceCents") && !obj.isNull("totalPriceCents")) {
+                obj.optLong("totalPriceCents", unitCents * count)
+            } else {
+                unitCents * count
+            }
             return BillItem(
                 orderItemId = obj.optString("orderItemId", ""),
                 itemId = obj.optString("itemId", ""),
                 name = obj.optString("name", "Item"),
-                count = obj.optInt("count", 1),
-                unitPriceCents = obj.optLong("unitPriceCents", 0L),
-                totalPriceCents = obj.optLong("totalPriceCents", 0L),
+                count = count,
+                unitPriceCents = unitCents,
+                totalPriceCents = totalCents,
                 variantName = obj.optString("variantName").takeIf { it.isNotBlank() },
                 notes = obj.optString("notes").takeIf { it.isNotBlank() },
                 seatNumber = if (obj.has("seatNumber") && !obj.isNull("seatNumber")) obj.optInt("seatNumber") else null

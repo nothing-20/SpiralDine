@@ -322,8 +322,8 @@ fun BillingScreen(
                                 if (bill.discountCents > 0) {
                                     FinancialRow("Discount", "-${formatMoney(symbol, bill.discountCents)}", isGreen = true)
                                 }
-                                FinancialRow("Taxes (5%)", formatMoney(symbol, bill.taxCents))
-                                FinancialRow("Service Charge (5%)", formatMoney(symbol, bill.serviceChargeCents))
+                                FinancialRow("Taxes", formatMoney(symbol, bill.taxCents))
+                                FinancialRow("Service Charge", formatMoney(symbol, bill.serviceChargeCents))
 
                                 Spacer(modifier = Modifier.height(8.dp))
                                 HorizontalDivider(color = BorderLight)

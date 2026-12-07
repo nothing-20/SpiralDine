@@ -87,8 +87,20 @@ export default async function handler(
     const currencySymbol = String(restaurantSettings.currencySymbol || (restaurantCurrency === 'INR' ? '₹' : '$'));
     const restaurantName = String(restaurantSettings.name || 'SpiralDine Restaurant');
 
-    const taxPercent = typeof restaurantSettings.taxRate === 'number' ? restaurantSettings.taxRate : 5;
-    const serviceChargePercent = typeof restaurantSettings.serviceChargeRate === 'number' ? restaurantSettings.serviceChargeRate : 5;
+    const taxPercent =
+      restaurantSettings.taxPercent !== undefined
+        ? Number(restaurantSettings.taxPercent)
+        : restaurantSettings.taxRate !== undefined
+          ? Number(restaurantSettings.taxRate)
+          : 5;
+    const serviceChargePercent =
+      restaurantSettings.serviceCharge !== undefined
+        ? Number(restaurantSettings.serviceCharge)
+        : restaurantSettings.serviceChargePercent !== undefined
+          ? Number(restaurantSettings.serviceChargePercent)
+          : restaurantSettings.serviceChargeRate !== undefined
+            ? Number(restaurantSettings.serviceChargeRate)
+            : 5;
 
     // Resolve target orders
     let targetOrders: FirebaseFirestore.DocumentData[] = [];
@@ -151,14 +163,18 @@ export default async function handler(
     let calculatedSubtotalCents = 0;
     let totalDiscountCents = 0;
     let totalTipCents = 0;
+    let storedTaxCents = 0;
+    let storedServiceChargeCents = 0;
+    let storedGrandTotalCents = 0;
 
     for (const ord of targetOrders) {
+      let ordItemsSub = 0;
       if (Array.isArray(ord.items)) {
         for (const itm of ord.items) {
-          const count = Number(itm.count || 1);
-          const unitPriceCents = Number(itm.pricePerUnit || itm.price || 0);
+          const count = Number(itm.count || itm.quantity || 1);
+          const unitPriceCents = Math.round(Number(itm.pricePerUnit ?? itm.unitPriceCents ?? itm.price ?? 0));
           const lineTotalCents = unitPriceCents * count;
-          calculatedSubtotalCents += lineTotalCents;
+          ordItemsSub += lineTotalCents;
 
           billItems.push({
             orderItemId: String(itm.orderItemId || `${itm.itemId}-${Date.now()}`),
@@ -175,14 +191,28 @@ export default async function handler(
           });
         }
       }
-      totalDiscountCents += Number(ord.discount || 0);
-      totalTipCents += Number(ord.tip || 0);
+      calculatedSubtotalCents +=
+        ord.subtotal !== undefined && Number(ord.subtotal) > 0
+          ? Math.round(Number(ord.subtotal))
+          : ordItemsSub;
+      totalDiscountCents += Math.round(Number(ord.discount || 0));
+      totalTipCents += Math.round(Number(ord.tip || 0));
+      storedTaxCents += Math.round(Number(ord.tax || 0));
+      storedServiceChargeCents += Math.round(Number(ord.serviceCharge || 0));
+      storedGrandTotalCents += Math.round(Number(ord.total ?? ord.totalAmount ?? 0));
     }
 
     const taxableAmount = Math.max(0, calculatedSubtotalCents - totalDiscountCents);
-    const calculatedTaxCents = Math.round(taxableAmount * (taxPercent / 100));
-    const calculatedServiceChargeCents = Math.round(taxableAmount * (serviceChargePercent / 100));
-    const calculatedTotalCents = taxableAmount + calculatedTaxCents + calculatedServiceChargeCents + totalTipCents;
+    const calculatedTaxCents =
+      storedGrandTotalCents > 0 ? storedTaxCents : Math.round(taxableAmount * (taxPercent / 100));
+    const calculatedServiceChargeCents =
+      storedGrandTotalCents > 0
+        ? storedServiceChargeCents
+        : Math.round(taxableAmount * (serviceChargePercent / 100));
+    const calculatedTotalCents =
+      storedGrandTotalCents > 0
+        ? storedGrandTotalCents
+        : taxableAmount + calculatedTaxCents + calculatedServiceChargeCents + totalTipCents;
 
     // Check if canonical bill document exists in Firestore
     const billRef = restaurantRef.collection('bills').doc(canonicalBillId);
@@ -203,14 +233,25 @@ export default async function handler(
         });
       }
 
-      // Update unfinalized bill with any newly added supplementary items
-      const updatedFields: Partial<IBill> = {
+      // Update unfinalized bill with any newly added supplementary items & clean minor-unit fields
+      const existingPaidCents = Math.max(0, Math.round(Number(existing.paidAmountCents || 0)));
+      const updatedFields: Partial<IBill> & Record<string, unknown> = {
         items: billItems as any,
         subtotal: calculatedSubtotalCents,
         tax: calculatedTaxCents,
         serviceCharge: calculatedServiceChargeCents,
         discount: totalDiscountCents,
+        tip: totalTipCents,
         total: calculatedTotalCents,
+        subtotalCents: calculatedSubtotalCents,
+        taxCents: calculatedTaxCents,
+        serviceChargeCents: calculatedServiceChargeCents,
+        discountCents: totalDiscountCents,
+        tipCents: totalTipCents,
+        totalCents: calculatedTotalCents,
+        remainingAmountCents: Math.max(0, calculatedTotalCents - existingPaidCents),
+        taxPercent,
+        serviceChargePercent,
         currency: restaurantCurrency,
         tableNumber: String(primaryOrder.tableNumber || cleanTableNumber),
         tableId: String(primaryOrder.tableId || cleanTableId),
