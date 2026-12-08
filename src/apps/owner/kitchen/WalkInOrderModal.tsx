@@ -4,7 +4,9 @@ import { doc, setDoc } from 'firebase/firestore';
 import { useAuth } from '../../../context/AuthContext';
 import { inferCourseForItem, inferStationForItem } from '../../../shared/services/kitchenService';
 import { orderService } from '../../../shared/services/orderService';
-import { X, Plus, Minus, Utensils, Check } from 'lucide-react';
+import { formatPrice } from '../../../utils/format';
+import HorizontalMenuItemCard from '../../../shared/ui/menu/HorizontalMenuItemCard';
+import { X, Utensils, Check, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 interface IWalkInOrderModalProps {
@@ -23,20 +25,34 @@ export const WalkInOrderModal: React.FC<IWalkInOrderModalProps> = ({
   const [customerName, setCustomerName] = useState('Walk-in Guest');
   const [customerType, setCustomerType] = useState<'dine-in' | 'takeaway'>('dine-in');
   const [selectedItems, setSelectedItems] = useState<Record<string, number>>({});
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('All');
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleQtyChange = (itemId: string, delta: number) => {
+  const categories = ['All', ...Array.from(new Set(menuItems.map(m => m.category).filter(Boolean)))];
+  const filteredMenuItems = menuItems.filter(item => {
+    if (selectedCategory !== 'All' && item.category !== selectedCategory) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      const matchName = String(item.name || '').toLowerCase().includes(q);
+      const matchDesc = String(item.description || '').toLowerCase().includes(q);
+      const matchCat = String(item.category || '').toLowerCase().includes(q);
+      if (!matchName && !matchDesc && !matchCat) return false;
+    }
+    return true;
+  });
+
+  const handleSetQty = (itemId: string, nextQty: number) => {
+    const clean = Math.max(0, Math.floor(nextQty));
     setSelectedItems(prev => {
-      const current = prev[itemId] || 0;
-      const next = Math.max(0, current + delta);
       const copy = { ...prev };
-      if (next === 0) {
+      if (clean === 0) {
         delete copy[itemId];
       } else {
-        copy[itemId] = next;
+        copy[itemId] = clean;
       }
       return copy;
     });
@@ -195,7 +211,7 @@ export const WalkInOrderModal: React.FC<IWalkInOrderModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-      <div className="bg-white border border-[#E3DED5] rounded-2xl w-full max-w-lg shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="bg-white border border-[#E3DED5] rounded-2xl w-full max-w-2xl shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Modal Header */}
         <div className="p-4 px-5 border-b border-[#E3DED5] flex items-center justify-between bg-[#FBF9F5]">
           <div className="flex items-center space-x-2.5">
@@ -266,53 +282,75 @@ export const WalkInOrderModal: React.FC<IWalkInOrderModalProps> = ({
           </div>
 
           {/* Menu Items Selector */}
-          <div>
-            <label className="block text-xs font-bold text-[#18201D] mb-1.5">
-              Select Dishes ({Object.keys(selectedItems).length} selected)
-            </label>
-            <div className="border border-[#E3DED5] rounded-xl max-h-56 overflow-y-auto divide-y divide-[#F0ECE1]">
-              {menuItems.length === 0 ? (
-                <div className="p-4 text-center text-xs text-stone-500">
-                  No active menu items found.
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-xs font-bold text-[#18201D]">
+                Select Dishes ({Object.keys(selectedItems).length} selected)
+              </label>
+              <div className="relative w-44 sm:w-56">
+                <Search className="w-3.5 h-3.5 text-[#71717A] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  placeholder="Search menu..."
+                  className="w-full pl-8 pr-2.5 py-1.5 text-xs border border-[#E3DED5] rounded-lg outline-none focus:border-[#183B2B] bg-[#FAF8F5]"
+                />
+              </div>
+            </div>
+
+            {categories.length > 1 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {categories.map(cat => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap border transition-colors cursor-pointer ${
+                      selectedCategory === cat
+                        ? 'bg-[#183B2B] border-[#183B2B] text-white'
+                        : 'bg-white border-[#E3DED5] text-[#5F6875] hover:text-[#18201D]'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="max-h-72 overflow-y-auto space-y-2.5 pr-1">
+              {filteredMenuItems.length === 0 ? (
+                <div className="p-6 text-center text-xs text-stone-500 border border-[#E3DED5] rounded-xl bg-[#FAF8F5]">
+                  No active menu items match your filter.
                 </div>
               ) : (
-                menuItems.map(item => {
+                filteredMenuItems.map(item => {
                   const qty = selectedItems[item.id] || 0;
+                  const isAvailable = item.isAvailable !== false && item.available !== false;
+                  const effectivePrice = Number(item.discountPrice || item.price || 0);
                   return (
-                    <div key={item.id} className="p-2.5 px-3 flex items-center justify-between hover:bg-[#FAF8F5] transition-colors">
-                      <div className="min-w-0 pr-2">
-                        <div className="font-semibold text-xs text-[#18201D] truncate">
-                          {item.name}
-                        </div>
-                        <div className="text-[11px] text-[#71717A]">
-                          ₹{Number(item.price || 0).toFixed(2)} · {item.category || 'General'}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center space-x-1.5 shrink-0">
-                        {qty > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => handleQtyChange(item.id, -1)}
-                            className="w-6 h-6 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center transition-colors"
-                          >
-                            <Minus className="w-3 h-3" />
-                          </button>
-                        )}
-                        {qty > 0 && (
-                          <span className="w-5 text-center font-bold text-xs text-[#18201D]">
-                            {qty}
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleQtyChange(item.id, 1)}
-                          className="w-6 h-6 rounded-md bg-[#183B2B] hover:bg-[#132E22] text-white flex items-center justify-center transition-colors"
-                        >
-                          <Plus className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
+                    <HorizontalMenuItemCard
+                      key={item.id}
+                      id={item.id}
+                      name={item.name}
+                      description={item.description}
+                      imageUrl={item.imageUrl || item.image}
+                      isVeg={item.isVeg ?? item.veg ?? true}
+                      isAvailable={isAvailable}
+                      rating={item.rating ?? item.avgRating ?? null}
+                      promoBadge={item.category || null}
+                      prepTime={item.prepTimeMinutes || item.preparationTime || null}
+                      formattedPrice={formatPrice(effectivePrice)}
+                      formattedOriginalPrice={
+                        item.discountPrice && item.discountPrice < item.price
+                          ? formatPrice(item.price)
+                          : null
+                      }
+                      quantity={qty}
+                      onQuantityChange={(nextQty) => handleSetQty(item.id, nextQty)}
+                      variant="kitchen"
+                      addLabel="Add"
+                    />
                   );
                 })
               )}

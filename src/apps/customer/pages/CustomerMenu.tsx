@@ -37,6 +37,8 @@ import TableSelectionModal, { ITableData } from '../components/TableSelectionMod
 
 // Navigation & Header
 import CustomerHeader from '../../../shared/ui/navigation/CustomerHeader';
+import HorizontalMenuItemCard from '../../../shared/ui/menu/HorizontalMenuItemCard';
+import EditableQuantityStepper from '../../../shared/ui/menu/EditableQuantityStepper';
 
 // Icons
 import {
@@ -1132,9 +1134,9 @@ export const CustomerMenu: React.FC = () => {
                 <div key={i} className="h-10 bg-[#F0FDF4] animate-pulse rounded-xl" />
               ))}
             </div>
-            <div className="lg:col-span-6 grid grid-cols-2 sm:grid-cols-2 gap-2.5 sm:gap-4">
+            <div className="lg:col-span-6 grid grid-cols-1 xl:grid-cols-2 gap-3 sm:gap-4">
               {[1, 2, 3, 4].map(i => (
-                <div key={i} className="h-56 sm:h-72 bg-[#F0FDF4] animate-pulse rounded-2xl" />
+                <div key={i} className="h-32 sm:h-36 bg-[#F0FDF4] animate-pulse rounded-2xl" />
               ))}
             </div>
             <div className="hidden lg:block lg:col-span-3 h-80 bg-[#F0FDF4] animate-pulse rounded-3xl" />
@@ -1685,10 +1687,10 @@ export const CustomerMenu: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Cards Grid: 2-column on mobile phones (2x2 grid), 2-column on tablet, 3-column on desktop */}
-                  <div className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-4">
+                  {/* Cards Grid: Horizontal item rows (1-col on mobile/tablet, 2-col on wide desktop) */}
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 sm:gap-4">
                     {items.map((item) => {
-                      const isVeg = item.isVeg || item.veg || item.vegetarian;
+                      const isVeg = item.isVeg ?? item.veg ?? true;
                       const isAvailable = item.isAvailable !== false && item.available !== false;
                       const itemDiscount = calculateItemDiscount(item, promotions);
                       const hasPromoDiscount = itemDiscount.discountAmount > 0;
@@ -1702,151 +1704,30 @@ export const CustomerMenu: React.FC = () => {
                       const hasVariantsOrAddons = getItemVariants(item).length > 0 || getItemAddons(item).length > 0;
 
                       return (
-                        <div
+                        <HorizontalMenuItemCard
                           key={item.id}
-                          className={`bg-white border border-[#E5E7EB] rounded-2xl p-2.5 sm:p-3.5 flex flex-col justify-between shadow-xs hover:border-[#16A34A]/40 hover:shadow-md transition-all duration-200 group h-full ${
-                            !isAvailable ? 'opacity-60' : ''
-                          }`}
-                        >
-                          {/* Top: Food Thumbnail & Badges */}
-                          <div className="w-full aspect-[4/3] sm:aspect-auto sm:h-38 rounded-xl overflow-hidden bg-[#FFFFFF] border border-[#E5E7EB] relative shrink-0">
-                            {(item.imageUrl || item.image) && !failedImageIds[item.id] ? (
-                              <img
-                                src={item.imageUrl || item.image}
-                                alt={item.name}
-                                onError={() => setFailedImageIds(prev => ({ ...prev, [item.id]: true }))}
-                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                loading="lazy"
-                              />
-                            ) : (
-                              <div className="w-full h-full flex flex-col items-center justify-center text-[#6B7280] bg-[#F0FDF4]/40">
-                                <Utensils className="w-5 h-5 sm:w-8 sm:h-8 text-[#16A34A]/40 mb-1" />
-                                <span className="text-[9px] sm:text-[10px] font-semibold text-[#6B7280]">House Specialty</span>
-                              </div>
-                            )}
-
-                            {/* Single Promo Badge (Top Left) */}
-                            {promoBadge && (
-                              <span className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2 bg-[#16A34A] text-white text-[9px] font-extrabold uppercase px-1.5 sm:px-2 py-0.5 rounded shadow-xs max-w-[85%] truncate">
-                                {promoBadge}
-                              </span>
-                            )}
-
-                            {/* Preparation Time (Bottom Right) */}
-                            {prepTime && (
-                              <span className="absolute bottom-1.5 right-1.5 sm:bottom-2 sm:right-2 bg-black/75 backdrop-blur-xs text-white text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-md flex items-center gap-1">
-                                <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-[#F0FDF4]" />
-                                <span>{prepTime}m</span>
-                              </span>
-                            )}
-
-                            {/* Sold out overlay */}
-                            {!isAvailable && (
-                              <div className="absolute inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center">
-                                <span className="text-white text-[10px] sm:text-[11px] font-extrabold bg-[#111827]/90 px-2 sm:px-3 py-1 rounded-md uppercase tracking-wider text-center">
-                                  Sold Out
-                                </span>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Middle: Food Details */}
-                          <div className="flex-1 min-w-0 pt-2 sm:pt-2.5 space-y-1 sm:space-y-1.5 text-left">
-                            {/* Veg/Non-veg & Title */}
-                            <div className="flex items-start gap-1 sm:gap-1.5">
-                              {isVeg !== undefined && (
-                                <span
-                                  className={`inline-flex items-center justify-center w-3 h-3 sm:w-3.5 sm:h-3.5 border rounded-xs shrink-0 mt-0.5 ${
-                                    isVeg ? 'border-[#2E8B57]' : 'border-[#16A34A]'
-                                  }`}
-                                  title={isVeg ? 'Vegetarian' : 'Non-Vegetarian'}
-                                >
-                                  <span
-                                    className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${
-                                      isVeg ? 'bg-[#2E8B57]' : 'bg-[#16A34A]'
-                                    }`}
-                                  />
-                                </span>
-                              )}
-                              <h3 className="font-extrabold text-xs sm:text-sm text-[#111827] leading-snug line-clamp-2 break-words">
-                                {item.name}
-                              </h3>
-                            </div>
-
-                            {/* Customisable indicator badge */}
-                            {hasVariantsOrAddons && (
-                              <span className="inline-block text-[9px] sm:text-[10px] font-bold text-[#16A34A] bg-[#F0FDF4] px-1.5 sm:px-2 py-0.5 rounded-md w-fit">
-                                Customisable
-                              </span>
-                            )}
-
-                            {/* Short Description (Tablet & Desktop only) */}
-                            {item.description && (
-                              <p className="hidden sm:block text-[11px] text-[#6B7280] line-clamp-2 leading-relaxed">
-                                {item.description}
-                              </p>
-                            )}
-                          </div>
-
-                          {/* Bottom: Price & Add / Stepper Actions */}
-                          <div className="pt-2 sm:pt-3 mt-2 border-t border-[#F0FDF4] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2">
-                            {/* Price */}
-                            <div className="flex items-baseline gap-1 sm:gap-1.5 flex-wrap">
-                              <span className="text-xs sm:text-sm font-extrabold text-[#111827]">
-                                {formatPrice(displayPrice)}
-                              </span>
-                              {strikethroughPrice && strikethroughPrice > displayPrice && (
-                                <span className="text-[10px] text-[#6B7280] line-through">
-                                  {formatPrice(strikethroughPrice)}
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Add / Stepper Action */}
-                            <div className="w-full sm:w-auto">
-                              {!isAvailable ? (
-                                <span className="block text-center text-[10px] font-bold text-[#6B7280] bg-[#F0FDF4] px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg uppercase">
-                                  Unavailable
-                                </span>
-                              ) : cartCount > 0 ? (
-                                <div className="flex items-center justify-between sm:justify-center gap-1 sm:gap-1.5 bg-[#F0FDF4] p-1 rounded-xl border border-[#E5E7EB] w-full sm:w-auto shadow-xs">
-                                  <button
-                                    type="button"
-                                    onClick={() => updateQuantity(item.id, cartCount - 1)}
-                                    className="w-7 h-7 sm:w-6 sm:h-6 bg-white hover:bg-[#E5E7EB] active:bg-[#E5E7EB] text-[#111827] font-extrabold rounded-lg flex items-center justify-center text-xs shadow-xs cursor-pointer transition-colors"
-                                    aria-label={`Decrease ${item.name} quantity`}
-                                  >
-                                    <Minus className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                                  </button>
-                                  <span className="text-xs font-extrabold text-[#111827] min-w-[20px] sm:w-4 text-center">
-                                    {cartCount}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => updateQuantity(item.id, cartCount + 1)}
-                                    className="w-7 h-7 sm:w-6 sm:h-6 bg-white hover:bg-[#E5E7EB] active:bg-[#E5E7EB] text-[#111827] font-extrabold rounded-lg flex items-center justify-center text-xs shadow-xs cursor-pointer transition-colors"
-                                    aria-label={`Increase ${item.name} quantity`}
-                                  >
-                                    <Plus className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={(e) => handleQuickAdd(item, e)}
-                                  className="w-full sm:w-auto min-h-[34px] sm:min-h-0 px-3 sm:px-3.5 py-1.5 bg-[#16A34A] hover:bg-[#166534] active:scale-95 text-white text-xs font-extrabold rounded-xl transition-all shadow-xs flex items-center justify-center gap-1 cursor-pointer"
-                                  aria-label={`Add ${item.name} to cart`}
-                                >
-                                  <Plus className="w-3.5 h-3.5" />
-                                  <span>ADD</span>
-                                  {hasVariantsOrAddons && (
-                                    <span className="text-[9px] opacity-80">+</span>
-                                  )}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
+                          id={item.id}
+                          name={item.name}
+                          description={item.description}
+                          imageUrl={item.imageUrl || item.image}
+                          isVeg={isVeg}
+                          isAvailable={isAvailable}
+                          rating={(item as any).rating ?? (item as any).avgRating ?? null}
+                          promoBadge={promoBadge}
+                          prepTime={prepTime}
+                          hasVariantsOrAddons={hasVariantsOrAddons}
+                          formattedPrice={formatPrice(displayPrice)}
+                          formattedOriginalPrice={
+                            strikethroughPrice && strikethroughPrice > displayPrice
+                              ? formatPrice(strikethroughPrice)
+                              : null
+                          }
+                          quantity={cartCount}
+                          onQuantityChange={(nextQty) => updateQuantity(item.id, nextQty)}
+                          onInitialAdd={(e) => handleQuickAdd(item, e)}
+                          variant="customer"
+                          addLabel="ADD"
+                        />
                       );
                     })}
                   </div>
@@ -1996,27 +1877,13 @@ export const CustomerMenu: React.FC = () => {
                         </div>
 
                         {/* Stepper + Delete */}
-                        <div className="flex items-center gap-1 bg-[#F0FDF4] p-1 rounded-xl shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(ci.itemId, ci.count - 1)}
-                            className="w-5 h-5 bg-white hover:bg-[#E5E7EB] text-[#111827] font-bold rounded flex items-center justify-center text-xs cursor-pointer"
-                            aria-label={`Decrease ${ci.name} quantity`}
-                          >
-                            <Minus className="w-3 h-3" />
-                          </button>
-                          <span className="text-xs font-extrabold text-[#111827] w-3.5 text-center">
-                            {ci.count}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(ci.itemId, ci.count + 1)}
-                            className="w-5 h-5 bg-white hover:bg-[#E5E7EB] text-[#111827] font-bold rounded flex items-center justify-center text-xs cursor-pointer"
-                            aria-label={`Increase ${ci.name} quantity`}
-                          >
-                            <Plus className="w-3 h-3" />
-                          </button>
-                        </div>
+                        <EditableQuantityStepper
+                          quantity={ci.count}
+                          onChange={(nextQty) => updateQuantity(ci.itemId, nextQty)}
+                          itemName={ci.name}
+                          variant="customer"
+                          compact
+                        />
                       </div>
                     );
                   })}
@@ -2236,25 +2103,13 @@ export const CustomerMenu: React.FC = () => {
                     {ci.notes && <p className="text-[10px] text-[#16A34A]">{ci.notes}</p>}
                     <span className="text-[11px] font-bold text-[#6B7280]">{formatPrice(ci.pricePerUnit * ci.count)}</span>
                   </div>
-                  <div className="flex items-center gap-1.5 bg-[#F0FDF4] p-1 rounded-xl shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => updateQuantity(ci.itemId, ci.count - 1)}
-                      className="w-7 h-7 bg-white text-[#111827] font-bold rounded flex items-center justify-center text-xs shadow-xs active:bg-gray-100 cursor-pointer"
-                      aria-label={`Decrease ${ci.name} quantity`}
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                    <span className="text-xs font-extrabold text-[#111827] w-4 text-center">{ci.count}</span>
-                    <button
-                      type="button"
-                      onClick={() => updateQuantity(ci.itemId, ci.count + 1)}
-                      className="w-7 h-7 bg-white text-[#111827] font-bold rounded flex items-center justify-center text-xs shadow-xs active:bg-gray-100 cursor-pointer"
-                      aria-label={`Increase ${ci.name} quantity`}
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  <EditableQuantityStepper
+                    quantity={ci.count}
+                    onChange={(nextQty) => updateQuantity(ci.itemId, nextQty)}
+                    itemName={ci.name}
+                    variant="customer"
+                    compact
+                  />
                 </div>
               ))}
             </div>

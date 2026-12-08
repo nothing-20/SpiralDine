@@ -27,6 +27,7 @@ import toast from 'react-hot-toast';
 import { IPromotion } from '../../../shared/domain/promotions/types';
 import { promotionService, validateCoupon, isPromotionActive } from '../../../shared/services/promotionEngine';
 import { clientSpecialBenefitsService } from '../../../shared/services/clientSpecialBenefitsService';
+import EditableQuantityStepper from '../../../shared/ui/menu/EditableQuantityStepper';
 
 
 // Safe Food Thumbnail with Graceful Fallback
@@ -1089,28 +1090,13 @@ export const CartPage: React.FC = () => {
                       {/* Right: Stepper Controls, Line Total & Remove */}
                       <div className="flex items-center justify-between sm:justify-end space-x-3 sm:space-x-4 shrink-0 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-[#E5E7EB]/50 w-full sm:w-auto">
                         
-                        {/* Quantity Stepper */}
-                        <div className="flex items-center space-x-1.5 bg-[#F0FDF4] p-1 rounded-xl border border-[#E5E7EB]">
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(item.itemId, item.count - 1)}
-                            className="w-8 h-8 sm:w-7 sm:h-7 bg-white hover:bg-[#E5E7EB] active:scale-95 rounded-lg flex items-center justify-center text-[#111827] font-bold transition-all cursor-pointer shadow-2xs"
-                            aria-label={`Decrease quantity of ${item.name}`}
-                          >
-                            <Minus className="w-3.5 h-3.5" />
-                          </button>
-                          <span className="text-xs font-extrabold text-[#111827] min-w-[24px] sm:w-5 text-center">
-                            {item.count}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(item.itemId, item.count + 1)}
-                            className="w-8 h-8 sm:w-7 sm:h-7 bg-white hover:bg-[#E5E7EB] active:scale-95 rounded-lg flex items-center justify-center text-[#111827] font-bold transition-all cursor-pointer shadow-2xs"
-                            aria-label={`Increase quantity of ${item.name}`}
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                        {/* Quantity Stepper (Keyboard Editable) */}
+                        <EditableQuantityStepper
+                          quantity={item.count}
+                          onChange={(nextQty) => updateQuantity(item.itemId, nextQty)}
+                          itemName={item.name}
+                          variant="customer"
+                        />
 
                         {/* Line Total */}
                         <div className="text-right min-w-[65px] sm:min-w-[70px]">

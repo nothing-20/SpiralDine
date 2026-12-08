@@ -26,6 +26,8 @@ import { logEvent } from '../../../services/eventEngine';
 import { ActivityFeed } from '../../../components/ActivityFeed';
 import CanonicalBillModal from '../../../shared/ui/billing/CanonicalBillModal';
 import { WaiterOrderDetailsDrawer } from './WaiterOrderDetailsDrawer';
+import HorizontalMenuItemCard from '../../../shared/ui/menu/HorizontalMenuItemCard';
+import EditableQuantityStepper from '../../../shared/ui/menu/EditableQuantityStepper';
 import {
   buildBranchScopedQuery,
   matchesWaiterBranchScope,
@@ -2021,6 +2023,22 @@ export const WaiterMatrix: React.FC = () => {
       return {
         ...prev,
         [item.id]: { ...existing, count: existing.count - 1 }
+      };
+    });
+  };
+
+  const setCartQuantity = (item: IMenuItem, nextCount: number) => {
+    setCart(prev => {
+      const clean = Math.max(0, Math.floor(nextCount));
+      if (clean <= 0) {
+        if (!prev[item.id]) return prev;
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      }
+      return {
+        ...prev,
+        [item.id]: { item, count: clean }
       };
     });
   };
@@ -4345,110 +4363,38 @@ export const WaiterMatrix: React.FC = () => {
                       <p className="text-[10px] text-[#5F6875]">Try selecting a different category or search term.</p>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
                       {filteredDishes.map(item => {
                         const inCartCount = cart[item.id]?.count || 0;
                         const isVeg = item.isVeg ?? item.veg ?? true;
+                        const isAvailable = item.isAvailable !== false && item.available !== false;
                         const dishImg = getDishImage(item);
                         const prepTime = item.preparationTime || 15;
+                        const effectivePrice = item.discountPrice || item.price;
 
                         return (
-                          <div
+                          <HorizontalMenuItemCard
                             key={item.id}
-                            className="bg-white border border-[#E3DED5] rounded-2xl p-3 flex flex-col justify-between shadow-xs hover:border-[#C85A3F]/50 hover:shadow-md transition-all group"
-                          >
-                            <div className="space-y-2.5">
-                              {/* Dish Image Container */}
-                              <div className="w-full h-32 rounded-xl overflow-hidden bg-[#F7F4EE] border border-[#E3DED5] relative shrink-0">
-                                <img
-                                  src={dishImg}
-                                  alt={item.name}
-                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                  loading="lazy"
-                                />
-
-                                {/* Veg / Non-Veg Indicator Dot */}
-                                <div
-                                  className={`absolute top-2 left-2 w-4 h-4 bg-white/95 rounded-md border flex items-center justify-center shadow-xs ${
-                                    isVeg ? 'border-emerald-600' : 'border-rose-600'
-                                  }`}
-                                  title={isVeg ? 'Vegetarian' : 'Non-Vegetarian'}
-                                >
-                                  <span className={`w-2 h-2 rounded-full ${isVeg ? 'bg-emerald-600' : 'bg-rose-600'}`} />
-                                </div>
-
-                                {/* Category Pill on top right */}
-                                {item.category && (
-                                  <span className="absolute top-2 right-2 bg-black/60 backdrop-blur-xs text-white text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-md">
-                                    {item.category}
-                                  </span>
-                                )}
-
-                                {/* Preparation Time */}
-                                <span className="absolute bottom-2 right-2 bg-black/75 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-md flex items-center gap-1">
-                                  <Clock className="w-3 h-3 text-amber-300" />
-                                  <span>{prepTime}m</span>
-                                </span>
-                              </div>
-
-                              {/* Dish Title & Description */}
-                              <div>
-                                <h4 className="font-extrabold text-xs text-[#18201D] leading-snug line-clamp-1">
-                                  {item.name}
-                                </h4>
-                                {item.description ? (
-                                  <p className="text-[10px] text-[#5F6875] line-clamp-2 mt-0.5 leading-tight">
-                                    {item.description}
-                                  </p>
-                                ) : (
-                                  <p className="text-[10px] text-[#9CA3AF] italic mt-0.5">
-                                    House specialty cooked fresh
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Price & Action Stepper */}
-                            <div className="flex items-center justify-between pt-2 mt-2 border-t border-[#F0ECE6]">
-                              <div>
-                                <span className="font-mono font-black text-sm text-[#18201D]">
-                                  {formatPrice(item.discountPrice || item.price)}
-                                </span>
-                              </div>
-
-                              <div>
-                                {inCartCount > 0 ? (
-                                  <div className="flex items-center gap-1.5 bg-[#FDF0E6] p-0.5 rounded-xl border border-[#F6C6B8]">
-                                    <button
-                                      type="button"
-                                      onClick={() => removeFromCart(item)}
-                                      className="w-6 h-6 bg-white hover:bg-stone-100 text-[#C85A3F] font-black rounded-lg flex items-center justify-center text-xs shadow-xs cursor-pointer"
-                                    >
-                                      -
-                                    </button>
-                                    <span className="font-bold font-mono text-xs min-w-[20px] text-center text-[#C85A3F]">
-                                      {inCartCount}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => addToCart(item)}
-                                      className="w-6 h-6 bg-white hover:bg-stone-100 text-[#C85A3F] font-black rounded-lg flex items-center justify-center text-xs shadow-xs cursor-pointer"
-                                    >
-                                      +
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => addToCart(item)}
-                                    className="px-3.5 py-1.5 bg-[#C85A3F] hover:bg-[#B34E35] text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-1 cursor-pointer active:scale-95 transition-all"
-                                  >
-                                    <span>+ Add</span>
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          </div>
+                            id={item.id}
+                            name={item.name}
+                            description={item.description || 'House specialty cooked fresh'}
+                            imageUrl={dishImg}
+                            isVeg={isVeg}
+                            isAvailable={isAvailable}
+                            rating={(item as any).rating ?? (item as any).avgRating ?? null}
+                            promoBadge={item.category || null}
+                            prepTime={prepTime}
+                            formattedPrice={formatPrice(effectivePrice)}
+                            formattedOriginalPrice={
+                              item.discountPrice && item.discountPrice < item.price
+                                ? formatPrice(item.price)
+                                : null
+                            }
+                            quantity={inCartCount}
+                            onQuantityChange={(nextQty) => setCartQuantity(item, nextQty)}
+                            variant="staff"
+                            addLabel="Add"
+                          />
                         );
                       })}
                     </div>
@@ -4530,23 +4476,13 @@ export const WaiterMatrix: React.FC = () => {
                             </div>
 
                             <div className="flex items-center gap-2 shrink-0">
-                              <div className="flex items-center gap-1 bg-[#FDF0E6] p-0.5 rounded-lg border border-[#F6C6B8]">
-                                <button
-                                  type="button"
-                                  onClick={() => removeFromCart(entry.item)}
-                                  className="w-5 h-5 bg-white text-[#C85A3F] font-bold rounded flex items-center justify-center text-[10px] cursor-pointer"
-                                >
-                                  -
-                                </button>
-                                <span className="font-mono font-bold text-xs px-1 text-[#C85A3F] min-w-[16px] text-center">{entry.count}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => addToCart(entry.item)}
-                                  className="w-5 h-5 bg-white text-[#C85A3F] font-bold rounded flex items-center justify-center text-[10px] cursor-pointer"
-                                >
-                                  +
-                                </button>
-                              </div>
+                              <EditableQuantityStepper
+                                quantity={entry.count}
+                                onChange={(nextQty) => setCartQuantity(entry.item, nextQty)}
+                                itemName={entry.item.name}
+                                variant="staff"
+                                compact
+                              />
                               <span className="font-mono font-bold text-xs text-[#18201D] min-w-[50px] text-right">
                                 {formatPrice((entry.item.discountPrice || entry.item.price) * entry.count)}
                               </span>

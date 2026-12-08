@@ -728,89 +728,104 @@ export const RestaurantDetails: React.FC = () => {
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {filteredMenuItems.map(item => (
-                  <Card 
-                    key={item.id}
-                    onClick={() => setSelectedItem(item)}
-                    className={`bg-white border border-[#E5E7EB] hover:border-[#16A34A]/40 rounded-2xl overflow-hidden flex flex-col justify-between shadow-xs hover:shadow-md transition-all cursor-pointer relative ${
-                      !item.isAvailable ? 'opacity-60' : ''
-                    }`}
-                  >
-                    {/* Item Image */}
-                    <div className="h-36 w-full overflow-hidden relative bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 flex items-center justify-center">
-                      {(item.imageUrl || item.image) ? (
-                        <img 
-                          src={item.imageUrl || item.image} 
-                          alt={item.name} 
-                          loading="lazy" 
-                          className="h-full w-full object-cover group-hover:scale-103 transition-transform" 
-                        />
-                      ) : (
-                        <div className="flex flex-col items-center justify-center text-center p-3 text-white">
-                          <div className="w-10 h-10 rounded-xl bg-[#16A34A]/20 border border-[#16A34A]/30 flex items-center justify-center text-[#16A34A] mb-1">
-                            <Utensils className="w-5 h-5" />
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {filteredMenuItems.map(item => {
+                  const rawItemRating = Number((item as any).rating ?? (item as any).avgRating ?? 0);
+                  const starRatingLabel =
+                    Number.isFinite(rawItemRating) && rawItemRating > 0
+                      ? `${Math.min(5, rawItemRating).toFixed(1).replace(/\.0$/, '')}★`
+                      : null;
+
+                  return (
+                    <Card
+                      key={item.id}
+                      onClick={() => setSelectedItem(item)}
+                      className={`bg-white border border-[#E5E7EB] hover:border-[#16A34A]/40 rounded-2xl p-3 flex items-stretch gap-3 shadow-xs hover:shadow-md transition-all cursor-pointer relative group ${
+                        !item.isAvailable ? 'opacity-60' : ''
+                      }`}
+                    >
+                      {/* Left: Square Item Image */}
+                      <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden relative bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 flex items-center justify-center shrink-0 self-center">
+                        {(item.imageUrl || item.image) ? (
+                          <img
+                            src={item.imageUrl || item.image}
+                            alt={item.name}
+                            loading="lazy"
+                            className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                        ) : (
+                          <div className="flex flex-col items-center justify-center text-center p-2 text-white">
+                            <Utensils className="w-5 h-5 text-[#16A34A] mb-1" />
+                            <span className="text-[9px] text-slate-300 font-bold truncate max-w-[80px]">{item.category || 'Specialty'}</span>
                           </div>
-                          <span className="text-[10px] text-slate-300 font-bold truncate max-w-[140px]">{item.category || 'Specialty'}</span>
-                        </div>
-                      )}
+                        )}
 
-                      {/* Dietary indicator badge */}
-                      <div className="absolute top-2.5 left-2.5 bg-white/90 backdrop-blur-md px-2 py-0.5 rounded-full border border-[#E5E7EB] text-[9px] font-extrabold flex items-center gap-1 shadow-xs">
-                        <span className={`w-1.5 h-1.5 rounded-full ${item.isVeg ? 'bg-[#22A06B]' : 'bg-[#16A34A]'}`} />
-                        <span className={item.isVeg ? 'text-[#22A06B]' : 'text-[#16A34A]'}>
-                          {item.isVeg ? 'Veg' : 'Non-Veg'}
-                        </span>
-                      </div>
-
-                      {/* Availability status badge if unavailable */}
-                      {!item.isAvailable && (
-                        <span className="absolute bottom-2.5 left-2.5 bg-[#111827]/90 backdrop-blur-md text-white px-2 py-0.5 rounded-lg text-[9px] font-extrabold">
-                          Currently Unavailable
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Item Content */}
-                    <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
-                      <div className="space-y-1 text-left">
-                        <div className="flex justify-between items-start gap-2">
-                          <h4 className="text-sm font-extrabold text-[#111827] line-clamp-1">{item.name}</h4>
-                          <span className="text-xs font-extrabold text-[#16A34A] shrink-0">
-                            {formatPrice(item.price, restaurant.currency || 'INR')}
-                          </span>
-                        </div>
-                        {item.description && (
-                          <p className="text-[11px] text-[#6B7280] line-clamp-2 font-medium leading-relaxed">
-                            {item.description}
-                          </p>
+                        {!item.isAvailable && (
+                          <div className="absolute inset-0 bg-black/60 flex items-center justify-center p-1">
+                            <span className="text-white text-[9px] font-extrabold bg-[#111827]/90 px-2 py-0.5 rounded uppercase">
+                              Sold Out
+                            </span>
+                          </div>
                         )}
                       </div>
 
-                      <div className="flex items-center justify-between pt-2 border-t border-[#E5E7EB] text-xs">
-                        <span className="text-[10px] text-[#888888] font-semibold">
-                          {item.preparationTime ? `${item.preparationTime} mins prep` : 'Freshly prepared'}
-                        </span>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (item.isAvailable) {
-                              handleOrderNow();
-                            }
-                          }}
-                          disabled={!item.isAvailable}
-                          className={`text-xs font-extrabold px-3 py-1 rounded-lg transition-all ${
-                            item.isAvailable 
-                              ? 'text-[#16A34A] hover:bg-[#FFFFFF]' 
-                              : 'text-[#888888] cursor-not-allowed'
-                          }`}
-                        >
-                          {item.isAvailable ? 'Order +' : 'Out of stock'}
-                        </button>
+                      {/* Right: Name + x★ Rating, Description, Price & Order */}
+                      <div className="flex-1 min-w-0 flex flex-col justify-between gap-2 text-left">
+                        <div className="space-y-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-start gap-1.5 min-w-0">
+                              <span
+                                className={`inline-flex items-center justify-center w-3.5 h-3.5 border rounded-xs shrink-0 mt-0.5 ${
+                                  item.isVeg ? 'border-[#22A06B]' : 'border-[#16A34A]'
+                                }`}
+                              >
+                                <span className={`w-1.5 h-1.5 rounded-full ${item.isVeg ? 'bg-[#22A06B]' : 'bg-[#16A34A]'}`} />
+                              </span>
+                              <h4 className="text-xs sm:text-sm font-extrabold text-[#111827] line-clamp-2 leading-snug">
+                                {item.name}
+                              </h4>
+                            </div>
+
+                            {starRatingLabel && (
+                              <span className="inline-flex items-center shrink-0 px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-extrabold tabular-nums">
+                                {starRatingLabel}
+                              </span>
+                            )}
+                          </div>
+
+                          {item.description && (
+                            <p className="text-[11px] text-[#6B7280] line-clamp-2 font-medium leading-snug">
+                              {item.description}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between pt-1.5 border-t border-[#E5E7EB]/70 text-xs">
+                          <span className="text-xs sm:text-sm font-extrabold text-[#111827] tabular-nums">
+                            {formatPrice(item.price, restaurant.currency || 'INR')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (item.isAvailable) {
+                                handleOrderNow();
+                              }
+                            }}
+                            disabled={!item.isAvailable}
+                            className={`text-xs font-extrabold px-3 py-1 rounded-xl transition-all ${
+                              item.isAvailable
+                                ? 'bg-[#16A34A] hover:bg-[#166534] text-white cursor-pointer'
+                                : 'text-[#888888] bg-[#F3F4F6] cursor-not-allowed'
+                            }`}
+                          >
+                            {item.isAvailable ? '+ ADD' : 'Unavailable'}
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  </Card>
-                ))}
+                    </Card>
+                  );
+                })}
               </div>
             )}
 
