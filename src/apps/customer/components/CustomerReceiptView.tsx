@@ -130,7 +130,8 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
   const effectiveTenantId = tenantId || order.tenantId || order.restaurantId || '';
   const orderId = order.orderId || order.id || 'N/A';
   const billId = order.billId || (orderId !== 'N/A' ? (orderId.startsWith('BILL-') ? orderId : `BILL-${orderId}`) : 'BILL-CANONICAL');
-  const invoiceNumber = order.invoiceNumber || 'INV-OFFICIAL';
+  const resolvedInvoiceNumber = order.invoiceNumber || order.orderNumber || '';
+  const invoiceNumber = resolvedInvoiceNumber || 'INV-OFFICIAL';
   const restaurantName =
     order.restaurantName ||
     restaurantData?.restaurantName ||
@@ -227,7 +228,7 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
   const verifyOrigin = typeof window !== 'undefined' && window.location?.origin
     ? window.location.origin
     : 'https://dine.spiralworld.in';
-  const verifyInvoiceUrl = `${verifyOrigin}/verify-invoice?tenant=${encodeURIComponent(effectiveTenantId)}&order=${encodeURIComponent(orderId)}&inv=${encodeURIComponent(invoiceNumber)}`;
+  const verifyInvoiceUrl = `${verifyOrigin}/verify-invoice?tenant=${encodeURIComponent(effectiveTenantId)}&order=${encodeURIComponent(orderId)}${resolvedInvoiceNumber ? `&inv=${encodeURIComponent(resolvedInvoiceNumber)}` : ''}`;
 
   useEffect(() => {
     let active = true;

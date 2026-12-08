@@ -53,25 +53,157 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(400).json({ verified: false, error: 'Invalid verification parameters.' });
       }
 
-      const [directOrderSnap, directTxSnap, tenantSnap, restSnap] = await Promise.all([
-        adminDb.collection('restaurants').doc(tenant).collection('orders').doc(orderId).get(),
-        adminDb.collection('restaurants').doc(tenant).collection('transactions').doc(orderId).get(),
+      const restRef = adminDb.collection('restaurants').doc(tenant);
+      const isBillDocId = /^BILL-/i.test(orderId);
+
+      const [
+        directOrderSnap,
+        directBillSnap,
+        prefixedBillSnap,
+        directTxSnap,
+        billsByOrderSnap,
+        txByOrderSnap,
+        tenantSnap,
+        restSnap,
+      ] = await Promise.all([
+        restRef.collection('orders').doc(orderId).get(),
+        restRef.collection('bills').doc(orderId).get(),
+        isBillDocId ? Promise.resolve(null) : restRef.collection('bills').doc(`BILL-${orderId}`).get(),
+        restRef.collection('transactions').doc(orderId).get(),
+        restRef.collection('bills').where('orderId', '==', orderId).limit(5).get().catch(() => null),
+        restRef.collection('transactions').where('orderId', '==', orderId).limit(5).get().catch(() => null),
         adminDb.collection('tenants').doc(tenant).get(),
-        adminDb.collection('restaurants').doc(tenant).get(),
+        restRef.get(),
       ]);
 
-      const orderSnap = directOrderSnap.exists ? directOrderSnap : directTxSnap;
+      const billMap = new Map<string, FirebaseFirestore.DocumentSnapshot>();
+      const addBillSnap = (snap: FirebaseFirestore.DocumentSnapshot | null | undefined) => {
+        if (snap && snap.exists && !billMap.has(snap.id)) {
+          billMap.set(snap.id, snap);
+        }
+      };
+      addBillSnap(directBillSnap);
+      addBillSnap(prefixedBillSnap);
+      billsByOrderSnap?.docs.forEach((d) => addBillSnap(d));
 
-      if (!orderSnap.exists) {
+      const orderMap = new Map<string, FirebaseFirestore.DocumentSnapshot>();
+      const addOrderSnap = (snap: FirebaseFirestore.DocumentSnapshot | null | undefined) => {
+        if (snap && snap.exists && !orderMap.has(snap.id)) {
+          orderMap.set(snap.id, snap);
+        }
+      };
+      addOrderSnap(directOrderSnap);
+
+      const txMap = new Map<string, FirebaseFirestore.DocumentSnapshot>();
+      const addTxSnap = (snap: FirebaseFirestore.DocumentSnapshot | null | undefined) => {
+        if (snap && snap.exists && !txMap.has(snap.id)) {
+          txMap.set(snap.id, snap);
+        }
+      };
+      addTxSnap(directTxSnap);
+      txByOrderSnap?.docs.forEach((d) => addTxSnap(d));
+
+      const seedOrderData = directOrderSnap.exists ? directOrderSnap.data() || {} : null;
+      const seedBillData = Array.from(billMap.values())[0]?.data() || null;
+
+      // Follow linked orderId / billId / sessionId so consolidated and mobile settlements always resolve
+      const linkedOrderId =
+        !directOrderSnap.exists && typeof seedBillData?.orderId === 'string' && seedBillData.orderId.trim()
+          ? seedBillData.orderId.trim()
+          : '';
+      const linkedBillId =
+        typeof seedOrderData?.billId === 'string' && seedOrderData.billId.trim()
+          ? seedOrderData.billId.trim()
+          : '';
+      const rawSessionId =
+        (typeof seedOrderData?.sessionId === 'string' && seedOrderData.sessionId.trim()) ||
+        (typeof seedBillData?.sessionId === 'string' && seedBillData.sessionId.trim()) ||
+        '';
+      const validSessionId =
+        rawSessionId && rawSessionId !== 'GUEST-SESSION' && /^[A-Za-z0-9_-]{3,120}$/.test(rawSessionId)
+          ? rawSessionId
+          : '';
+
+      const [linkedOrderSnap, linkedBillSnap, sessionBillsSnap, sessionOrdersSnap] = await Promise.all([
+        linkedOrderId && /^[A-Za-z0-9_-]{3,120}$/.test(linkedOrderId)
+          ? restRef.collection('orders').doc(linkedOrderId).get()
+          : Promise.resolve(null),
+        linkedBillId && !billMap.has(linkedBillId) && /^[A-Za-z0-9_-]{3,120}$/.test(linkedBillId)
+          ? restRef.collection('bills').doc(linkedBillId).get()
+          : Promise.resolve(null),
+        validSessionId
+          ? restRef.collection('bills').where('sessionId', '==', validSessionId).limit(5).get().catch(() => null)
+          : Promise.resolve(null),
+        validSessionId
+          ? restRef.collection('orders').where('sessionId', '==', validSessionId).limit(25).get().catch(() => null)
+          : Promise.resolve(null),
+      ]);
+
+      addOrderSnap(linkedOrderSnap);
+      addBillSnap(linkedBillSnap);
+      sessionBillsSnap?.docs.forEach((d) => addBillSnap(d));
+      sessionOrdersSnap?.docs.forEach((d) => addOrderSnap(d));
+
+      const billDocs = Array.from(billMap.values());
+      const orderDocs = Array.from(orderMap.values());
+      const initialTxDocs = Array.from(txMap.values());
+
+      if (billDocs.length > 0 && initialTxDocs.length === 0) {
+        const primaryBillIdForTx = billDocs[0].id;
+        const txByBillSnap = await restRef
+          .collection('transactions')
+          .where('billId', '==', primaryBillIdForTx)
+          .limit(5)
+          .get()
+          .catch(() => null);
+        txByBillSnap?.docs.forEach((d) => addTxSnap(d));
+      }
+
+      const txDocs = Array.from(txMap.values());
+
+      if (orderDocs.length === 0 && billDocs.length === 0 && txDocs.length === 0) {
         return res.status(404).json({ verified: false, error: 'Settlement record not found.' });
       }
 
-      const data = orderSnap.data() || {};
+      const upperInvParam = invParam.toUpperCase();
+      const scoreBillDoc = (docSnap: FirebaseFirestore.DocumentSnapshot): number => {
+        const bd = docSnap.data() || {};
+        let score = 0;
+        if (String(bd.paymentStatus || '').toLowerCase() === 'paid') score += 4;
+        if (invParam && String(bd.invoiceNumber || '').trim().toUpperCase() === upperInvParam) score += 8;
+        if (Array.isArray(bd.items) && bd.items.length > 0) score += 2;
+        return score;
+      };
+
+      const sortedBills = [...billDocs].sort((a, b) => scoreBillDoc(b) - scoreBillDoc(a));
+      const primaryBill = sortedBills[0] || null;
+      const primaryOrder =
+        (directOrderSnap.exists ? directOrderSnap : null) || orderDocs[0] || null;
+      const primaryTx =
+        txDocs.find(
+          (t) => invParam && String((t.data() || {}).invoiceNumber || '').trim().toUpperCase() === upperInvParam
+        ) ||
+        (directTxSnap.exists ? directTxSnap : null) ||
+        txDocs[0] ||
+        null;
+
+      const billData = primaryBill?.data() || null;
+      const orderData = primaryOrder?.data() || null;
+      const txData = primaryTx?.data() || null;
+      const data = billData || orderData || txData || {};
+
       const tData = tenantSnap.exists ? tenantSnap.data() || {} : {};
       const rData = restSnap.exists ? restSnap.data() || {} : {};
 
       const restaurantName =
-        String(tData.restaurantName || tData.name || rData.restaurantName || rData.name || 'SpiralDine Restaurant');
+        String(
+          tData.restaurantName ||
+            tData.name ||
+            rData.restaurantName ||
+            rData.name ||
+            data.restaurantName ||
+            'SpiralDine Restaurant'
+        );
       const rawAddr = tData.address ?? rData.address;
       const restaurantAddress =
         typeof rawAddr === 'string'
@@ -85,8 +217,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const gstNumber = String(tData.gstNumber || tData.gstin || rData.gstNumber || rData.gstin || '');
       const fssaiNumber = String(tData.fssaiNumber || tData.fssai || rData.fssaiNumber || rData.fssai || '');
-      const rawItems = Array.isArray(data.items) ? data.items : [];
-      const rawTotal = Number(data.total || data.grandTotal || 0);
+
+      // Aggregate consolidated session orders if no populated bill doc exists yet
+      const activeSessionOrders = orderDocs.filter((o) => {
+        const st = String((o.data() || {}).status || '').toUpperCase();
+        return st !== 'CANCELLED' && st !== 'ARCHIVED';
+      });
+      const useConsolidatedOrders = !billData && activeSessionOrders.length > 1;
+
+      const rawItems = Array.isArray(billData?.items) && billData.items.length > 0
+        ? billData.items
+        : useConsolidatedOrders
+        ? activeSessionOrders.flatMap((o) => (Array.isArray((o.data() || {}).items) ? (o.data() || {}).items : []))
+        : Array.isArray(data.items)
+        ? data.items
+        : [];
+
+      const rawTotal = useConsolidatedOrders
+        ? activeSessionOrders.reduce((sum, o) => sum + Number((o.data() || {}).total || (o.data() || {}).grandTotal || 0), 0)
+        : Number(billData?.total ?? orderData?.total ?? data.total ?? data.grandTotal ?? 0);
+
       const items = rawItems.map((it: any) => {
         const qty = Number(it.count ?? it.quantity ?? 1) || 1;
         const hasCents = it.pricePerUnit !== undefined && it.pricePerUnit !== null;
@@ -105,64 +255,130 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         (sum: number, it: any) => sum + (it.isComplimentary ? 0 : it.pricePerUnit * it.count),
         0
       );
-      const subtotal = Number(data.subtotal || 0) > 0 ? Number(data.subtotal) : fallbackSubtotal;
-      const tax = Number(data.tax ?? data.taxAmount ?? 0);
-      const serviceCharge = Number(data.serviceCharge ?? 0);
-      const discount = Number(data.discount ?? data.discountAmount ?? 0);
-      const roundOff = Number(data.roundOff ?? 0);
+      const sumSessionField = (getter: (od: Record<string, any>) => number) =>
+        activeSessionOrders.reduce((sum, o) => sum + getter(o.data() || {}), 0);
+
+      const resolvedSub = useConsolidatedOrders
+        ? sumSessionField((od) => Number(od.subtotal || 0))
+        : Number(billData?.subtotal ?? orderData?.subtotal ?? data.subtotal ?? 0);
+      const subtotal = resolvedSub > 0 ? resolvedSub : fallbackSubtotal;
+      const tax = useConsolidatedOrders
+        ? sumSessionField((od) => Number(od.tax ?? od.taxAmount ?? 0))
+        : Number(billData?.tax ?? orderData?.tax ?? data.tax ?? data.taxAmount ?? 0);
+      const serviceCharge = useConsolidatedOrders
+        ? sumSessionField((od) => Number(od.serviceCharge ?? 0))
+        : Number(billData?.serviceCharge ?? orderData?.serviceCharge ?? data.serviceCharge ?? 0);
+      const discount = useConsolidatedOrders
+        ? sumSessionField((od) => Number(od.discount ?? od.discountAmount ?? 0))
+        : Number(billData?.discount ?? orderData?.discount ?? data.discount ?? data.discountAmount ?? 0);
+      const roundOff = Number(billData?.roundOff ?? orderData?.roundOff ?? data.roundOff ?? 0);
       const total =
         rawTotal > 0 ? rawTotal : Math.max(0, subtotal - discount + tax + serviceCharge + roundOff);
 
-      const paymentStatus = String(data.paymentStatus || 'pending').toLowerCase();
-      const status = String(data.status || 'PENDING').toUpperCase();
-      const isSettled = paymentStatus === 'paid' || status === 'COMPLETED';
-      const storedInvoiceNumber = String(data.invoiceNumber || '');
-      const invoiceNumber =
-        storedInvoiceNumber || String(data.orderNumber || `INV-${orderId.slice(-6).toUpperCase()}`);
-      const invoiceMatch =
-        !invParam ||
-        !storedInvoiceNumber ||
-        storedInvoiceNumber.toUpperCase() === invParam.toUpperCase();
+      const paymentStatus = String(
+        billData?.paymentStatus || orderData?.paymentStatus || data.paymentStatus || 'pending'
+      ).toLowerCase();
+      const status = String(orderData?.status || billData?.orderStatus || data.status || 'PENDING').toUpperCase();
+      const isSettled =
+        paymentStatus === 'paid' ||
+        status === 'COMPLETED' ||
+        billDocs.some((b) => String((b.data() || {}).paymentStatus || '').toLowerCase() === 'paid') ||
+        txDocs.some((t) => String((t.data() || {}).status || '').toUpperCase() === 'SUCCESS');
 
-      if (invParam && !invoiceMatch) {
-        return res.status(403).json({
-          verified: false,
-          invoiceMatch: false,
-          error: 'Invoice number does not match this settlement record.',
-        });
+      const candidateSet = new Set<string>();
+      const storedInvoices: string[] = [];
+      const addCandidate = (v: unknown, isRealInvoice = false) => {
+        if (typeof v === 'string' && v.trim()) {
+          const clean = v.trim();
+          candidateSet.add(clean.toUpperCase());
+          if (isRealInvoice) storedInvoices.push(clean);
+        }
+      };
+
+      for (const b of billDocs) {
+        const bd = b.data() || {};
+        addCandidate(bd.invoiceNumber, true);
+        addCandidate(bd.billId);
+        addCandidate(b.id);
       }
+      for (const t of txDocs) {
+        const td = t.data() || {};
+        addCandidate(td.invoiceNumber, true);
+        addCandidate(td.receiptNumber, true);
+      }
+      for (const o of orderDocs) {
+        const od = o.data() || {};
+        addCandidate(od.invoiceNumber, true);
+        addCandidate(od.orderNumber);
+        addCandidate(od.billId);
+        addCandidate(o.id);
+        addCandidate(`INV-${o.id}`);
+        addCandidate(`INV-${o.id.slice(-6)}`);
+        addCandidate(`INV-${o.id.replace(/^ORD-/i, '')}`);
+      }
+      addCandidate(orderId);
+      addCandidate(`INV-${orderId}`);
+      addCandidate(`INV-${orderId.slice(-6)}`);
+      addCandidate(`INV-${orderId.replace(/^ORD-/i, '')}`);
 
-      const safeCustomerName = invParam
-        ? String(data.customerName || 'Guest')
-        : 'Verified Diner';
+      const isPlaceholderInv = !invParam || /^(INV-OFFICIAL|INV-TEMP|INV-UNKNOWN)$/i.test(invParam);
+      const matchedStoredInvoice =
+        invParam && storedInvoices.find((s) => s.toUpperCase() === upperInvParam);
+
+      const canonicalInvoiceNumber =
+        matchedStoredInvoice ||
+        String(
+          billData?.invoiceNumber ||
+            txData?.invoiceNumber ||
+            orderData?.invoiceNumber ||
+            storedInvoices[0] ||
+            orderData?.orderNumber ||
+            `INV-${orderId.slice(-6).toUpperCase()}`
+        );
+
+      const invoiceMatch =
+        isPlaceholderInv ||
+        storedInvoices.length === 0 ||
+        candidateSet.has(upperInvParam);
+
+      const safeCustomerName =
+        invParam && invoiceMatch
+          ? String(orderData?.customerName || billData?.customerName || data.customerName || 'Guest')
+          : 'Verified Diner';
+
+      const canonicalOrderId = String(orderData?.orderId || primaryOrder?.id || billData?.orderId || orderId);
+      const mergedPaymentMethods =
+        (billData?.paymentMethods && typeof billData.paymentMethods === 'object' ? billData.paymentMethods : null) ||
+        (orderData?.paymentMethods && typeof orderData.paymentMethods === 'object' ? orderData.paymentMethods : null) ||
+        (data.paymentMethods && typeof data.paymentMethods === 'object' ? data.paymentMethods : {});
 
       return res.status(200).json({
         verified: true,
         invoiceMatch,
         isSettled,
         tenantId: tenant,
-        orderId,
-        invoiceNumber,
-        orderNumber: String(data.orderNumber || `#${orderId.slice(-5).toUpperCase()}`),
+        orderId: canonicalOrderId,
+        invoiceNumber: canonicalInvoiceNumber,
+        orderNumber: String(orderData?.orderNumber || `#${canonicalOrderId.slice(-5).toUpperCase()}`),
         restaurantName,
         restaurantAddress,
         gstNumber,
         fssaiNumber,
-        tableNumber: String(data.tableNumber || 'Walk-In'),
+        tableNumber: String(orderData?.tableNumber || billData?.tableNumber || data.tableNumber || 'Walk-In'),
         customerName: safeCustomerName,
-        paymentStatus,
+        paymentStatus: isSettled ? 'paid' : paymentStatus,
         status,
-        paidAt: data.paidAt || null,
-        createdAt: data.createdAt || null,
+        paidAt: billData?.paidAt || orderData?.paidAt || data.paidAt || null,
+        createdAt: orderData?.createdAt || billData?.createdAt || data.createdAt || null,
         subtotal,
         tax,
         serviceCharge,
         discount,
         roundOff,
         total,
-        paymentMethod: String(data.paymentMethod || ''),
-        paymentBreakdown: data.paymentMethods && typeof data.paymentMethods === 'object' ? data.paymentMethods : {},
-        reprintCount: Number(data.reprintCount || 0),
+        paymentMethod: String(billData?.paymentMethod || orderData?.paymentMethod || data.paymentMethod || ''),
+        paymentBreakdown: mergedPaymentMethods,
+        reprintCount: Number(orderData?.reprintCount || billData?.reprintCount || 0),
         items,
       });
     } catch (err: unknown) {

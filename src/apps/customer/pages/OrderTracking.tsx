@@ -1279,6 +1279,7 @@ export const OrderTracking: React.FC = () => {
           total: orderTotal,
           totalAmount: orderTotal,
           billId: canonicalBill?.billId || order.billId,
+          invoiceNumber: canonicalBill?.invoiceNumber || (effectiveDisplayOrder as any).invoiceNumber || order.invoiceNumber,
           paymentStatus: canonicalBill?.paymentStatus || effectiveDisplayOrder.paymentStatus || order.paymentStatus,
           paymentMethods: canonicalBill?.paymentMethods || (effectiveDisplayOrder as any).paymentMethods || (order as any).paymentMethods,
         }

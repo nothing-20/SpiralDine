@@ -246,6 +246,8 @@ export const serverBillingService = {
         return {
           paymentStatus: 'paid',
           paidAt: nowIso,
+          billId: cleanBillId,
+          ...(bill.invoiceNumber ? { invoiceNumber: bill.invoiceNumber } : {}),
           ...(shouldCompleteStatus ? { status: 'COMPLETED' } : {}),
           paymentMethod: method,
           paymentMethods: breakdown,

@@ -224,8 +224,8 @@ export const VerifyInvoicePage: React.FC = () => {
               </div>
 
               {invoice.invoiceMatch === false && (
-                <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-[11px] font-sans font-semibold">
-                  Warning: QR invoice reference does not match stored invoice number ({invoice.invoiceNumber}).
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-sans font-semibold">
+                  Printed invoice reference ({inv}) differs from server invoice ({invoice.invoiceNumber}). Showing authoritative record.
                 </div>
               )}
 

@@ -364,6 +364,8 @@ export default async function handler(
           tx.update(orderRef, {
             paymentStatus: 'paid',
             status: 'COMPLETED',
+            billId: cleanBillId,
+            ...(bill.invoiceNumber ? { invoiceNumber: bill.invoiceNumber } : {}),
             paidAt: nowIso,
             updatedAt: nowIso,
           });
