@@ -117,10 +117,28 @@ class ServiceAssistanceRepository(
                 notes = notes
             )
 
+            var resolvedBranchId = "main"
+            val tableDocId = session.tableId.ifBlank {
+                if (record.tableNumber.isNotBlank()) "TBL-${record.tableNumber}" else ""
+            }
+            if (tableDocId.isNotBlank()) {
+                try {
+                    val tSnap = firestore.collection("restaurants")
+                        .document(session.tenantId)
+                        .collection("tables")
+                        .document(tableDocId)
+                        .get()
+                        .await()
+                    val b = tSnap.getString("branchId")?.trim().orEmpty()
+                    if (b.isNotEmpty()) resolvedBranchId = b
+                } catch (_: Exception) {}
+            }
+
             val docMap = mapOf(
                 "id" to record.id,
                 "requestId" to record.requestId,
                 "tenantId" to record.tenantId,
+                "branchId" to resolvedBranchId,
                 "tableNumber" to record.tableNumber,
                 "tableId" to record.tableId,
                 "sessionId" to record.sessionId,
@@ -128,6 +146,7 @@ class ServiceAssistanceRepository(
                 "requestType" to record.requestType,
                 "status" to record.status,
                 "createdAt" to record.createdAt,
+                "customerId" to record.userId,
                 "userId" to record.userId,
                 "notes" to record.notes
             )

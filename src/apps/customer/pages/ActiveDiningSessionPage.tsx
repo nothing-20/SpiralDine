@@ -227,6 +227,9 @@ export const ActiveDiningSessionPage: React.FC = () => {
       await setDoc(reqRef, {
         id: reqId,
         requestId: reqId,
+        tenantId: resolvedTenantId,
+        branchId: (activeSession as any)?.branchId || 'main',
+        sessionId: activeSession?.sessionId || '',
         customerId: authUser.uid,
         tableNumber: String(tableNumber).replace(/^TBL-/i, ''),
         type: 'Assistance',
@@ -258,6 +261,9 @@ export const ActiveDiningSessionPage: React.FC = () => {
       await setDoc(reqRef, {
         id: reqId,
         requestId: reqId,
+        tenantId: resolvedTenantId,
+        branchId: (activeSession as any)?.branchId || 'main',
+        sessionId: activeSession?.sessionId || '',
         customerId: authUser.uid,
         tableNumber: String(tableNumber).replace(/^TBL-/i, ''),
         type: 'Bill',

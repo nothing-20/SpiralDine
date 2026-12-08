@@ -707,12 +707,17 @@ export const OrderTracking: React.FC = () => {
       const requestId = `REQ-${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
       const requestRef = doc(db, 'restaurants', tenantId, 'waiterRequests', requestId);
 
+      const resolvedBranchId = (order as any).branchId || session?.branchId || 'main';
       const priority = requestType === 'Bill Request' ? 'high' : 'normal';
       const requestPayload = {
         id: requestId,
+        requestId,
+        tenantId,
+        branchId: resolvedBranchId,
         orderId: orderId || null,
         tableNumber: order.tableNumber || 'Walk-in',
         requestType,
+        type: requestType,
         status: 'Pending',
         priority,
         createdAt: new Date().toISOString(),
@@ -772,9 +777,13 @@ export const OrderTracking: React.FC = () => {
 
       await setDoc(requestRef, {
         id: requestId,
+        requestId,
+        tenantId,
+        branchId: (order as any).branchId || session?.branchId || 'main',
         orderId,
         tableNumber: order.tableNumber || 'Walk-in',
         requestType: 'Bill Request',
+        type: 'Bill Request',
         status: 'Pending',
         priority: 'high',
         createdAt: new Date().toISOString(),

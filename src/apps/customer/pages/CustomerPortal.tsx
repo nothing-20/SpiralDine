@@ -145,10 +145,13 @@ export const CustomerPortal: React.FC = () => {
       await setDoc(docRef, {
         id: requestId,
         requestId,
+        tenantId,
+        branchId: verifiedBranchId || 'main',
         customerId: authUser.uid,
         tableNumber: tableId ? tableId.replace(/^TBL-/i, '') : 'Bar',
         tableNum: tableId ? tableId.replace(/^TBL-/i, '') : 'Bar',
         type,
+        requestType: type,
         status: 'pending',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
