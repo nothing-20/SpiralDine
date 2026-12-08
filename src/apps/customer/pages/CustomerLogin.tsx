@@ -297,39 +297,8 @@ export const CustomerLogin: React.FC = () => {
     try {
       console.log('[AUTH Customer Phone Login] Verifying OTP...');
       const fullPhoneNumber = `${countryCode}${cleanPhoneDigits}`;
-      const isAnonymousUser = Boolean(auth.currentUser && auth.currentUser.isAnonymous);
-      let fUser: User;
-      let wasLinked = false;
-
-      // Scenario 4A: Anonymous Guest Account Linking
-      if (isAnonymousUser && auth.currentUser) {
-        try {
-          console.log('[AUTH Customer Phone Login] Linking anonymous guest account with phone OTP...');
-          const credentials = await authService.linkPhoneWithCredential(
-            auth.currentUser,
-            confirmationResult.verificationId,
-            cleanOtp
-          );
-          fUser = credentials.user;
-          wasLinked = true;
-          console.log('[AUTH Customer Phone Login] Account linked successfully. Preserved UID:', fUser.uid);
-        } catch (linkErr: any) {
-          // Scenario 4B: Phone number already registered to another Firebase account
-          if (linkErr.code === 'auth/credential-already-in-use') {
-            console.log('[AUTH Customer Phone Login] Phone already belongs to an existing account. Signing into existing account...');
-            const credentials = await authService.confirmPhoneOtp(confirmationResult, cleanOtp);
-            fUser = credentials.user;
-            console.log('[AUTH Customer Phone Login] Signed into existing user account. UID:', fUser.uid);
-            addToast('Signed into your existing diner account. Active table session preserved.', 'info');
-          } else {
-            throw linkErr;
-          }
-        }
-      } else {
-        // Direct non-anonymous phone verification
-        const credentials = await authService.confirmPhoneOtp(confirmationResult, cleanOtp);
-        fUser = credentials.user;
-      }
+      const credentials = await authService.confirmPhoneOtp(confirmationResult, cleanOtp);
+      const fUser = credentials.user;
 
       console.log('[AUTH Customer Phone Login] OTP verified. Active UID:', fUser.uid);
 
@@ -352,7 +321,7 @@ export const CustomerLogin: React.FC = () => {
       console.log('[AUTH Customer Login] Ensuring canonical diner profile for UID:', fUser.uid);
       const customerProfile = await authService.ensureCustomerProfile(fUser, {
         phoneNumber: fullPhoneNumber,
-        wasLinked
+        wasLinked: false
       });
 
       if (customerProfile && customerProfile.status && customerProfile.status !== 'active') {
@@ -380,7 +349,7 @@ export const CustomerLogin: React.FC = () => {
       let friendlyError = 'Failed to verify OTP. Please try again.';
       if (err.code === 'auth/invalid-verification-code') {
         friendlyError = 'The 6-digit OTP code entered is incorrect. Please check and re-enter.';
-      } else if (err.code === 'auth/code-expired') {
+      } else if (err.code === 'auth/code-expired' || err.code === 'auth/session-expired') {
         friendlyError = 'The verification code has expired. Please request a new OTP code.';
       } else if (err.code === 'auth/too-many-requests') {
         friendlyError = 'Too many attempts. Please wait a few moments before trying again.';

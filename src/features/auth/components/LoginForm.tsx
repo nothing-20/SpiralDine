@@ -370,7 +370,7 @@ export const LoginForm: React.FC = () => {
       let friendlyError = 'Failed to verify OTP. Please try again.';
       if (err.code === 'auth/invalid-verification-code') {
         friendlyError = 'The 6-digit OTP code entered is incorrect. Please check the SMS and re-enter.';
-      } else if (err.code === 'auth/code-expired') {
+      } else if (err.code === 'auth/code-expired' || err.code === 'auth/session-expired') {
         friendlyError = 'The verification code has expired. Please click "Resend OTP" to request a fresh code.';
       } else if (err.code === 'auth/too-many-requests') {
         friendlyError = 'Too many incorrect attempts. Please wait a few minutes before trying again.';

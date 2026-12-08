@@ -237,22 +237,34 @@ export const ensureCustomerProfile = async (
     }
 
     // 2. Synchronize to users/{uid} for consistent fast lookups and Firestore rules userExists()
-    const userProfileData = {
-      uid: user.uid,
-      email: finalProfile.email,
-      displayName: finalProfile.displayName || finalProfile.fullName || 'Customer',
-      fullName: finalProfile.fullName || finalProfile.displayName || 'Customer',
-      role: 'customer' as TUserRole,
-      tenantId: '',
-      branchId: '',
-      department: '',
-      status: finalProfile.status || 'active',
-      phoneNumber: finalProfile.phoneNumber || '',
-      createdAt: finalProfile.createdAt || now,
-      updatedAt: now
-    };
+    if (userSnap.exists()) {
+      // Only update mutable customer profile fields allowed by Firestore security rules
+      const existingUser = userSnap.data() || {};
+      transaction.update(userDocRef, {
+        email: finalProfile.email || existingUser.email || '',
+        displayName: finalProfile.displayName || finalProfile.fullName || existingUser.displayName || 'Customer',
+        fullName: finalProfile.fullName || finalProfile.displayName || existingUser.fullName || 'Customer',
+        phoneNumber: finalProfile.phoneNumber || existingUser.phoneNumber || '',
+        updatedAt: now
+      });
+    } else {
+      const userProfileData = {
+        uid: user.uid,
+        email: finalProfile.email,
+        displayName: finalProfile.displayName || finalProfile.fullName || 'Customer',
+        fullName: finalProfile.fullName || finalProfile.displayName || 'Customer',
+        role: 'customer' as TUserRole,
+        tenantId: '',
+        branchId: '',
+        department: '',
+        status: finalProfile.status || 'active',
+        phoneNumber: finalProfile.phoneNumber || '',
+        createdAt: finalProfile.createdAt || now,
+        updatedAt: now
+      };
 
-    transaction.set(userDocRef, userProfileData, { merge: true });
+      transaction.set(userDocRef, userProfileData);
+    }
 
     return finalProfile;
   });
@@ -434,7 +446,10 @@ export const signInWithPhone = async (
   try {
     await setPersistence(auth, browserSessionPersistence);
   } catch (persistErr) {
-    console.warn('[AUTH signInWithPhone] Note setting session persistence:', persistErr);
+    console.warn('[AUTH signInWithPhone] Session persistence unavailable, falling back to in-memory persistence:', persistErr);
+    try {
+      await setPersistence(auth, inMemoryPersistence);
+    } catch (_memErr) {}
   }
   return signInWithPhoneNumber(auth, phoneNumber, appVerifier);
 };
