@@ -7,6 +7,7 @@ import { collection, query, where, limit, onSnapshot, getDocs } from 'firebase/f
 import { db } from '../../firebase/config';
 import { inventoryService } from '../../services/inventoryService';
 import { automationService } from '../../services/automationService';
+import { useStaffSoundAlerts } from '../../hooks/useStaffSoundAlerts';
 import ErrorBoundary from '../feedback/ErrorBoundary';
 
 export const useInventoryAutomation = () => {
@@ -148,9 +149,10 @@ export const useAutomationEngine = () => {
 };
 
 export const DashboardLayout: React.FC = () => {
-  // Mount background stock deduction listeners
+  // Mount background stock deduction listeners and real-time audio alerts
   useInventoryAutomation();
   useAutomationEngine();
+  useStaffSoundAlerts();
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const location = useLocation();

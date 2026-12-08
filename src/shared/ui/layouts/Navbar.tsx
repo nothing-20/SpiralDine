@@ -27,9 +27,12 @@ import {
   Database,
   Menu,
   Sun,
-  Moon
+  Moon,
+  Volume2,
+  VolumeX
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { soundNotificationService } from '../../services/soundNotificationService';
 
 interface NavbarProps {
   onMenuClick?: () => void;
@@ -48,6 +51,13 @@ export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
   // Notification states
   const [showNotifications, setShowNotifications] = useState(false);
   const [alerts, setAlerts] = useState<any[]>([]);
+  const [isSoundMuted, setIsSoundMuted] = useState<boolean>(() => soundNotificationService.isMuted());
+
+  useEffect(() => {
+    return soundNotificationService.subscribeState(() => {
+      setIsSoundMuted(soundNotificationService.isMuted());
+    });
+  }, []);
 
   // Search Data States (cached on focus/open)
   const [menuItems, setMenuItems] = useState<any[]>([]);
@@ -310,6 +320,32 @@ export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
 
       <div className="flex items-center space-x-3">
         
+        {/* Sound Alerts Mute / Enable Toggle */}
+        <button
+          type="button"
+          onClick={() => {
+            const muted = soundNotificationService.toggleMute();
+            setIsSoundMuted(muted);
+            toast(muted ? 'Sound alerts muted' : 'Sound alerts enabled', {
+              icon: muted ? '🔇' : '🔊',
+              duration: 2000,
+            });
+          }}
+          aria-label={isSoundMuted ? 'Unmute order & request sound alerts' : 'Mute order & request sound alerts'}
+          title={isSoundMuted ? 'Sound Alerts Muted (Click to Enable)' : 'Sound Alerts Active (Click to Mute)'}
+          className={`p-2 rounded-lg transition-colors cursor-pointer ${
+            isSoundMuted
+              ? isLightHeader
+                ? 'text-[#C84A38] bg-[#FBEAE5]/70 hover:bg-[#FBEAE5]'
+                : 'text-rose-400 bg-rose-500/10 hover:bg-rose-500/20'
+              : isLightHeader
+                ? 'text-[#0B3B2B] bg-[#F0FDF4] hover:bg-[#DCFCE7]'
+                : 'text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20'
+          }`}
+        >
+          {isSoundMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+        </button>
+
         {/* Unified Theme Toggle */}
         <button
           type="button"
