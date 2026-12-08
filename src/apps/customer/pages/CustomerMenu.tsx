@@ -20,7 +20,7 @@ import {
 } from '../../../shared/firebase/collections';
 import { IMenuItem, IOrderItem } from '../../../shared/types';
 import { useCart } from '../../../shared/services/CartContext';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth, getLastGuestAuthError } from '../../../context/AuthContext';
 import { formatPrice, setGlobalCurrencyConfig } from '../../../shared/utils/format';
 import { customerService } from '../../../shared/services/customerService';
 import { orderService } from '../../../shared/services/orderService';
@@ -77,7 +77,7 @@ export const CustomerMenu: React.FC = () => {
   const { tenantId } = useParams<{ tenantId: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { user, ensureGuestAuth } = useAuth();
+  const { user, ensureGuestAuth, guestAuthError } = useAuth();
 
   useEffect(() => {
     ensureGuestAuth().catch(err => {
@@ -932,7 +932,7 @@ export const CustomerMenu: React.FC = () => {
       const authUser = await ensureGuestAuth();
       const authenticUid = authUser?.uid || user?.uid;
       if (!authenticUid) {
-        toast.error('Unable to initialize a verified dining session. Please refresh and try again.');
+        toast.error(guestAuthError || getLastGuestAuthError() || 'Unable to initialize a verified dining session. Please refresh and try again.');
         setIsPlacingOrder(false);
         return;
       }

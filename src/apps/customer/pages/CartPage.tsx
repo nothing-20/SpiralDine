@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useCart } from '../../../context/CartContext';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth, getLastGuestAuthError } from '../../../context/AuthContext';
 import { useCurrency } from '../../../context/CurrencyContext';
 import { doc, getDoc, setDoc, collection, getDocs, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
@@ -70,7 +70,7 @@ const DietaryBadge: React.FC<{ isVeg?: boolean }> = ({ isVeg }) => {
 export const CartPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { user, ensureGuestAuth } = useAuth();
+  const { user, ensureGuestAuth, guestAuthError } = useAuth();
   const { currency, currencySymbol, formatPrice, formatCurrency } = useCurrency();
 
   useEffect(() => {
@@ -619,7 +619,7 @@ export const CartPage: React.FC = () => {
       const authUser = await ensureGuestAuth();
       const authenticUid = authUser?.uid || user?.uid;
       if (!authenticUid) {
-        toast.error('Unable to initialize dining session. Please refresh and try again.');
+        toast.error(guestAuthError || getLastGuestAuthError() || 'Unable to initialize dining session. Please refresh and try again.');
         setIsPlacingOrder(false);
         return;
       }

@@ -8,6 +8,7 @@ import {
   getIdTokenResult,
   setPersistence,
   browserSessionPersistence,
+  inMemoryPersistence,
   User,
   UserCredential,
   RecaptchaVerifier,
@@ -44,9 +45,20 @@ export const signInAnonymousUser = async (): Promise<UserCredential> => {
   try {
     await setPersistence(auth, browserSessionPersistence);
   } catch (persistErr) {
-    console.warn('[AUTH signInAnonymousUser] Note setting session persistence:', persistErr);
+    console.warn('[AUTH signInAnonymousUser] Session persistence unavailable, falling back to in-memory persistence:', persistErr);
+    try {
+      await setPersistence(auth, inMemoryPersistence);
+    } catch (_memErr) {}
   }
-  return signInAnonymously(auth);
+  try {
+    return await signInAnonymously(auth);
+  } catch (err: any) {
+    if (err?.code === 'auth/network-request-failed') {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      return signInAnonymously(auth);
+    }
+    throw err;
+  }
 };
 
 export const signUpOwner = async (

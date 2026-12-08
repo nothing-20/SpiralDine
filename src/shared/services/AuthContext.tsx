@@ -17,12 +17,32 @@ export interface IAuthContextType {
   logout: () => Promise<void>;
   firebaseUser: User | null;
   ensureGuestAuth: () => Promise<User | null>;
+  guestAuthError?: string | null;
 }
+
+const formatGuestAuthError = (err: unknown): string => {
+  const code = String((err as { code?: string })?.code || '');
+  const msg = String((err as { message?: string })?.message || '');
+  if (
+    code === 'auth/admin-restricted-operation' ||
+    code === 'auth/operation-not-allowed' ||
+    msg.includes('ADMIN_ONLY_OPERATION')
+  ) {
+    return 'Guest checkout is disabled in Firebase Auth. Please enable Anonymous Sign-In or sign in as a customer.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error initializing your dining session. Please check your connection and try again.';
+  }
+  return 'Unable to initialize a verified dining session. Please refresh and try again.';
+};
 
 const AuthContext = createContext<IAuthContextType | undefined>(undefined);
 
 // Module-level concurrency and StrictMode singleton lock
 let guestAuthPromise: Promise<User | null> | null = null;
+let lastGuestAuthError: string | null = null;
+
+export const getLastGuestAuthError = (): string | null => lastGuestAuthError;
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -30,6 +50,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [role, setRole] = useState<TUserRole | null>(null);
   const [tenantId, setTenantId] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [guestAuthError, setGuestAuthError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [authStatus, setAuthStatus] = useState<TAuthStatus>('AUTH_LOADING');
 
@@ -275,6 +296,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // 2. If already authenticated (returning guest, registered customer, or staff), reuse it
     if (auth.currentUser) {
+      lastGuestAuthError = null;
+      setGuestAuthError(null);
       return auth.currentUser;
     }
 
@@ -287,10 +310,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         console.log('[AUTH Context] Triggering anonymous guest sign-in...');
         const cred = await authService.signInAnonymous();
+        lastGuestAuthError = null;
+        setGuestAuthError(null);
         return cred.user;
       } catch (err) {
+        const friendlyMessage = formatGuestAuthError(err);
+        lastGuestAuthError = friendlyMessage;
+        setGuestAuthError(friendlyMessage);
         console.error('[AUTH Context] Failed to ensure anonymous guest auth:', err);
-        return null;
+        return auth.currentUser || null;
       } finally {
         guestAuthPromise = null;
       }
@@ -300,7 +328,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, role, tenantId, isLoading, authStatus, profileError, logout, firebaseUser, ensureGuestAuth }}>
+    <AuthContext.Provider value={{ user, role, tenantId, isLoading, authStatus, profileError, guestAuthError, logout, firebaseUser, ensureGuestAuth }}>
       {children}
     </AuthContext.Provider>
   );
