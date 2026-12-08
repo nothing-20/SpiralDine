@@ -29,6 +29,7 @@ const CookiePolicyPage = React.lazy(() => import('../features/public-pages/Cooki
 const AccessibilityPage = React.lazy(() => import('../features/public-pages/AccessibilityPage'));
 const AccountDeletionPage = React.lazy(() => import('../features/public-pages/AccountDeletionPage'));
 const VerifyInvoicePage = React.lazy(() => import('../features/public-pages/VerifyInvoicePage'));
+const PlayZoneStandalonePage = React.lazy(() => import('../features/playzone/PlayZoneStandalonePage'));
 
 // Authentication
 const LoginForm = React.lazy(() => import('../features/auth/components/LoginForm'));
@@ -301,6 +302,7 @@ export const AppRoutes: React.FC = () => {
         <Route path="/customer" element={<CustomerWelcomeRoute />} />
         <Route path="/customer/dashboard" element={<Navigate to="/customer/home" replace />} />
         <Route path="/customer/restaurant/:tenantId/menu" element={<CustomerMenu />} />
+        <Route path="/customer/restaurant/:tenantId/play-zone" element={<PlayZoneStandalonePage />} />
         <Route path="/customer/restaurant/:tenantId/order/:orderId" element={<OrderTracking />} />
         <Route path="/customer/restaurant/:tenantId/order/:orderId/review" element={<CustomerFeedback />} />
         <Route path="/customer/restaurant/:tenantId/feedback" element={<CustomerFeedback />} />

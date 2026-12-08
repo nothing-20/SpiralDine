@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { db } from '../../../../config/firebase';
 import { 
   ArrowLeft, 
   User, 
@@ -11,12 +13,22 @@ import {
   ExternalLink, 
   LogOut,
   ChevronRight,
-  CheckCircle2
+  CheckCircle2,
+  Wifi,
+  Instagram,
+  Gamepad2,
+  Save
 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useAuth } from '../../../../context/AuthContext';
 import { useRestaurant } from '../../../../context/RestaurantContext';
 import { useCurrency } from '../../../../context/CurrencyContext';
 import MobileCard from '../components/MobileCard';
+import {
+  ALL_PLAYZONE_GAMES,
+  normalizeInstagramInput,
+  resolveDinerPerks,
+} from '../../../../shared/domain/playzone/types';
 
 export const MobileSettingsLegal: React.FC = () => {
   const navigate = useNavigate();
@@ -27,6 +39,62 @@ export const MobileSettingsLegal: React.FC = () => {
   const [orderNotifications, setOrderNotifications] = useState(true);
   const [soundAlerts, setSoundAlerts] = useState(true);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
+  // Table Perks Config (Wi-Fi, Instagram, Play Zone)
+  const [wifiEnabled, setWifiEnabled] = useState(false);
+  const [wifiSsid, setWifiSsid] = useState('');
+  const [wifiPassword, setWifiPassword] = useState('');
+  const [instagramHandle, setInstagramHandle] = useState('');
+  const [playZoneEnabled, setPlayZoneEnabled] = useState(true);
+  const [isSavingPerks, setIsSavingPerks] = useState(false);
+
+  useEffect(() => {
+    const tid = user?.tenantId;
+    if (!tid) return;
+    let active = true;
+    getDoc(doc(db, 'tenants', tid))
+      .then((snap) => {
+        if (!active || !snap.exists()) return;
+        const perks = resolveDinerPerks(snap.data());
+        setWifiEnabled(perks.wifiEnabled);
+        setWifiSsid(perks.wifiSsid);
+        setWifiPassword(perks.wifiPassword);
+        setInstagramHandle(perks.instagramHandle || perks.instagramUrl || '');
+        setPlayZoneEnabled(perks.playZoneEnabled);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?.tenantId]);
+
+  const handleSavePerks = async () => {
+    const tid = user?.tenantId;
+    if (!tid) return;
+    setIsSavingPerks(true);
+    try {
+      const ig = normalizeInstagramInput(instagramHandle);
+      const cleanSsid = wifiSsid.trim();
+      const dinerPerks = {
+        wifiEnabled: Boolean(wifiEnabled && cleanSsid),
+        wifiSsid: cleanSsid,
+        wifiPassword,
+        wifiSecurity: wifiPassword ? ('WPA' as const) : ('nopass' as const),
+        instagramHandle: ig.handle,
+        instagramUrl: ig.url,
+        playZoneEnabled,
+        enabledGames: [...ALL_PLAYZONE_GAMES],
+      };
+      const updatedAt = new Date().toISOString();
+      await updateDoc(doc(db, 'tenants', tid), { dinerPerks, updatedAt });
+      await setDoc(doc(db, 'restaurants', tid), { dinerPerks, updatedAt }, { merge: true }).catch(() => {});
+      toast.success('Wi-Fi, Instagram & Play Zone perks saved!');
+    } catch {
+      toast.error('Failed to save diner perks.');
+    } finally {
+      setIsSavingPerks(false);
+    }
+  };
 
   const handleLogout = async () => {
     try {
@@ -152,6 +220,75 @@ export const MobileSettingsLegal: React.FC = () => {
                 <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#FF7518]"></div>
               </label>
             </div>
+          </div>
+        </MobileCard>
+
+        {/* Diner Perks: Free Wi-Fi, Instagram & Play Zone */}
+        <MobileCard className="space-y-3">
+          <h3 className="text-xs font-bold text-[#707070] uppercase tracking-wider">
+            Guest Wi-Fi, Instagram & Play Zone
+          </h3>
+          <div className="space-y-2.5 text-xs">
+            <label className="flex items-center justify-between py-1">
+              <span className="flex items-center gap-2 font-bold text-[#202124]">
+                <Wifi className="w-4 h-4 text-sky-600" />
+                Enable Free Wi-Fi Card
+              </span>
+              <input
+                type="checkbox"
+                checked={wifiEnabled}
+                onChange={(e) => setWifiEnabled(e.target.checked)}
+                className="w-4 h-4 accent-[#FF7518]"
+              />
+            </label>
+            <input
+              type="text"
+              value={wifiSsid}
+              onChange={(e) => setWifiSsid(e.target.value)}
+              placeholder="Wi-Fi Network Name (SSID)"
+              className="w-full px-3 py-2 rounded-xl border border-[#EBEBEB] bg-[#F7F7F7] text-xs font-medium text-[#202124]"
+            />
+            <input
+              type="text"
+              value={wifiPassword}
+              onChange={(e) => setWifiPassword(e.target.value)}
+              placeholder="Wi-Fi Password (optional for open network)"
+              className="w-full px-3 py-2 rounded-xl border border-[#EBEBEB] bg-[#F7F7F7] text-xs font-medium text-[#202124]"
+            />
+
+            <div className="pt-1 flex items-center gap-2">
+              <Instagram className="w-4 h-4 text-pink-600 shrink-0" />
+              <input
+                type="text"
+                value={instagramHandle}
+                onChange={(e) => setInstagramHandle(e.target.value)}
+                placeholder="@instagram_handle or profile URL"
+                className="flex-1 px-3 py-2 rounded-xl border border-[#EBEBEB] bg-[#F7F7F7] text-xs font-medium text-[#202124]"
+              />
+            </div>
+
+            <label className="flex items-center justify-between py-1 pt-2 border-t border-[#F5F5F5]">
+              <span className="flex items-center gap-2 font-bold text-[#202124]">
+                <Gamepad2 className="w-4 h-4 text-emerald-600" />
+                Enable Play Zone (5 Games)
+              </span>
+              <input
+                type="checkbox"
+                checked={playZoneEnabled}
+                onChange={(e) => setPlayZoneEnabled(e.target.checked)}
+                className="w-4 h-4 accent-[#FF7518]"
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={handleSavePerks}
+              disabled={isSavingPerks}
+              className="w-full py-2.5 rounded-xl bg-[#FF7518] text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-60"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{isSavingPerks ? 'Saving...' : 'Save Guest Perks'}</span>
+            </button>
           </div>
         </MobileCard>
 

@@ -33,8 +33,17 @@ import {
   RotateCcw,
   Trash2,
   UploadCloud,
-  Loader2
+  Loader2,
+  Gamepad2,
+  Wifi,
+  Instagram
 } from 'lucide-react';
+import {
+  ALL_PLAYZONE_GAMES,
+  normalizeInstagramInput,
+  PlayZoneGameId,
+  resolveDinerPerks,
+} from '../../../shared/domain/playzone/types';
 
 export const OwnerSettings: React.FC = () => {
   const { user } = useAuth();
@@ -101,6 +110,15 @@ export const OwnerSettings: React.FC = () => {
   // Form Fields - QR & Seating Tab
   const [tableServiceEnabled, setTableServiceEnabled] = useState(true);
   const [qrOrderingEnabled, setQrOrderingEnabled] = useState(true);
+
+  // Form Fields - Wi-Fi, Social & Play Zone Tab
+  const [wifiEnabled, setWifiEnabled] = useState(false);
+  const [wifiSsid, setWifiSsid] = useState('');
+  const [wifiPassword, setWifiPassword] = useState('');
+  const [wifiSecurity, setWifiSecurity] = useState<'WPA' | 'nopass'>('WPA');
+  const [instagramHandle, setInstagramHandle] = useState('');
+  const [playZoneEnabled, setPlayZoneEnabled] = useState(true);
+  const [enabledGames, setEnabledGames] = useState<PlayZoneGameId[]>([...ALL_PLAYZONE_GAMES]);
 
   // Demo Mode States
   const [selectedPreset, setSelectedPreset] = useState<'italian' | 'japanese'>('italian');
@@ -246,6 +264,15 @@ export const OwnerSettings: React.FC = () => {
             setTaxPercent(data.taxPercent ?? 5);
             setServiceCharge(0);
           }
+
+          const resolvedPerks = resolveDinerPerks(data);
+          setWifiEnabled(resolvedPerks.wifiEnabled);
+          setWifiSsid(resolvedPerks.wifiSsid);
+          setWifiPassword(resolvedPerks.wifiPassword);
+          setWifiSecurity(resolvedPerks.wifiSecurity);
+          setInstagramHandle(resolvedPerks.instagramHandle || resolvedPerks.instagramUrl || '');
+          setPlayZoneEnabled(resolvedPerks.playZoneEnabled);
+          setEnabledGames(resolvedPerks.enabledGames);
         } else {
           const detected = detectDefaultCountryAndCurrency();
           const defaultPayload = {
@@ -425,8 +452,24 @@ export const OwnerSettings: React.FC = () => {
           taxPercent,
           serviceCharge,
           tableServiceEnabled,
-          qrOrderingEnabled
+          qrOrderingEnabled,
+          playZoneEnabled
         },
+        dinerPerks: (() => {
+          const ig = normalizeInstagramInput(instagramHandle);
+          const cleanSsid = wifiSsid.trim();
+          const cleanPwd = wifiSecurity === 'nopass' ? '' : wifiPassword;
+          return {
+            wifiEnabled: Boolean(wifiEnabled && cleanSsid),
+            wifiSsid: cleanSsid,
+            wifiPassword: cleanPwd,
+            wifiSecurity: wifiSecurity === 'nopass' || !cleanPwd ? 'nopass' : 'WPA',
+            instagramHandle: ig.handle,
+            instagramUrl: ig.url,
+            playZoneEnabled,
+            enabledGames: enabledGames.length > 0 ? enabledGames : [...ALL_PLAYZONE_GAMES],
+          };
+        })(),
         updatedAt: new Date().toISOString()
       };
 
@@ -689,6 +732,7 @@ export const OwnerSettings: React.FC = () => {
     { id: 'business', label: 'Business Settings', icon: Sliders },
     { id: 'tax', label: 'Tax & Compliance', icon: FileText },
     { id: 'qr', label: 'QR & Seating', icon: ShieldCheck },
+    { id: 'perks', label: 'Wi-Fi, Social & Play Zone', icon: Gamepad2 },
     ...(import.meta.env.DEV ? [{ id: 'demo', label: 'Demo Mode (Dev Only)', icon: Database }] : [])
   ];
 
@@ -1262,6 +1306,147 @@ export const OwnerSettings: React.FC = () => {
                   className="w-4 h-4 accent-primary cursor-pointer"
                 />
               </label>
+            </div>
+          </Card>
+        )}
+
+        {activeTab === 'perks' && (
+          <Card className="p-6 border-slate-850 bg-slate-900/40 space-y-6">
+            <div className="flex items-center space-x-2.5 pb-2 border-b border-slate-850">
+              <Gamepad2 className="w-4 h-4 text-primary" />
+              <h3 className="text-xs font-bold text-textPearl uppercase tracking-wide">
+                Guest Wi-Fi, Instagram & SpiralDine Play Zone
+              </h3>
+            </div>
+
+            {/* 1. Free Restaurant Wi-Fi */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2">
+                  <Wifi className="w-4 h-4 text-sky-500" />
+                  <div>
+                    <h4 className="text-xs font-bold text-textPearl">Free Guest Wi-Fi</h4>
+                    <p className="text-[11px] text-slate-500">
+                      Let QR diners copy password or scan a Wi-Fi auto-connect QR code.
+                    </p>
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={wifiEnabled}
+                  onChange={(e) => setWifiEnabled(e.target.checked)}
+                  className="w-4 h-4 accent-primary cursor-pointer"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <Input
+                  label="Wi-Fi Network Name (SSID)"
+                  type="text"
+                  placeholder="e.g. Paradise_Guest_5G"
+                  value={wifiSsid}
+                  onChange={(e) => setWifiSsid(e.target.value)}
+                  onBlur={triggerAutoSave}
+                />
+                <Select
+                  label="Security Type"
+                  options={[
+                    { value: 'WPA', label: 'WPA / WPA2 Password' },
+                    { value: 'nopass', label: 'Open Network (No Password)' },
+                  ]}
+                  value={wifiSecurity}
+                  onChange={(e) => setWifiSecurity(e.target.value === 'nopass' ? 'nopass' : 'WPA')}
+                />
+                <Input
+                  label="Wi-Fi Password"
+                  type="text"
+                  placeholder={wifiSecurity === 'nopass' ? 'Not required' : 'Enter guest Wi-Fi password'}
+                  value={wifiSecurity === 'nopass' ? '' : wifiPassword}
+                  disabled={wifiSecurity === 'nopass'}
+                  onChange={(e) => setWifiPassword(e.target.value)}
+                  onBlur={triggerAutoSave}
+                />
+              </div>
+            </div>
+
+            {/* 2. Instagram Page */}
+            <div className="pt-4 border-t border-slate-850 space-y-3">
+              <div className="flex items-center gap-2">
+                <Instagram className="w-4 h-4 text-pink-500" />
+                <div>
+                  <h4 className="text-xs font-bold text-textPearl">Restaurant Instagram Page</h4>
+                  <p className="text-[11px] text-slate-500">
+                    Enter your @handle or profile URL so diners can follow while waiting.
+                  </p>
+                </div>
+              </div>
+              <div className="max-w-md">
+                <Input
+                  label="Instagram Handle or Profile URL"
+                  type="text"
+                  placeholder="@yourrestaurant or https://instagram.com/yourrestaurant"
+                  value={instagramHandle}
+                  onChange={(e) => setInstagramHandle(e.target.value)}
+                  onBlur={triggerAutoSave}
+                />
+              </div>
+            </div>
+
+            {/* 3. SpiralDine Play Zone */}
+            <div className="pt-4 border-t border-slate-850 space-y-4">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2">
+                  <Gamepad2 className="w-4 h-4 text-emerald-500" />
+                  <div>
+                    <h4 className="text-xs font-bold text-textPearl">Enable SpiralDine Play Zone</h4>
+                    <p className="text-[11px] text-slate-500">
+                      Let guests play waiting-time games without interrupting order ready alerts.
+                    </p>
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={playZoneEnabled}
+                  onChange={(e) => {
+                    setPlayZoneEnabled(e.target.checked);
+                    setTimeout(() => handleSave(undefined, true), 100);
+                  }}
+                  className="w-4 h-4 accent-primary cursor-pointer"
+                />
+              </div>
+
+              {playZoneEnabled && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {[
+                    { id: 'tic-tac-toe' as PlayZoneGameId, label: 'Tic-Tac-Toe (1P / 2P)' },
+                    { id: 'food-memory' as PlayZoneGameId, label: 'Food Memory Match' },
+                    { id: 'food-quiz' as PlayZoneGameId, label: 'Food Quiz & Daily' },
+                    { id: 'food-2048' as PlayZoneGameId, label: 'Food 2048 Puzzle' },
+                    { id: 'table-challenge' as PlayZoneGameId, label: 'Table Challenge' },
+                  ].map((game) => {
+                    const checked = enabledGames.includes(game.id);
+                    return (
+                      <label
+                        key={game.id}
+                        className="p-3 rounded-xl border border-slate-850 bg-slate-955/40 flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <span className="text-xs font-bold text-textPearl">{game.label}</span>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const next = e.target.checked
+                              ? Array.from(new Set([...enabledGames, game.id]))
+                              : enabledGames.filter((id) => id !== game.id);
+                            setEnabledGames(next.length > 0 ? next : [game.id]);
+                          }}
+                          className="w-4 h-4 accent-primary cursor-pointer"
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </Card>
         )}

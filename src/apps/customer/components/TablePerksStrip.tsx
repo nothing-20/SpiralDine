@@ -1,0 +1,109 @@
+import React, { Suspense, useState } from 'react';
+import { Gamepad2, Instagram, Wifi } from 'lucide-react';
+import { IDinerPerksConfig } from '../../../shared/domain/playzone/types';
+import WifiConnectModal from './WifiConnectModal';
+
+const PlayZoneModal = React.lazy(() => import('../../../features/playzone/PlayZoneModal'));
+
+interface TablePerksStripProps {
+  perks: IDinerPerksConfig;
+  restaurantName?: string;
+  tableNumber?: string;
+  activeOrderStatus?: string | null;
+  onViewOrder?: () => void;
+  compact?: boolean;
+}
+
+/**
+ * Compact table-side perks action strip: Free Wi-Fi, Instagram, and SpiralDine Play Zone.
+ */
+export const TablePerksStrip: React.FC<TablePerksStripProps> = ({
+  perks,
+  restaurantName,
+  tableNumber,
+  activeOrderStatus,
+  onViewOrder,
+  compact = false,
+}) => {
+  const [wifiOpen, setWifiOpen] = useState(false);
+  const [playZoneOpen, setPlayZoneOpen] = useState(false);
+
+  const showWifi = perks.wifiEnabled && Boolean(perks.wifiSsid);
+  const showInstagram = Boolean(perks.instagramUrl);
+  const showPlayZone = perks.playZoneEnabled !== false;
+
+  if (!showWifi && !showInstagram && !showPlayZone) return null;
+
+  return (
+    <>
+      <div className={`flex flex-wrap items-center gap-2 ${compact ? 'pt-1' : 'pt-2'}`}>
+        {showWifi && (
+          <button
+            type="button"
+            onClick={() => setWifiOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-[11px] font-extrabold transition-colors cursor-pointer"
+          >
+            <Wifi className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+            <span>Free Wi-Fi</span>
+          </button>
+        )}
+
+        {showInstagram && (
+          <a
+            href={perks.instagramUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-pink-50 hover:bg-pink-100 border border-pink-200 text-pink-800 text-[11px] font-extrabold transition-colors"
+          >
+            <Instagram className="w-3.5 h-3.5 text-pink-600 shrink-0" />
+            <span>{perks.instagramHandle || 'Instagram'}</span>
+          </a>
+        )}
+
+        {showPlayZone && (
+          <button
+            type="button"
+            onClick={() => setPlayZoneOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F0FDF4] hover:bg-emerald-100 border border-emerald-300 text-[#166534] text-[11px] font-extrabold transition-colors cursor-pointer"
+          >
+            <Gamepad2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
+            <span>Play Zone</span>
+            <span className="px-1.5 py-0.5 rounded-full bg-[#16A34A] text-white text-[9px] font-black leading-none">
+              5 Games
+            </span>
+          </button>
+        )}
+      </div>
+
+      {showWifi && (
+        <WifiConnectModal
+          isOpen={wifiOpen}
+          onClose={() => setWifiOpen(false)}
+          restaurantName={restaurantName}
+          ssid={perks.wifiSsid}
+          password={perks.wifiPassword}
+          security={perks.wifiSecurity}
+        />
+      )}
+
+      {playZoneOpen && (
+        <Suspense fallback={null}>
+          <PlayZoneModal
+            isOpen={playZoneOpen}
+            onClose={() => setPlayZoneOpen(false)}
+            restaurantName={restaurantName}
+            tableNumber={tableNumber}
+            enabledGames={perks.enabledGames}
+            activeOrderStatus={activeOrderStatus}
+            onViewOrder={() => {
+              setPlayZoneOpen(false);
+              onViewOrder?.();
+            }}
+          />
+        </Suspense>
+      )}
+    </>
+  );
+};
+
+export default TablePerksStrip;

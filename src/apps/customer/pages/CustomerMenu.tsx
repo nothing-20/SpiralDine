@@ -39,6 +39,8 @@ import TableSelectionModal, { ITableData } from '../components/TableSelectionMod
 import CustomerHeader from '../../../shared/ui/navigation/CustomerHeader';
 import HorizontalMenuItemCard from '../../../shared/ui/menu/HorizontalMenuItemCard';
 import EditableQuantityStepper from '../../../shared/ui/menu/EditableQuantityStepper';
+import TablePerksStrip from '../components/TablePerksStrip';
+import { DEFAULT_DINER_PERKS, IDinerPerksConfig, resolveDinerPerks } from '../../../shared/domain/playzone/types';
 
 // Icons
 import {
@@ -112,6 +114,7 @@ export const CustomerMenu: React.FC = () => {
   const [locality, setLocality] = useState<string>('');
   const [isOpen, setIsOpen] = useState<boolean>(true);
   const [avgPrepTime, setAvgPrepTime] = useState<number | null>(null);
+  const [dinerPerks, setDinerPerks] = useState<IDinerPerksConfig>(DEFAULT_DINER_PERKS);
 
   // Menu Data States (Streamed from Firestore canonical paths)
   const [menuItems, setMenuItems] = useState<IMenuItem[]>([]);
@@ -354,6 +357,8 @@ export const CustomerMenu: React.FC = () => {
       if (data.currency) {
         setGlobalCurrencyConfig(data.currency);
       }
+
+      setDinerPerks(resolveDinerPerks(data));
     };
 
     let unsubRestaurantDoc: (() => void) | null = null;
@@ -1284,6 +1289,20 @@ export const CustomerMenu: React.FC = () => {
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          <TablePerksStrip
+            perks={dinerPerks}
+            restaurantName={restaurantName}
+            tableNumber={tableNumber}
+            activeOrderStatus={activeOrders[0]?.status || null}
+            onViewOrder={() => {
+              const targetOrderId = (activeOrders[0] as any)?.orderId || activeOrders[0]?.id;
+              if (tenantId && targetOrderId) {
+                navigate(`/customer/restaurant/${tenantId}/order/${targetOrderId}`);
+              }
+            }}
+            compact
+          />
         </div>
 
         {/* 2.b. Desktop Restaurant Hero / Identity Section (Preserved) */}
@@ -1382,6 +1401,26 @@ export const CustomerMenu: React.FC = () => {
               </button>
             </div>
           </div>
+        </div>
+
+        {/* Desktop Table Perks Strip (Wi-Fi, Instagram, Play Zone) */}
+        <div className="hidden md:flex items-center justify-between bg-white border border-[#E5E7EB] rounded-2xl px-4 py-2.5 shadow-xs">
+          <span className="text-xs font-extrabold text-[#111827]">
+            Table Lounge &amp; Perks
+          </span>
+          <TablePerksStrip
+            perks={dinerPerks}
+            restaurantName={restaurantName}
+            tableNumber={tableNumber}
+            activeOrderStatus={activeOrders[0]?.status || null}
+            onViewOrder={() => {
+              const targetOrderId = (activeOrders[0] as any)?.orderId || activeOrders[0]?.id;
+              if (tenantId && targetOrderId) {
+                navigate(`/customer/restaurant/${tenantId}/order/${targetOrderId}`);
+              }
+            }}
+            compact
+          />
         </div>
 
         {/* 2.c. Compact Restaurant Promotional Banner */}

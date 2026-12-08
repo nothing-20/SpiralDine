@@ -1,0 +1,72 @@
+import React from 'react';
+import { Gamepad2, X } from 'lucide-react';
+import { PlayZoneGameId } from '../../shared/domain/playzone/types';
+import PlayZoneHub from './PlayZoneHub';
+
+interface PlayZoneModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  restaurantName?: string;
+  tableNumber?: string;
+  enabledGames?: PlayZoneGameId[];
+  activeOrderStatus?: string | null;
+  onViewOrder?: () => void;
+}
+
+export const PlayZoneModal: React.FC<PlayZoneModalProps> = ({
+  isOpen,
+  onClose,
+  restaurantName,
+  tableNumber,
+  enabledGames,
+  activeOrderStatus,
+  onViewOrder,
+}) => {
+  if (!isOpen) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white border border-[#E5E7EB] w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl"
+      >
+        <div className="px-4 py-3 border-b border-[#E5E7EB] bg-[#FAF8F5] flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-[#16A34A] text-white flex items-center justify-center">
+              <Gamepad2 className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-black text-[#111827] leading-tight">SpiralDine Play Zone</h2>
+              <p className="text-[10px] text-[#6B7280] font-semibold">
+                {restaurantName || 'Restaurant Lounge'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-xl bg-white border border-[#E5E7EB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center cursor-pointer"
+            aria-label="Close Play Zone"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-4 overflow-y-auto flex-1">
+          <PlayZoneHub
+            restaurantName={restaurantName}
+            tableNumber={tableNumber}
+            enabledGames={enabledGames}
+            activeOrderStatus={activeOrderStatus}
+            onViewOrder={onViewOrder}
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default PlayZoneModal;

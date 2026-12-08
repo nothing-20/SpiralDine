@@ -18,6 +18,8 @@ import { getActiveDiningSession, clearActiveDiningSession } from '../../../share
 import { IBill } from '../../../shared/domain/billing/types';
 import { CanonicalBillModal } from '../../../shared/ui/billing/CanonicalBillModal';
 import { IOrder } from '../../../shared/domain/orders/types';
+import TablePerksStrip from '../components/TablePerksStrip';
+import { resolveDinerPerks } from '../../../shared/domain/playzone/types';
 
 // Icons
 import { 
@@ -1762,37 +1764,52 @@ export const OrderTracking: React.FC = () => {
             </div>
 
             {/* Card 2: Contextual "While You Wait" Card */}
-            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center space-x-2">
-                  <Sparkles className="w-4 h-4 text-[#16A34A]" />
-                  <h3 className="text-sm md:text-base font-extrabold text-[#111827]">
-                    {activeIndex >= 5 ? 'Enjoyed your meal?' : 'While you wait...'}
-                  </h3>
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-6 shadow-xs space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center space-x-2">
+                    <Sparkles className="w-4 h-4 text-[#16A34A]" />
+                    <h3 className="text-sm md:text-base font-extrabold text-[#111827]">
+                      {activeIndex >= 5 ? 'Enjoyed your meal?' : 'While you wait...'}
+                    </h3>
+                  </div>
+                  <p className="text-xs text-[#6B7280] leading-relaxed max-w-md">
+                    {activeIndex >= 5 
+                      ? `Thank you for dining at ${restaurantName}. We hope to serve you again soon!`
+                      : `Explore more dishes, connect to free Wi-Fi, or play a game while your food is prepared at ${restaurantName}.`
+                    }
+                  </p>
                 </div>
-                <p className="text-xs text-[#6B7280] leading-relaxed max-w-md">
-                  {activeIndex >= 5 
-                    ? `Thank you for dining at ${restaurantName}. We hope to serve you again soon!`
-                    : `Explore more delicious appetizers, beverages or desserts from ${restaurantName}.`
-                  }
-                </p>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    onClick={() => navigate(`/customer/restaurant/${tenantId}/active-order`)}
+                    className="inline-flex items-center justify-center space-x-1.5 px-4 py-2.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 font-bold text-xs rounded-xl transition-all cursor-pointer"
+                  >
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    <span>Active Dining Session</span>
+                  </button>
+                  <button
+                    onClick={() => navigate(`/customer/restaurant/${tenantId}/menu`)}
+                    className="inline-flex items-center justify-center space-x-1.5 px-4 py-2.5 bg-[#F0FDF4] hover:bg-[#E5E7EB] text-[#16A34A] hover:text-[#A94332] font-bold text-xs rounded-xl transition-all cursor-pointer"
+                  >
+                    <span>Order More Food</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  onClick={() => navigate(`/customer/restaurant/${tenantId}/active-order`)}
-                  className="inline-flex items-center justify-center space-x-1.5 px-4 py-2.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 font-bold text-xs rounded-xl transition-all cursor-pointer"
-                >
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>Active Dining Session</span>
-                </button>
-                <button
-                  onClick={() => navigate(`/customer/restaurant/${tenantId}/menu`)}
-                  className="inline-flex items-center justify-center space-x-1.5 px-4 py-2.5 bg-[#F0FDF4] hover:bg-[#E5E7EB] text-[#16A34A] hover:text-[#A94332] font-bold text-xs rounded-xl transition-all cursor-pointer"
-                >
-                  <span>Order More Food</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+              <div className="pt-3 border-t border-[#F3F4F6] flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-extrabold text-[#6B7280] uppercase tracking-wide">
+                  Table Lounge &amp; Play Zone
+                </span>
+                <TablePerksStrip
+                  perks={resolveDinerPerks(restaurantData)}
+                  restaurantName={restaurantName}
+                  tableNumber={String(order?.tableNumber || '')}
+                  activeOrderStatus={order?.status || null}
+                  compact
+                />
               </div>
             </div>
 
