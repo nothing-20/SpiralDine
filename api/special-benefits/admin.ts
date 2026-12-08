@@ -21,6 +21,7 @@ import {
 import { assertValidDocId, DocumentIdValidationError, validateDocIdOrSend400 } from '../_lib/docIdValidator.js';
 import { sendInternalErrorResponse } from '../_lib/errorResponse.js';
 import handleEligibility from './_eligibility.js';
+import handlePlayZone from '../_lib/playzone/playzoneHandler.js';
 
 class BenefitValidationError extends Error {
   readonly code: string;
@@ -110,6 +111,10 @@ export default async function handler(
 
   if (req.query.action === 'eligibility' || req.url?.includes('/special-benefits/eligibility')) {
     return handleEligibility(req, res, deps?.authDeps ? { authDeps: deps.authDeps } : undefined);
+  }
+
+  if (req.query.route === 'playzone' || req.query.action === 'playzone' || req.url?.includes('/api/playzone')) {
+    return handlePlayZone(req, res, { db: firestore, authDeps: deps?.authDeps });
   }
 
   if (req.method === 'OPTIONS') {

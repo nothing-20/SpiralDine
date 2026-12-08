@@ -134,6 +134,11 @@ export function getCurrentMilestone(points: number): {
   return { current, next };
 }
 
+export interface QuizAnswerSubmission {
+  questionId: string;
+  selectedIndex: number;
+}
+
 export interface RecordGameOutcomeInput {
   gameId: PlayZoneGameId;
   gameScore: number;
@@ -142,6 +147,7 @@ export interface RecordGameOutcomeInput {
   isWin?: boolean;
   isQuickTimed?: boolean;
   isDailyChallenge?: boolean;
+  quizAnswers?: QuizAnswerSubmission[];
 }
 
 export interface RecordGameOutcomeResult {
@@ -150,6 +156,7 @@ export interface RecordGameOutcomeResult {
   beatPersonalBest: boolean;
   newlyUnlockedBadges: BadgeId[];
   capReached: boolean;
+  input?: RecordGameOutcomeInput;
 }
 
 /**
@@ -226,5 +233,6 @@ export function recordPlayZoneOutcome(input: RecordGameOutcomeInput): RecordGame
     beatPersonalBest,
     newlyUnlockedBadges,
     capReached,
+    input,
   };
 }

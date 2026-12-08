@@ -59,6 +59,7 @@ export const PlayZoneStandalonePage: React.FC = () => {
 
       <main className="max-w-xl mx-auto p-4">
         <PlayZoneHub
+          tenantId={tenantId}
           restaurantName={restaurantName}
           tableNumber={tableParam}
           enabledGames={perks.enabledGames}

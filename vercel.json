@@ -28,6 +28,10 @@
       "destination": "/api/special-benefits/admin?action=eligibility"
     },
     {
+      "source": "/api/playzone",
+      "destination": "/api/special-benefits/admin?route=playzone"
+    },
+    {
       "source": "/api/orders/:id/cancel",
       "destination": "/api/waiter?route=orders/cancel&id=:id"
     },

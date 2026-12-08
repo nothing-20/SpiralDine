@@ -1804,6 +1804,7 @@ export const OrderTracking: React.FC = () => {
                   Table Lounge &amp; Play Zone
                 </span>
                 <TablePerksStrip
+                  tenantId={resolvedTenantId || tenantId}
                   perks={resolveDinerPerks(restaurantData)}
                   restaurantName={restaurantName}
                   tableNumber={String(order?.tableNumber || '')}

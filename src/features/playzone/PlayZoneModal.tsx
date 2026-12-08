@@ -6,6 +6,7 @@ import PlayZoneHub from './PlayZoneHub';
 interface PlayZoneModalProps {
   isOpen: boolean;
   onClose: () => void;
+  tenantId?: string;
   restaurantName?: string;
   tableNumber?: string;
   enabledGames?: PlayZoneGameId[];
@@ -16,6 +17,7 @@ interface PlayZoneModalProps {
 export const PlayZoneModal: React.FC<PlayZoneModalProps> = ({
   isOpen,
   onClose,
+  tenantId,
   restaurantName,
   tableNumber,
   enabledGames,
@@ -57,6 +59,7 @@ export const PlayZoneModal: React.FC<PlayZoneModalProps> = ({
 
         <div className="p-4 overflow-y-auto flex-1">
           <PlayZoneHub
+            tenantId={tenantId}
             restaurantName={restaurantName}
             tableNumber={tableNumber}
             enabledGames={enabledGames}

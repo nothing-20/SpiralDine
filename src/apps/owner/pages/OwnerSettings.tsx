@@ -36,8 +36,10 @@ import {
   Loader2,
   Gamepad2,
   Wifi,
-  Instagram
+  Instagram,
+  Trophy
 } from 'lucide-react';
+import { fetchTenantLeaderboard, ILeaderboardEntry } from '../../../features/playzone/playZoneApi';
 import {
   ALL_PLAYZONE_GAMES,
   normalizeInstagramInput,
@@ -119,6 +121,19 @@ export const OwnerSettings: React.FC = () => {
   const [instagramHandle, setInstagramHandle] = useState('');
   const [playZoneEnabled, setPlayZoneEnabled] = useState(true);
   const [enabledGames, setEnabledGames] = useState<PlayZoneGameId[]>([...ALL_PLAYZONE_GAMES]);
+  const [playLeaderboard, setPlayLeaderboard] = useState<ILeaderboardEntry[]>([]);
+
+  useEffect(() => {
+    const tid = resolvedTenantId || user?.tenantId;
+    if (activeTab !== 'perks' || !tid) return;
+    let active = true;
+    fetchTenantLeaderboard(tid).then((entries) => {
+      if (active) setPlayLeaderboard(entries);
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, resolvedTenantId, user?.tenantId]);
 
   // Demo Mode States
   const [selectedPreset, setSelectedPreset] = useState<'italian' | 'japanese'>('italian');
@@ -1447,6 +1462,43 @@ export const OwnerSettings: React.FC = () => {
                   })}
                 </div>
               )}
+
+              {/* 4. Restaurant Play Zone Leaderboard Preview */}
+              <div className="pt-4 border-t border-slate-850 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Trophy className="w-4 h-4 text-amber-500" />
+                    <h4 className="text-xs font-bold text-textPearl">
+                      Restaurant Play Zone Leaderboard (Live)
+                    </h4>
+                  </div>
+                  <span className="text-[10px] text-slate-500 font-semibold">
+                    Top verified diner scores (max 150 Spiral Points/day)
+                  </span>
+                </div>
+
+                {playLeaderboard.length === 0 ? (
+                  <p className="text-xs text-slate-500">
+                    No server-verified diner scores yet at this restaurant.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {playLeaderboard.slice(0, 6).map((entry) => (
+                      <div
+                        key={entry.uid}
+                        className="px-3 py-2 rounded-xl border border-slate-850 bg-slate-955/40 flex items-center justify-between text-xs"
+                      >
+                        <span className="font-bold text-textPearl truncate pr-2">
+                          #{entry.rank} {entry.displayName}
+                        </span>
+                        <span className="font-mono font-black text-emerald-500 shrink-0">
+                          {entry.spiralPoints} pts ({entry.wins}W)
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </Card>
         )}

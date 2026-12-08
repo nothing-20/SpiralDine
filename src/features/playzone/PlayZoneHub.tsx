@@ -1,16 +1,20 @@
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Award,
   BellRing,
   CheckCircle2,
+  Cloud,
   Flame,
   Gamepad2,
+  LogIn,
   Sparkles,
   Trophy,
   Users,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { Link } from 'react-router-dom';
+import { auth } from '../../shared/firebase/config';
 import { ALL_PLAYZONE_GAMES, PlayZoneGameId } from '../../shared/domain/playzone/types';
 import {
   DAILY_SPIRAL_POINTS_CAP,
@@ -20,6 +24,13 @@ import {
   PLAYZONE_MILESTONES,
   RecordGameOutcomeResult,
 } from './playZoneStorage';
+import {
+  fetchServerPlayProfile,
+  fetchTenantLeaderboard,
+  ILeaderboardEntry,
+  startServerGameSession,
+  submitPlayScoreToServer,
+} from './playZoneApi';
 
 const TicTacToeGame = React.lazy(() => import('./games/TicTacToeGame'));
 const FoodMemoryGame = React.lazy(() => import('./games/FoodMemoryGame'));
@@ -74,6 +85,7 @@ const GAME_CATALOG: GameCatalogItem[] = [
 ];
 
 export interface PlayZoneHubProps {
+  tenantId?: string;
   restaurantName?: string;
   tableNumber?: string;
   enabledGames?: PlayZoneGameId[];
@@ -82,6 +94,7 @@ export interface PlayZoneHubProps {
 }
 
 export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
+  tenantId,
   restaurantName,
   tableNumber,
   enabledGames,
@@ -91,6 +104,54 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
   const [section, setSection] = useState<'games' | 'achievements' | 'scores'>('games');
   const [selectedGame, setSelectedGame] = useState<PlayZoneGameId | null>(null);
   const [profile, setProfile] = useState(() => loadPlayZoneProfile());
+  const [cloudSynced, setCloudSynced] = useState(false);
+  const [leaderboard, setLeaderboard] = useState<ILeaderboardEntry[]>([]);
+  const [loadingLeaderboard, setLoadingLeaderboard] = useState(false);
+  const sessionTokenRef = useRef<{ gameId: PlayZoneGameId; token: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchServerPlayProfile(tenantId).then((res) => {
+      if (!active) return;
+      if (res.authenticated && res.profile) {
+        setProfile(res.profile);
+        setCloudSynced(true);
+      } else {
+        setCloudSynced(Boolean(auth.currentUser));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [tenantId]);
+
+  useEffect(() => {
+    if (section !== 'scores' || !tenantId) return;
+    let active = true;
+    setLoadingLeaderboard(true);
+    fetchTenantLeaderboard(tenantId)
+      .then((entries) => {
+        if (active) setLeaderboard(entries);
+      })
+      .finally(() => {
+        if (active) setLoadingLeaderboard(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [section, tenantId]);
+
+  const handleSelectGame = (gameId: PlayZoneGameId) => {
+    setSelectedGame(gameId);
+    sessionTokenRef.current = null;
+    if (auth.currentUser) {
+      startServerGameSession(gameId, tenantId).then((sess) => {
+        if (sess?.sessionToken) {
+          sessionTokenRef.current = { gameId, token: sess.sessionToken };
+        }
+      });
+    }
+  };
 
   const allowedSet = new Set<PlayZoneGameId>(
     enabledGames && enabledGames.length > 0 ? enabledGames : ALL_PLAYZONE_GAMES
@@ -99,15 +160,41 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
 
   const { current: milestone, next: nextMilestone } = getCurrentMilestone(profile.spiralPoints);
 
-  const handleGameOutcome = (res: RecordGameOutcomeResult) => {
+  const handleGameOutcome = async (res: RecordGameOutcomeResult) => {
     setProfile(res.profile);
-    if (res.pointsAwarded > 0) {
-      toast.success(`+${res.pointsAwarded} Spiral Points earned!`, { id: 'playzone-pts' });
-    } else if (res.capReached) {
+    let finalOutcome: RecordGameOutcomeResult = res;
+
+    if (auth.currentUser && res.input) {
+      const roundId = `RND-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      const matchedToken =
+        sessionTokenRef.current?.gameId === res.input.gameId ? sessionTokenRef.current.token : null;
+      const serverRes = await submitPlayScoreToServer({
+        ...res.input,
+        tenantId,
+        roundId,
+        sessionToken: matchedToken,
+        playerName: auth.currentUser.displayName || undefined,
+      });
+      if (serverRes) {
+        setProfile(serverRes.profile);
+        setCloudSynced(true);
+        finalOutcome = serverRes;
+        // Refresh session token cleanly for immediate replay
+        startServerGameSession(res.input.gameId, tenantId).then((sess) => {
+          if (sess?.sessionToken && res.input) {
+            sessionTokenRef.current = { gameId: res.input.gameId, token: sess.sessionToken };
+          }
+        });
+      }
+    }
+
+    if (finalOutcome.pointsAwarded > 0) {
+      toast.success(`+${finalOutcome.pointsAwarded} Spiral Points earned!`, { id: 'playzone-pts' });
+    } else if (finalOutcome.capReached) {
       toast('Daily Spiral Points limit reached — keep playing for fun!', { id: 'playzone-cap' });
     }
-    if (res.newlyUnlockedBadges.length > 0) {
-      const badge = PLAYZONE_BADGES.find((b) => b.id === res.newlyUnlockedBadges[0]);
+    if (finalOutcome.newlyUnlockedBadges.length > 0) {
+      const badge = PLAYZONE_BADGES.find((b) => b.id === finalOutcome.newlyUnlockedBadges[0]);
       if (badge) {
         toast.success(`Badge Unlocked: ${badge.icon} ${badge.title}!`, { id: 'playzone-badge' });
       }
@@ -172,9 +259,25 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
         </div>
 
         <div className="flex items-center justify-between gap-2 flex-wrap text-[11px]">
-          <span className={`px-2 py-0.5 rounded-full font-extrabold text-[10px] ${milestone.badgeColor}`}>
-            {milestone.title}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className={`px-2 py-0.5 rounded-full font-extrabold text-[10px] ${milestone.badgeColor}`}>
+              {milestone.title}
+            </span>
+            {cloudSynced ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 text-white text-[10px] font-bold">
+                <Cloud className="w-3 h-3" />
+                Cloud Synced
+              </span>
+            ) : (
+              <Link
+                to="/customer/login"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-white text-[10px] font-bold transition-colors"
+              >
+                <LogIn className="w-3 h-3" />
+                Sign in to save points
+              </Link>
+            )}
+          </div>
           <span className="text-emerald-100 font-semibold tabular-nums">
             Today: {profile.dailyPointsEarned}/{DAILY_SPIRAL_POINTS_CAP} pts
             {nextMilestone ? ` · ${nextMilestone.points - profile.spiralPoints} to ${nextMilestone.title}` : ''}
@@ -246,7 +349,7 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
               }`}
             >
               <Trophy className="w-3.5 h-3.5 text-orange-500" />
-              <span>High Scores</span>
+              <span>Leaderboard</span>
             </button>
           </div>
 
@@ -255,7 +358,7 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
               {/* Daily Challenge Banner */}
               <button
                 type="button"
-                onClick={() => setSelectedGame('food-quiz')}
+                onClick={() => handleSelectGame('food-quiz')}
                 className="w-full p-3 rounded-2xl bg-amber-50 hover:bg-amber-100/70 border border-amber-200 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-2.5">
@@ -288,7 +391,7 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
                   <button
                     key={g.id}
                     type="button"
-                    onClick={() => setSelectedGame(g.id)}
+                    onClick={() => handleSelectGame(g.id)}
                     className="p-3 rounded-2xl bg-white border border-[#E5E7EB] hover:border-[#16A34A] hover:shadow-sm flex items-center gap-3 text-left transition-all cursor-pointer active:scale-[0.99]"
                   >
                     <div className="w-11 h-11 rounded-xl bg-[#F0FDF4] border border-[#DCFCE7] flex items-center justify-center text-2xl shrink-0">
@@ -365,7 +468,51 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
 
           {section === 'scores' && (
             <div className="space-y-3">
+              {/* Restaurant Live Leaderboard */}
+              {tenantId && (
+                <div className="p-3 rounded-2xl bg-white border border-[#E5E7EB] space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-extrabold text-[#111827] uppercase flex items-center gap-1.5">
+                      <Trophy className="w-3.5 h-3.5 text-amber-500" />
+                      {restaurantName || 'Restaurant'} Top Diners
+                    </span>
+                    <span className="text-[10px] font-bold text-[#6B7280]">Live Rank</span>
+                  </div>
+
+                  {loadingLeaderboard ? (
+                    <p className="text-xs text-[#6B7280] py-2">Loading leaderboard...</p>
+                  ) : leaderboard.length === 0 ? (
+                    <p className="text-xs text-[#6B7280] py-2">
+                      Be the first signed-in diner on today's leaderboard!
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {leaderboard.slice(0, 8).map((entry) => (
+                        <div
+                          key={entry.uid}
+                          className={`px-3 py-2 rounded-xl border flex items-center justify-between text-xs ${
+                            entry.isCurrentUser
+                              ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-extrabold'
+                              : 'bg-[#FAF8F5] border-[#E5E7EB] text-[#111827] font-bold'
+                          }`}
+                        >
+                          <span className="truncate pr-2">
+                            #{entry.rank} {entry.displayName} {entry.isCurrentUser ? '(You)' : ''}
+                          </span>
+                          <span className="font-mono font-black text-[#16A34A] shrink-0">
+                            {entry.spiralPoints} pts
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="space-y-2">
+                <span className="text-[10px] font-extrabold text-[#6B7280] uppercase block px-1">
+                  Your Personal Bests
+                </span>
                 {GAME_CATALOG.map((g) => {
                   const best = profile.bestScores[g.id] || 0;
                   return (
@@ -401,7 +548,7 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
 
               <button
                 type="button"
-                onClick={() => setSelectedGame('table-challenge')}
+                onClick={() => handleSelectGame('table-challenge')}
                 className="w-full py-2.5 rounded-xl bg-[#F0FDF4] border border-[#16A34A]/30 text-xs font-extrabold text-[#166534] flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Users className="w-3.5 h-3.5" />

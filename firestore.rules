@@ -1183,7 +1183,7 @@ service cloud.firestore {
             'inventory', 'stockMovements', 'waste', 'purchaseSuggestions',
             'recipes', 'shifts', 'handovers', 'shiftClosingRequests',
             'auditLogs', 'notifications', 'alerts', 'reservations', 'paymentAttempts',
-            'branches', 'menu', 'promotions', 'coupons', 'satisfactionRatings'
+            'branches', 'menu', 'promotions', 'coupons', 'satisfactionRatings', 'playLeaderboard'
           ]) &&
           hasBranchAccess(tenantId, resource != null ? resource.data.get('branchId', '') : '');
         allow create: if !(subcollection in [
@@ -1192,7 +1192,7 @@ service cloud.firestore {
             'menu', 'inventory', 'waste', 'recipes', 'shifts', 'handovers',
             'shiftClosingRequests', 'auditLogs', 'notifications', 'alerts',
             'reservations', 'paymentAttempts', 'purchaseSuggestions',
-            'branches', 'promotions', 'coupons', 'satisfactionRatings'
+            'branches', 'promotions', 'coupons', 'satisfactionRatings', 'playLeaderboard'
           ]) &&
           hasBranchAccess(tenantId, request.resource.data.get('branchId', ''));
         allow update, delete: if !(subcollection in [
@@ -1201,10 +1201,30 @@ service cloud.firestore {
             'menu', 'inventory', 'waste', 'recipes', 'shifts', 'handovers',
             'shiftClosingRequests', 'auditLogs', 'notifications', 'alerts',
             'reservations', 'paymentAttempts', 'purchaseSuggestions',
-            'branches', 'promotions', 'coupons', 'satisfactionRatings'
+            'branches', 'promotions', 'coupons', 'satisfactionRatings', 'playLeaderboard'
           ]) &&
           hasBranchAccess(tenantId, resource.data.get('branchId', ''));
       }
+
+      match /playLeaderboard/{playerUid} {
+        allow read: if isAuth() && (request.auth.uid == playerUid || isTenantStaff(tenantId) || isSuperAdmin());
+        allow write: if false; // Server-authoritative only (/api/playzone)
+      }
+    }
+
+    // Play Zone server-validated profiles, points ledger, and HMAC game sessions
+    match /playProfiles/{uid} {
+      allow read: if isAuth() && (request.auth.uid == uid || isSuperAdmin());
+      allow write: if false; // Server-authoritative only (/api/playzone)
+
+      match /pointsLedger/{roundId} {
+        allow read: if isAuth() && (request.auth.uid == uid || isSuperAdmin());
+        allow write: if false; // Server-authoritative only (/api/playzone)
+      }
+    }
+
+    match /playSessions/{sessionId} {
+      allow read, write: if false; // Backend-only single-use game sessions
     }
   }
 }

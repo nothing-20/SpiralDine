@@ -1291,6 +1291,7 @@ export const CustomerMenu: React.FC = () => {
           </div>
 
           <TablePerksStrip
+            tenantId={tenantId}
             perks={dinerPerks}
             restaurantName={restaurantName}
             tableNumber={tableNumber}
@@ -1409,6 +1410,7 @@ export const CustomerMenu: React.FC = () => {
             Table Lounge &amp; Perks
           </span>
           <TablePerksStrip
+            tenantId={tenantId}
             perks={dinerPerks}
             restaurantName={restaurantName}
             tableNumber={tableNumber}

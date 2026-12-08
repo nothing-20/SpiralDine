@@ -6,6 +6,7 @@ import WifiConnectModal from './WifiConnectModal';
 const PlayZoneModal = React.lazy(() => import('../../../features/playzone/PlayZoneModal'));
 
 interface TablePerksStripProps {
+  tenantId?: string;
   perks: IDinerPerksConfig;
   restaurantName?: string;
   tableNumber?: string;
@@ -18,6 +19,7 @@ interface TablePerksStripProps {
  * Compact table-side perks action strip: Free Wi-Fi, Instagram, and SpiralDine Play Zone.
  */
 export const TablePerksStrip: React.FC<TablePerksStripProps> = ({
+  tenantId,
   perks,
   restaurantName,
   tableNumber,
@@ -91,6 +93,7 @@ export const TablePerksStrip: React.FC<TablePerksStripProps> = ({
           <PlayZoneModal
             isOpen={playZoneOpen}
             onClose={() => setPlayZoneOpen(false)}
+            tenantId={tenantId}
             restaurantName={restaurantName}
             tableNumber={tableNumber}
             enabledGames={perks.enabledGames}
