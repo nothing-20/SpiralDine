@@ -4,7 +4,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { 
   collection, getDocs, getDoc, doc, setDoc, deleteDoc, onSnapshot, query, where, orderBy, addDoc 
 } from 'firebase/firestore';
-import { deleteUser } from 'firebase/auth';
+import { deleteUser, updateProfile } from 'firebase/auth';
 import { db, auth } from '../../../config/firebase';
 import { authService } from '../../../shared/services/authService';
 import Card from '../../../components/ui/Card/Card';
@@ -16,7 +16,7 @@ import {
   ChevronLeft, MapPin, Calendar, Clock, CreditCard, Wallet, 
   ShieldAlert, BookOpen, LogOut, ArrowRight, Star, Plus, Trash2, Navigation,
   ShoppingBag, Utensils, Receipt, HelpCircle, AlertCircle, FileText, Lock,
-  Globe, ShieldCheck, MessageSquare, AlertTriangle, ChevronDown, ChevronUp
+  Globe, ShieldCheck, MessageSquare, AlertTriangle, ChevronDown, ChevronUp, Edit3
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getUserFriendlyError } from '../../../shared/utils/userFriendlyError';
@@ -115,6 +115,23 @@ export const ProfilePage: React.FC = () => {
   // State: Personal Information
   const [displayName, setDisplayName] = useState(user?.displayName || user?.email?.split('@')[0] || 'Customer');
   const [phoneNumber, setPhoneNumber] = useState(user?.phoneNumber || '');
+  const [contactEmail, setContactEmail] = useState(user?.email || '');
+  const [preferredCity, setPreferredCity] = useState(() => {
+    try {
+      const saved = localStorage.getItem('diner_location');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.city) return parsed.city;
+      }
+    } catch {}
+    return 'Hyderabad';
+  });
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [anniversaryDate, setAnniversaryDate] = useState('');
+  const [gender, setGender] = useState('');
+  const [diningBio, setDiningBio] = useState('');
+  const [avatarColor, setAvatarColor] = useState('#16A34A');
+  const [isSavingPersonal, setIsSavingPersonal] = useState(false);
   const [dietaryPrefs, setDietaryPrefs] = useState<string[]>([]);
   const [allergens, setAllergens] = useState<string[]>([]);
   const [preferredCuisines, setPreferredCuisines] = useState<string[]>([]);
@@ -195,6 +212,13 @@ export const ProfilePage: React.FC = () => {
           if (d.displayName) setDisplayName(d.displayName);
           else if (d.fullName) setDisplayName(d.fullName);
           if (d.phoneNumber || d.phone) setPhoneNumber(d.phoneNumber || d.phone);
+          if (d.email || user?.email) setContactEmail(d.email || user?.email || '');
+          if (d.preferredCity) setPreferredCity(d.preferredCity);
+          if (d.dateOfBirth) setDateOfBirth(d.dateOfBirth);
+          if (d.anniversaryDate) setAnniversaryDate(d.anniversaryDate);
+          if (d.gender) setGender(d.gender);
+          if (d.diningBio) setDiningBio(d.diningBio);
+          if (d.avatarColor) setAvatarColor(d.avatarColor);
           if (d.walletBalance !== undefined) setWalletBalance(d.walletBalance);
           if (d.loyaltyPoints !== undefined) setLoyaltyPoints(d.loyaltyPoints);
           if (d.dietaryPrefs) setDietaryPrefs(d.dietaryPrefs);
@@ -410,23 +434,58 @@ export const ProfilePage: React.FC = () => {
     e.preventDefault();
     if (!user?.uid) return;
 
+    const cleanName = displayName.trim();
+    if (!cleanName) {
+      toast.error('Please enter your name.');
+      return;
+    }
+
+    setIsSavingPersonal(true);
     try {
       const nowIso = new Date().toISOString();
+      const cleanEmail = (user?.email || contactEmail || '').trim().toLowerCase();
+      const cleanPhone = phoneNumber.trim();
+      const cleanCity = preferredCity.trim();
       const payload = {
-        displayName,
-        fullName: displayName,
-        phoneNumber,
-        phone: phoneNumber,
+        uid: user.uid,
+        role: user.role || 'customer',
+        displayName: cleanName,
+        fullName: cleanName,
+        phoneNumber: cleanPhone,
+        phone: cleanPhone,
+        ...(cleanEmail ? { email: cleanEmail } : {}),
+        preferredCity: cleanCity,
+        dateOfBirth: dateOfBirth.trim(),
+        anniversaryDate: anniversaryDate.trim(),
+        gender: gender.trim(),
+        diningBio: diningBio.trim(),
+        avatarColor: avatarColor || '#16A34A',
         updatedAt: nowIso
       };
 
       await setDoc(doc(db, 'customers', user.uid), payload, { merge: true });
       await setDoc(doc(db, 'users', user.uid), payload, { merge: true }).catch(() => {});
-      toast.success('Profile updated successfully.');
+
+      if (auth.currentUser) {
+        await updateProfile(auth.currentUser, { displayName: cleanName }).catch(() => {});
+      }
+
+      if (cleanCity) {
+        try {
+          const prevRaw = localStorage.getItem('diner_location');
+          const prevObj = prevRaw ? JSON.parse(prevRaw) : {};
+          localStorage.setItem('diner_location', JSON.stringify({ ...prevObj, city: cleanCity }));
+          window.dispatchEvent(new Event('diner_location_changed'));
+        } catch {}
+      }
+
+      toast.success('Profile updated successfully!');
       handleSectionChange('menu');
     } catch (err: any) {
       console.error(err);
       toast.error('Failed to update profile.');
+    } finally {
+      setIsSavingPersonal(false);
     }
   };
 
@@ -680,10 +739,13 @@ export const ProfilePage: React.FC = () => {
       {activeSection === 'menu' && (
         <div className="space-y-6">
           {/* Profile Quick Summary */}
-          <div className="bg-white border border-[#E5E7EB] p-4 sm:p-6 rounded-3xl flex items-center justify-between gap-3 sm:gap-4 shadow-xs">
+          <div className="bg-white border border-[#E5E7EB] p-4 sm:p-6 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
             <div className="flex items-center space-x-3 sm:space-x-4 min-w-0 flex-1">
-              <div className="w-12 h-12 sm:w-14 sm:h-14 bg-[#16A34A] rounded-2xl flex items-center justify-center text-base sm:text-lg font-extrabold text-white shadow-md shadow-[#16A34A]/20 shrink-0">
-                {displayName.substring(0, 2).toUpperCase()}
+              <div
+                style={{ backgroundColor: avatarColor || '#16A34A' }}
+                className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center text-base sm:text-lg font-extrabold text-white shadow-md shrink-0"
+              >
+                {displayName.trim().substring(0, 2).toUpperCase() || 'SD'}
               </div>
               <div className="space-y-1 min-w-0 flex-1">
                 <h3 className="text-sm sm:text-base font-extrabold text-[#111827] truncate">{displayName}</h3>
@@ -691,13 +753,28 @@ export const ProfilePage: React.FC = () => {
                   <span className="text-[9px] bg-[#FFFFFF] text-[#16A34A] border border-[#E5E7EB] px-2 py-0.5 rounded-full uppercase tracking-wider font-extrabold block shrink-0">
                     Verified Customer
                   </span>
-                  {user?.email && (
-                    <span className="text-[10.5px] sm:text-[11px] text-[#6B7280] font-medium truncate max-w-[150px] xs:max-w-[220px] sm:max-w-none">{user.email}</span>
+                  {(user?.email || contactEmail) && (
+                    <span className="text-[10.5px] sm:text-[11px] text-[#6B7280] font-medium truncate max-w-[180px] sm:max-w-none">{user?.email || contactEmail}</span>
+                  )}
+                  {phoneNumber && (
+                    <span className="text-[10.5px] sm:text-[11px] text-[#6B7280] font-medium">{phoneNumber}</span>
                   )}
                 </div>
+                {(preferredCity || diningBio) && (
+                  <p className="text-[11px] text-[#6B7280] truncate">
+                    {[preferredCity, diningBio].filter(Boolean).join(' · ')}
+                  </p>
+                )}
               </div>
             </div>
-            <Award className="w-7 h-7 sm:w-8 sm:h-8 text-[#16A34A] shrink-0" />
+            <button
+              type="button"
+              onClick={() => handleSectionChange('personal')}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#FAF8F5] hover:bg-[#F0FDF4] border border-[#E5E7EB] hover:border-[#16A34A] text-xs font-extrabold text-[#111827] transition-all cursor-pointer shrink-0"
+            >
+              <Edit3 className="w-3.5 h-3.5 text-[#16A34A]" />
+              <span>Edit Profile</span>
+            </button>
           </div>
 
           {/* Wallet Balance Card Teaser */}
@@ -829,38 +906,162 @@ export const ProfilePage: React.FC = () => {
       {/* SUB-SECTION 1: PERSONAL INFORMATION */}
       {activeSection === 'personal' && (
         <form onSubmit={handleSavePersonalInfo} className="bg-white border border-[#E5E7EB] p-6 rounded-3xl space-y-5 shadow-xs">
-          <div className="space-y-1">
-            <h3 className="text-sm font-extrabold text-[#111827]">Personal Information</h3>
-            <p className="text-[10px] text-[#6B7280]">Update your authoritative customer profile details.</p>
+          <div className="flex items-center justify-between gap-3">
+            <div className="space-y-1">
+              <h3 className="text-sm font-extrabold text-[#111827]">Edit Personal Profile</h3>
+              <p className="text-[10px] text-[#6B7280]">Update your name, contact info, city, special dates, and avatar badge.</p>
+            </div>
+            <div
+              style={{ backgroundColor: avatarColor || '#16A34A' }}
+              className="w-11 h-11 rounded-2xl flex items-center justify-center text-sm font-extrabold text-white shrink-0 shadow-xs"
+            >
+              {displayName.trim().substring(0, 2).toUpperCase() || 'SD'}
+            </div>
           </div>
 
-          <Input 
-            label="Full Name" 
-            value={displayName} 
-            onChange={(e) => setDisplayName(e.target.value)} 
-            required 
-            className="bg-[#FAFAFA] border-[#E5E7EB] text-[#111827]"
-          />
-          <Input 
-            label="Phone Number" 
-            value={phoneNumber} 
-            onChange={(e) => setPhoneNumber(e.target.value)}
-            className="bg-[#FAFAFA] border-[#E5E7EB] text-[#111827]"
-          />
+          <div className="space-y-1.5">
+            <label className="text-[10px] text-[#6B7280] font-extrabold uppercase tracking-wider block">Avatar Color</label>
+            <div className="flex items-center gap-2">
+              {[
+                { hex: '#16A34A', label: 'Emerald' },
+                { hex: '#EA580C', label: 'Warm Orange' },
+                { hex: '#2563EB', label: 'Royal Blue' },
+                { hex: '#7C3AED', label: 'Violet' },
+                { hex: '#DB2777', label: 'Rose' },
+              ].map((c) => (
+                <button
+                  key={c.hex}
+                  type="button"
+                  title={c.label}
+                  onClick={() => setAvatarColor(c.hex)}
+                  style={{ backgroundColor: c.hex }}
+                  className={`w-7 h-7 rounded-full cursor-pointer transition-transform ${
+                    avatarColor === c.hex ? 'ring-2 ring-offset-2 ring-[#111827] scale-110' : 'opacity-80 hover:opacity-100'
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input 
+              label="Full Name *" 
+              value={displayName} 
+              onChange={(e) => setDisplayName(e.target.value)} 
+              placeholder="Your full name"
+              required 
+              className="bg-[#FAFAFA] border-[#E5E7EB] text-[#111827]"
+            />
+            <Input 
+              label="Phone Number" 
+              value={phoneNumber} 
+              onChange={(e) => setPhoneNumber(e.target.value)}
+              placeholder="+91 98765 43210"
+              className="bg-[#FAFAFA] border-[#E5E7EB] text-[#111827]"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="text-[10px] text-[#6B7280] font-extrabold uppercase tracking-wider block mb-1">
+                {user?.email ? 'Registered Email Address' : 'Contact Email Address'}
+              </label>
+              <input 
+                type="email" 
+                value={user?.email || contactEmail} 
+                disabled={Boolean(user?.email)}
+                onChange={(e) => setContactEmail(e.target.value)}
+                placeholder="you@example.com"
+                className={`w-full border border-[#E5E7EB] text-xs p-3 rounded-xl ${
+                  user?.email ? 'bg-[#F5F5F5] text-[#6B7280] cursor-not-allowed' : 'bg-[#FAFAFA] text-[#111827]'
+                }`}
+              />
+              {user?.email && (
+                <span className="text-[9px] text-[#6B7280] mt-1 block">Sign-in email managed via Firebase Auth.</span>
+              )}
+            </div>
+            <Input 
+              label="Home City" 
+              value={preferredCity} 
+              onChange={(e) => setPreferredCity(e.target.value)}
+              placeholder="e.g. Hyderabad"
+              className="bg-[#FAFAFA] border-[#E5E7EB] text-[#111827]"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <Input 
+              label="Birthday (For Offers)" 
+              type="date"
+              value={dateOfBirth} 
+              onChange={(e) => setDateOfBirth(e.target.value)}
+              className="bg-[#FAFAFA] border-[#E5E7EB] text-[#111827]"
+            />
+            <Input 
+              label="Anniversary Date" 
+              type="date"
+              value={anniversaryDate} 
+              onChange={(e) => setAnniversaryDate(e.target.value)}
+              className="bg-[#FAFAFA] border-[#E5E7EB] text-[#111827]"
+            />
+            <div>
+              <label className="text-[10px] text-[#6B7280] font-extrabold uppercase tracking-wider block mb-1">Gender</label>
+              <select
+                value={gender}
+                onChange={(e) => setGender(e.target.value)}
+                className="w-full bg-[#FAFAFA] border border-[#E5E7EB] text-[#111827] text-xs p-3 rounded-xl outline-none"
+              >
+                <option value="">Prefer not to say</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Non-binary">Non-binary</option>
+              </select>
+            </div>
+          </div>
 
           <div>
-            <label className="text-[10px] text-[#6B7280] font-extrabold uppercase tracking-wider block mb-1">Registered Email Address</label>
-            <input 
-              type="email" 
-              value={user?.email || ''} 
-              disabled 
-              className="w-full bg-[#F5F5F5] border border-[#E5E7EB] text-[#6B7280] text-xs p-3 rounded-xl cursor-not-allowed"
+            <label className="text-[10px] text-[#6B7280] font-extrabold uppercase tracking-wider block mb-1">
+              Default Table &amp; Food Note
+            </label>
+            <input
+              type="text"
+              value={diningBio}
+              onChange={(e) => setDiningBio(e.target.value)}
+              placeholder="e.g. Window table preferred · Less spicy"
+              className="w-full bg-[#FAFAFA] border border-[#E5E7EB] text-[#111827] text-xs p-3 rounded-xl outline-none"
             />
-            <span className="text-[9px] text-[#6B7280] mt-1 block">Account authentication email managed via Firebase.</span>
           </div>
 
-          <Button type="submit" className="w-full bg-[#16A34A] hover:bg-[#166534] text-white font-extrabold py-3.5 rounded-xl shadow-md shadow-[#16A34A]/20">
-            Save Profile Changes
+          <div className="grid grid-cols-3 gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => handleSectionChange('dining_prefs')}
+              className="py-2 px-3 rounded-xl bg-[#FAF8F5] border border-[#E5E7EB] hover:border-[#16A34A] text-[11px] font-bold text-[#111827] cursor-pointer"
+            >
+              Diet &amp; Allergens
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSectionChange('addresses')}
+              className="py-2 px-3 rounded-xl bg-[#FAF8F5] border border-[#E5E7EB] hover:border-[#16A34A] text-[11px] font-bold text-[#111827] cursor-pointer"
+            >
+              Addresses
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSectionChange('settings')}
+              className="py-2 px-3 rounded-xl bg-[#FAF8F5] border border-[#E5E7EB] hover:border-[#16A34A] text-[11px] font-bold text-[#111827] cursor-pointer"
+            >
+              Theme &amp; App
+            </button>
+          </div>
+
+          <Button
+            type="submit"
+            disabled={isSavingPersonal}
+            className="w-full bg-[#16A34A] hover:bg-[#166534] text-white font-extrabold py-3.5 rounded-xl shadow-md shadow-[#16A34A]/20"
+          >
+            {isSavingPersonal ? 'Saving Profile...' : 'Save Profile Changes'}
           </Button>
         </form>
       )}

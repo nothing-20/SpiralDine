@@ -660,7 +660,8 @@ export const WaiterMatrix: React.FC = () => {
           const list: any[] = [];
           snap.forEach(docSnap => {
             const data = docSnap.data();
-            if (data.status !== 'Completed' && data.requestType !== 'New Order Placed' && data.type !== 'New Order Placed') {
+            const st = String(data.status || '').toLowerCase();
+            if (st !== 'completed' && st !== 'cancelled' && st !== 'rejected' && st !== 'resolved' && data.requestType !== 'New Order Placed' && data.type !== 'New Order Placed') {
               list.push({ id: docSnap.id, ...data });
             }
           });
@@ -819,15 +820,15 @@ export const WaiterMatrix: React.FC = () => {
     });
 
     waiterRequests.forEach(req => {
-      if (req.status === 'Pending') {
-        const tObj = tables.find(tb => tb.number === req.tableNumber);
-        if (tObj?.assignedWaiterId === user.uid) {
+      if (String(req.status || 'pending').toLowerCase() === 'pending') {
+        const cleanReqTbl = String(req.tableNumber || '').replace(/^TBL-/i, '').trim();
+        const tObj = tables.find(tb => String(tb.number || '').replace(/^TBL-/i, '').trim() === cleanReqTbl);
+        if (!tObj?.assignedWaiterId || tObj.assignedWaiterId === user.uid) {
           const cacheKey = `cc-req-${req.id}`;
           if (!notifiedEventsRef.current.has(cacheKey)) {
             notifiedEventsRef.current.add(cacheKey);
-            toast(`🙋‍♂️ Table ${req.tableNumber} requested ${req.requestType}`, {
-              icon: '🔔',
-              duration: 4000
+            toast(`🔔 Table ${req.tableNumber} requested ${req.requestType || req.type || 'Assistance'}`, {
+              duration: 4500
             });
           }
         }
@@ -1131,27 +1132,30 @@ export const WaiterMatrix: React.FC = () => {
     });
 
     waiterRequests.forEach(req => {
-      const tableObj = tables.find(t => t.number === req.tableNumber);
-      if (tableObj?.assignedWaiterId === user?.uid) {
+      const cleanReqTbl = String(req.tableNumber || '').replace(/^TBL-/i, '').trim();
+      const tableObj = tables.find(t => String(t.number || '').replace(/^TBL-/i, '').trim() === cleanReqTbl);
+      if (!tableObj?.assignedWaiterId || tableObj.assignedWaiterId === user?.uid) {
         const section = tableObj?.section || 'Main Room';
         const notes = tableObj?.tableNotes || '';
+        const reqLabel = String(req.requestType || req.type || 'Assistance');
+        const reqLower = reqLabel.toLowerCase();
 
         let taskType: TTaskType = 'Customer Request';
-        if (req.requestType === 'Water' || req.requestType === 'Need Water') taskType = 'Water';
-        else if (req.requestType === 'Baby Chair') taskType = 'Baby Chair';
-        else if (req.requestType === 'Wheelchair') taskType = 'Wheelchair Assistance';
-        else if (req.requestType === 'Condiments') taskType = 'Condiments';
-        else if (req.requestType === 'Birthday') taskType = 'Birthday Service';
-        else if (req.requestType === 'Special' || req.requestType === 'Special Assistance') taskType = 'Special Assistance';
+        if (reqLower.includes('water')) taskType = 'Water';
+        else if (reqLabel === 'Baby Chair') taskType = 'Baby Chair';
+        else if (reqLabel === 'Wheelchair') taskType = 'Wheelchair Assistance';
+        else if (reqLabel === 'Condiments') taskType = 'Condiments';
+        else if (reqLabel === 'Birthday') taskType = 'Birthday Service';
+        else if (reqLabel === 'Special' || reqLabel === 'Special Assistance') taskType = 'Special Assistance';
 
         list.push({
           id: `req-${req.id}`,
           type: taskType,
           tableNumber: req.tableNumber,
           section,
-          description: `Diner requests assistance: ${req.requestType}`,
+          description: req.description || `Diner requests assistance: ${reqLabel}`,
           createdAt: req.createdAt,
-          status: req.status === 'Accepted' ? 'Accepted' : 'Pending',
+          status: String(req.status || '').toLowerCase() === 'accepted' ? 'Accepted' : 'Pending',
           priority: 'medium',
           targetId: req.id,
           notes,

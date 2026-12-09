@@ -45,6 +45,139 @@ function normalizeTableDocId(rawTable: unknown): string {
   return clean.toUpperCase().startsWith('TBL-') ? clean.toUpperCase() : `TBL-${clean.toUpperCase()}`;
 }
 
+async function resolveCanonicalTenant(
+  firestore: any,
+  rawTenantId: string
+): Promise<{ tenantId: string; tenantData: Record<string, any> }> {
+  const directRest = await firestore.collection('restaurants').doc(rawTenantId).get().catch(() => null);
+  const directTenant = await firestore.collection('tenants').doc(rawTenantId).get().catch(() => null);
+  if (directRest?.exists || directTenant?.exists) {
+    return {
+      tenantId: rawTenantId,
+      tenantData: {
+        ...(directRest?.exists ? directRest.data() : {}),
+        ...(directTenant?.exists ? directTenant.data() : {}),
+      },
+    };
+  }
+
+  for (const colName of ['tenants', 'restaurants']) {
+    const snap = await firestore.collection(colName).where('slug', '==', rawTenantId).limit(1).get().catch(() => null);
+    if (snap && !snap.empty) {
+      const matched = snap.docs[0];
+      return {
+        tenantId: matched.id,
+        tenantData: matched.data() || {},
+      };
+    }
+  }
+
+  return { tenantId: rawTenantId, tenantData: {} };
+}
+
+async function resolveTableAndBranchContext(
+  firestore: any,
+  tenantId: string,
+  tenantData: Record<string, any>,
+  rawTableNumber: string,
+  rawTableId?: unknown,
+  rawBranchId?: unknown
+): Promise<{
+  tableId: string;
+  tableNumber: string;
+  tableName: string;
+  branchId: string;
+}> {
+  const cleanTable = rawTableNumber.replace(/^TBL-/i, '').trim() || 'Bar';
+  const candidateTableId = typeof rawTableId === 'string' && rawTableId.trim() ? rawTableId.trim() : '';
+  const tblCol = firestore.collection('restaurants').doc(tenantId).collection('tables');
+
+  let matchedTable: Record<string, any> | null = null;
+  let matchedTableId = candidateTableId || (cleanTable === 'Bar' ? 'Bar' : `TBL-${cleanTable}`);
+
+  if (candidateTableId) {
+    const snap = await tblCol.doc(candidateTableId).get().catch(() => null);
+    if (snap?.exists) {
+      matchedTable = snap.data() || null;
+      matchedTableId = snap.id;
+    }
+  }
+
+  if (!matchedTable && cleanTable !== 'Bar') {
+    const tblDocId = `TBL-${cleanTable}`;
+    const snapDirect = await tblCol.doc(tblDocId).get().catch(() => null);
+    if (snapDirect?.exists) {
+      matchedTable = snapDirect.data() || null;
+      matchedTableId = snapDirect.id;
+    } else {
+      const qByNum = await tblCol.where('tableNumber', '==', cleanTable).limit(1).get().catch(() => null);
+      if (qByNum && !qByNum.empty) {
+        matchedTable = qByNum.docs[0].data() || null;
+        matchedTableId = qByNum.docs[0].id;
+      } else {
+        const qByNumber = await tblCol.where('number', '==', cleanTable).limit(1).get().catch(() => null);
+        if (qByNumber && !qByNumber.empty) {
+          matchedTable = qByNumber.docs[0].data() || null;
+          matchedTableId = qByNumber.docs[0].id;
+        }
+      }
+    }
+  }
+
+  const finalTableNumber = String(matchedTable?.tableNumber || matchedTable?.number || cleanTable);
+  const finalTableName = String(matchedTable?.tableName || matchedTable?.name || `Table ${finalTableNumber}`);
+
+  const tableBranch = typeof matchedTable?.branchId === 'string' ? matchedTable.branchId.trim() : '';
+  const bodyBranch = typeof rawBranchId === 'string' ? rawBranchId.trim() : '';
+  let resolvedBranch =
+    tableBranch ||
+    (bodyBranch && bodyBranch.toLowerCase() !== 'main' ? bodyBranch : '') ||
+    (typeof tenantData?.defaultBranchId === 'string' ? tenantData.defaultBranchId.trim() : '') ||
+    (typeof tenantData?.branchId === 'string' ? tenantData.branchId.trim() : '');
+
+  if (!resolvedBranch || resolvedBranch.toLowerCase() === 'main') {
+    const branchesSnap = await firestore
+      .collection('restaurants')
+      .doc(tenantId)
+      .collection('branches')
+      .limit(2)
+      .get()
+      .catch(() => null);
+    if (branchesSnap && !branchesSnap.empty && branchesSnap.size === 1) {
+      const bDoc = branchesSnap.docs[0];
+      const bId = String(bDoc.data()?.branchId || bDoc.id || '').trim();
+      if (bId) resolvedBranch = bId;
+    }
+  }
+
+  if (!resolvedBranch) {
+    const empSnap = await firestore
+      .collection('employees')
+      .where('tenantId', '==', tenantId)
+      .where('status', '==', 'active')
+      .limit(10)
+      .get()
+      .catch(() => null);
+    if (empSnap && !empSnap.empty) {
+      const waiterEmp = empSnap.docs.find((d: any) => {
+        const r = String(d.data()?.role || '').toLowerCase();
+        return r === 'waiter' || r === 'captain';
+      }) || empSnap.docs[0];
+      const empBranch = String(waiterEmp?.data()?.branchId || waiterEmp?.data()?.assignedBranchId || '').trim();
+      if (empBranch && empBranch !== '*' && empBranch.toLowerCase() !== 'all') {
+        resolvedBranch = empBranch;
+      }
+    }
+  }
+
+  return {
+    tableId: matchedTableId,
+    tableNumber: finalTableNumber,
+    tableName: finalTableName,
+    branchId: (resolvedBranch || bodyBranch || 'main').slice(0, 48),
+  };
+}
+
 export async function handleCustomerExtrasAction(
   req: VercelRequest,
   res: VercelResponse,
@@ -59,13 +192,14 @@ export async function handleCustomerExtrasAction(
       return;
     }
 
-    const tenantId = validateDocIdOrSend400(res, body.tenantId, 'tenantId');
-    if (!tenantId) return;
+    const rawTenantId = validateDocIdOrSend400(res, body.tenantId, 'tenantId');
+    if (!rawTenantId) return;
+
+    const { tenantId, tenantData } = await resolveCanonicalTenant(firestore, rawTenantId);
 
     const rawType = String(body.type || 'Call Waiter').trim();
     const requestType = ALLOWED_SERVICE_TYPES.has(rawType) ? rawType : 'Call Waiter';
     const rawTable = String(body.tableNumber || 'Bar').trim().slice(0, 20) || 'Bar';
-    const cleanTable = rawTable.replace(/^TBL-/i, '');
 
     let customerId = 'table-guest';
     if (req.headers.authorization) {
@@ -77,21 +211,37 @@ export async function handleCustomerExtrasAction(
       }
     }
 
+    const ctx = await resolveTableAndBranchContext(
+      firestore,
+      tenantId,
+      tenantData,
+      rawTable,
+      body.tableId,
+      body.branchId
+    );
+
     const requestId = `REQ-${Date.now().toString(36).slice(-4).toUpperCase()}${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
     const nowIso = new Date().toISOString();
+    const isBill = requestType.toLowerCase().includes('bill');
 
     const payload = {
       id: requestId,
       requestId,
       tenantId,
-      branchId: typeof body.branchId === 'string' && body.branchId.trim() ? body.branchId.trim().slice(0, 48) : 'main',
+      branchId: ctx.branchId,
       sessionId: typeof body.sessionId === 'string' ? body.sessionId.trim().slice(0, 64) : '',
+      orderId: typeof body.orderId === 'string' && body.orderId.trim() ? body.orderId.trim().slice(0, 64) : null,
       customerId,
-      tableNumber: cleanTable,
-      tableNum: cleanTable,
+      tableId: ctx.tableId,
+      tableNumber: ctx.tableNumber,
+      tableNum: ctx.tableNumber,
+      tableName: ctx.tableName,
       type: requestType,
       requestType,
-      status: 'pending',
+      priority: isBill ? 'high' : 'normal',
+      description: `Customer at Table ${ctx.tableNumber} requested ${requestType}.`,
+      status: 'Pending',
+      acceptedBy: null,
       createdAt: nowIso,
       updatedAt: nowIso,
     };

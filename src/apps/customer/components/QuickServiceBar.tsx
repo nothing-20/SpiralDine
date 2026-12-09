@@ -6,9 +6,11 @@ import { sendQuickServiceRequest } from '../../../features/playzone/customerExtr
 interface QuickServiceBarProps {
   tenantId?: string;
   tableNumber?: string;
+  tableId?: string;
   branchId?: string;
   sessionId?: string;
   compact?: boolean;
+  layout?: 'row' | 'grid';
 }
 
 type ServiceActionType = 'Water Refill' | 'Extra Plates/Cutlery' | 'Clean Table' | 'Call Waiter';
@@ -27,9 +29,11 @@ const QUICK_ACTIONS: Array<{
 export const QuickServiceBar: React.FC<QuickServiceBarProps> = ({
   tenantId,
   tableNumber,
+  tableId,
   branchId,
   sessionId,
   compact = false,
+  layout = 'row',
 }) => {
   const [sendingType, setSendingType] = useState<ServiceActionType | null>(null);
   const [sentAtMap, setSentAtMap] = useState<Partial<Record<ServiceActionType, number>>>({});
@@ -48,6 +52,7 @@ export const QuickServiceBar: React.FC<QuickServiceBarProps> = ({
       await sendQuickServiceRequest({
         tenantId,
         tableNumber: tableNumber || 'Bar',
+        tableId,
         branchId,
         sessionId,
         type,
@@ -61,8 +66,13 @@ export const QuickServiceBar: React.FC<QuickServiceBarProps> = ({
     }
   };
 
+  const containerClass =
+    layout === 'grid'
+      ? 'grid grid-cols-2 gap-2 w-full'
+      : `grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-1.5 ${compact ? '' : 'pt-1'}`;
+
   return (
-    <div className={`flex flex-wrap items-center gap-1.5 ${compact ? '' : 'pt-1'}`}>
+    <div className={containerClass}>
       {QUICK_ACTIONS.map(({ type, label, icon: Icon }) => {
         const isSent = Boolean(sentAtMap[type] && Date.now() - (sentAtMap[type] || 0) < 15000);
         const isBusy = sendingType === type;
@@ -72,18 +82,18 @@ export const QuickServiceBar: React.FC<QuickServiceBarProps> = ({
             type="button"
             disabled={isBusy}
             onClick={() => handleTap(type)}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition-all cursor-pointer active:scale-95 ${
+            className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl border text-[11px] font-bold transition-all cursor-pointer active:scale-95 ${
               isSent
                 ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
                 : 'bg-[#FAF8F5] hover:bg-[#F0FDF4] border-[#E5E7EB] hover:border-[#16A34A]/40 text-[#111827]'
             }`}
           >
             {isSent ? (
-              <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+              <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
             ) : (
-              <Icon className="w-3 h-3 text-[#16A34A] shrink-0" />
+              <Icon className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
             )}
-            <span>{isBusy ? 'Sending...' : isSent ? `${label} Sent` : label}</span>
+            <span className="truncate">{isBusy ? 'Sending...' : isSent ? `${label} Sent` : label}</span>
           </button>
         );
       })}

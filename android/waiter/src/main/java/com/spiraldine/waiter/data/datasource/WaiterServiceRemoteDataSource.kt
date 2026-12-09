@@ -101,7 +101,7 @@ open class WaiterServiceRemoteDataSource(
                     return null
                 }
             }
-            val effectiveBranch = docBranch?.takeIf { it.isNotBlank() } ?: branchId
+            val effectiveBranch = branchId.trim().takeIf { it.isNotBlank() } ?: docBranch?.takeIf { it.isNotBlank() } ?: "main"
 
             val rawItems = (data["items"] as? List<*>) ?: emptyList<Any?>()
             val allItems = mutableListOf<PickupItem>()
@@ -179,7 +179,7 @@ open class WaiterServiceRemoteDataSource(
                     return null
                 }
             }
-            val effectiveBranch = docBranch?.takeIf { it.isNotBlank() } ?: branchId
+            val effectiveBranch = branchId.trim().takeIf { it.isNotBlank() } ?: docBranch?.takeIf { it.isNotBlank() } ?: "main"
             val createdAt = parseAnyTimestampMillis(data["createdAt"])
             val claimedAt = data["claimedAt"]?.let { parseAnyTimestampMillis(it) }
                 ?: data["acceptedAt"]?.let { parseAnyTimestampMillis(it) }
@@ -194,7 +194,7 @@ open class WaiterServiceRemoteDataSource(
                 tableId = (data["tableId"] ?: docId).toString(),
                 tableNumber = normalizeTableNumber(data["tableNumber"] ?: data["table"] ?: data["tableName"]),
                 orderId = null,
-                description = (data["description"] ?: data["message"] ?: data["notes"] ?: "Customer requested assistance").toString(),
+                description = (data["description"] ?: data["message"] ?: data["notes"] ?: reqType.ifBlank { "Customer requested assistance" }).toString(),
                 priority = (data["priority"] ?: "normal").toString(),
                 createdAt = createdAt,
                 readyAt = null,

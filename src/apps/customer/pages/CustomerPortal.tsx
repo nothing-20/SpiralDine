@@ -714,19 +714,18 @@ export const CustomerPortal: React.FC = () => {
               <ChevronRight className="w-4 h-4" />
             </button>
 
-            <div className="pt-2 border-t border-[#E5E7EB] flex flex-col items-center gap-2">
+            <div className="pt-2 border-t border-[#E5E7EB] flex flex-col items-center gap-2.5">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6B7280]">
                 1-Tap Service &amp; Table Lounge
               </span>
-              <div className="flex justify-center">
-                <QuickServiceBar
-                  tenantId={tenantId}
-                  tableNumber={tableNumber || tableId?.replace(/^TBL-/i, '')}
-                  branchId={verifiedBranchId || 'main'}
-                  compact
-                />
-              </div>
-              <div className="flex justify-center">
+              <QuickServiceBar
+                tenantId={tenantId}
+                tableNumber={tableNumber || tableId?.replace(/^TBL-/i, '')}
+                tableId={resolvedTableId}
+                branchId={verifiedBranchId}
+                layout="grid"
+              />
+              <div className="flex justify-center pt-0.5">
                 <TablePerksStrip
                   tenantId={tenantId}
                   perks={dinerPerks}
@@ -804,7 +803,8 @@ export const CustomerPortal: React.FC = () => {
         <QuickServiceBar
           tenantId={tenantId}
           tableNumber={tableNumber || tableId?.replace(/^TBL-/i, '')}
-          branchId={verifiedBranchId || 'main'}
+          tableId={resolvedTableId}
+          branchId={verifiedBranchId}
           compact
         />
       </div>

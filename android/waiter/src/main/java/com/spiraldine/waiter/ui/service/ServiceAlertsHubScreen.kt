@@ -92,19 +92,19 @@ fun ServiceAlertsHubScreen(
 
     // Trigger audio chime and haptic buzz on fresh alert updates
     LaunchedEffect(uiState.allAlerts) {
-        val pickups = uiState.pickupAlerts
-        val pendingAssist = uiState.assistanceAlerts.filter { it.status == AlertStatus.PENDING }
-        if (pickups.isNotEmpty()) {
-            val latest = pickups.first()
-            val orderId = latest.orderId ?: latest.alertId
-            val readyAt = latest.readyAt ?: latest.createdAt
-            if (soundManager?.notifyKitchenPickup(orderId, latest.tableNumber, readyAt) == true) {
+        val pickups = uiState.pickupAlerts.sortedByDescending { it.readyAt ?: it.createdAt }
+        val pendingAssist = uiState.assistanceAlerts
+            .filter { it.status == AlertStatus.PENDING }
+            .sortedByDescending { it.createdAt }
+        for (alert in pickups) {
+            val orderId = alert.orderId ?: alert.alertId
+            val readyAt = alert.readyAt ?: alert.createdAt
+            if (soundManager?.notifyKitchenPickup(orderId, alert.tableNumber, readyAt) == true) {
                 hapticManager?.vibrateKitchenPickup()
             }
         }
-        if (pendingAssist.isNotEmpty()) {
-            val latest = pendingAssist.first()
-            if (soundManager?.notifyAssistanceRequest(latest.alertId, latest.tableNumber, latest.category.name, latest.createdAt) == true) {
+        for (alert in pendingAssist) {
+            if (soundManager?.notifyAssistanceRequest(alert.alertId, alert.tableNumber, alert.category.name, alert.createdAt) == true) {
                 hapticManager?.vibrateAssistanceRequest()
             }
         }

@@ -54,6 +54,7 @@ async function getOptionalAuthHeaders(): Promise<Record<string, string>> {
 export async function sendQuickServiceRequest(params: {
   tenantId: string;
   tableNumber?: string;
+  tableId?: string;
   branchId?: string;
   sessionId?: string;
   type: 'Water Refill' | 'Extra Plates/Cutlery' | 'Clean Table' | 'Call Waiter';

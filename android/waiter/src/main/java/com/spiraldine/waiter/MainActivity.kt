@@ -395,21 +395,19 @@ class MainActivity : ComponentActivity() {
 
                                 // Alert sound and vibration when new kitchen pickup or tableside request arrives
                                 LaunchedEffect(serviceUiState.allAlerts) {
-                                    val pickups = serviceUiState.pickupAlerts
-                                    val pendingAssist = serviceUiState.assistanceAlerts.filter {
-                                        it.status == AlertStatus.PENDING
-                                    }
-                                    if (pickups.isNotEmpty()) {
-                                        val latest = pickups.first()
-                                        val orderId = latest.orderId ?: latest.alertId
-                                        val readyAt = latest.readyAt ?: latest.createdAt
-                                        if (sndManager.notifyKitchenPickup(orderId, latest.tableNumber, readyAt)) {
+                                    val pickups = serviceUiState.pickupAlerts.sortedByDescending { it.readyAt ?: it.createdAt }
+                                    val pendingAssist = serviceUiState.assistanceAlerts
+                                        .filter { it.status == AlertStatus.PENDING }
+                                        .sortedByDescending { it.createdAt }
+                                    for (alert in pickups) {
+                                        val orderId = alert.orderId ?: alert.alertId
+                                        val readyAt = alert.readyAt ?: alert.createdAt
+                                        if (sndManager.notifyKitchenPickup(orderId, alert.tableNumber, readyAt)) {
                                             hptManager.vibrateKitchenPickup()
                                         }
                                     }
-                                    if (pendingAssist.isNotEmpty()) {
-                                        val latest = pendingAssist.first()
-                                        if (sndManager.notifyAssistanceRequest(latest.alertId, latest.tableNumber, latest.category.name, latest.createdAt)) {
+                                    for (alert in pendingAssist) {
+                                        if (sndManager.notifyAssistanceRequest(alert.alertId, alert.tableNumber, alert.category.name, alert.createdAt)) {
                                             hptManager.vibrateAssistanceRequest()
                                         }
                                     }

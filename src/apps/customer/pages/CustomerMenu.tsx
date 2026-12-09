@@ -1348,7 +1348,8 @@ export const CustomerMenu: React.FC = () => {
               <QuickServiceBar
                 tenantId={tenantId}
                 tableNumber={tableNumber}
-                branchId={session?.branchId || 'main'}
+                tableId={session?.tableId || (tableNumber ? `TBL-${tableNumber}` : undefined)}
+                branchId={session?.branchId}
                 sessionId={session?.sessionId}
                 compact
               />
@@ -1503,7 +1504,8 @@ export const CustomerMenu: React.FC = () => {
             <QuickServiceBar
               tenantId={tenantId}
               tableNumber={tableNumber}
-              branchId={session?.branchId || 'main'}
+              tableId={session?.tableId || (tableNumber ? `TBL-${tableNumber}` : undefined)}
+              branchId={session?.branchId}
               sessionId={session?.sessionId}
               compact
             />
