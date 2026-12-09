@@ -158,8 +158,8 @@ export const FoodQuizGame: React.FC<FoodQuizGameProps> = ({ onOutcome }) => {
           </div>
 
           {selectedIdx !== null && (
-            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 flex items-center justify-between gap-3">
-              <p className="text-[11px] text-emerald-900 leading-snug">{currentQuestion.fact}</p>
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center justify-between gap-3">
+              <p className="text-[11px] text-emerald-900 font-medium leading-snug">{currentQuestion.fact}</p>
               <button
                 type="button"
                 onClick={handleNext}

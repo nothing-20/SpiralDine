@@ -285,7 +285,7 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
               Good food. Great games. Happy waiting.
             </h3>
           </div>
-          <div className="text-right shrink-0 bg-white/15 backdrop-blur-xs px-3 py-1.5 rounded-xl border border-white/20">
+          <div className="text-right shrink-0 bg-white/15 no-dark-surface backdrop-blur-sm px-3 py-1.5 rounded-xl border border-white/20">
             <span className="text-[9px] font-bold uppercase block text-emerald-100">Spiral Points</span>
             <span className="text-lg font-black tabular-nums leading-none">{profile.spiralPoints}</span>
           </div>
@@ -297,7 +297,7 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
               {milestone.title}
             </span>
             {cloudSynced ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 text-white text-[10px] font-bold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 no-dark-surface text-white text-[10px] font-bold">
                 <Cloud className="w-3 h-3" />
                 Cloud Synced
               </span>
@@ -305,13 +305,13 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
               <button
                 type="button"
                 onClick={() => window.SpiralDineAndroid?.requestTokenRefresh?.()}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-white text-[10px] font-bold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 no-dark-surface hover:bg-white/30 text-white text-[10px] font-bold transition-colors cursor-pointer"
               >
                 <Cloud className="w-3 h-3" />
                 Sync Account
               </button>
             ) : (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 text-emerald-50 text-[10px] font-bold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 no-dark-surface text-emerald-50 text-[10px] font-bold">
                 <Sparkles className="w-3 h-3" />
                 Guest Mode · Saved on Device
               </span>
