@@ -15,6 +15,7 @@ export const PlayZoneStandalonePage: React.FC = () => {
   const navigate = useNavigate();
   const isEmbedded = searchParams.get('embed') === '1';
   const tableParam = searchParams.get('table') || undefined;
+  const roomParam = searchParams.get('room') || undefined;
 
   const [restaurantName, setRestaurantName] = useState('SpiralDine');
   const [perks, setPerks] = useState<IDinerPerksConfig>(DEFAULT_DINER_PERKS);
@@ -62,6 +63,7 @@ export const PlayZoneStandalonePage: React.FC = () => {
           tenantId={tenantId}
           restaurantName={restaurantName}
           tableNumber={tableParam}
+          initialRoomCode={roomParam}
           enabledGames={perks.enabledGames}
         />
       </main>

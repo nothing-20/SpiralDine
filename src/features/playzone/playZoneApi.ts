@@ -157,3 +157,127 @@ export async function fetchTenantLeaderboard(tenantId: string): Promise<ILeaderb
     return [];
   }
 }
+
+export interface ILiveRoomQuestion {
+  id: string;
+  category: string;
+  question: string;
+  options: string[];
+}
+
+export interface ILiveRoomPlayer {
+  playerId: string;
+  name: string;
+  score: number;
+  answeredCount: number;
+  isHost: boolean;
+}
+
+export interface ILiveTableRoom {
+  roomCode: string;
+  tenantId: string;
+  tableNumber: string;
+  status: 'lobby' | 'active' | 'finished';
+  matchNumber: number;
+  questionCount: number;
+  questions: ILiveRoomQuestion[];
+  players: ILiveRoomPlayer[];
+  startedAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface IRoomJoinResult {
+  room: ILiveTableRoom;
+  playerId: string;
+  seatToken: string;
+}
+
+export async function createTableChallengeRoom(params: {
+  tenantId?: string;
+  tableNumber?: string;
+  playerName: string;
+}): Promise<IRoomJoinResult> {
+  const res = await fetch('/api/playzone?action=create-room', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json?.room) {
+    throw new Error(json?.error || 'Could not create table room.');
+  }
+  return json as IRoomJoinResult;
+}
+
+export async function joinTableChallengeRoom(params: {
+  tenantId?: string;
+  roomCode: string;
+  playerName: string;
+}): Promise<IRoomJoinResult> {
+  const res = await fetch('/api/playzone?action=join-room', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json?.room) {
+    throw new Error(json?.error || 'Could not join table room.');
+  }
+  return json as IRoomJoinResult;
+}
+
+export async function fetchTableChallengeRoomState(
+  roomCode: string,
+  tenantId?: string
+): Promise<ILiveTableRoom | null> {
+  try {
+    const qs = new URLSearchParams({
+      action: 'room-state',
+      room: roomCode.trim().toUpperCase(),
+    });
+    if (tenantId) qs.set('tenant', tenantId);
+    const res = await fetch(`/api/playzone?${qs.toString()}`);
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => null);
+    return json?.room || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function startTableChallengeRoom(seatToken: string): Promise<ILiveTableRoom> {
+  const res = await fetch('/api/playzone?action=start-room', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ seatToken }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json?.room) {
+    throw new Error(json?.error || 'Failed to start match.');
+  }
+  return json.room as ILiveTableRoom;
+}
+
+export async function submitTableChallengeAnswer(params: {
+  seatToken: string;
+  questionIndex: number;
+  selectedIndex: number;
+  elapsedMs: number;
+}): Promise<{
+  isCorrect: boolean;
+  correctIndex: number;
+  fact: string;
+  pointsAdded: number;
+  room: ILiveTableRoom;
+}> {
+  const res = await fetch('/api/playzone?action=submit-room-answer', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json?.room) {
+    throw new Error(json?.error || 'Failed to submit answer.');
+  }
+  return json;
+}

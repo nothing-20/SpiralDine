@@ -1183,7 +1183,7 @@ service cloud.firestore {
             'inventory', 'stockMovements', 'waste', 'purchaseSuggestions',
             'recipes', 'shifts', 'handovers', 'shiftClosingRequests',
             'auditLogs', 'notifications', 'alerts', 'reservations', 'paymentAttempts',
-            'branches', 'menu', 'promotions', 'coupons', 'satisfactionRatings', 'playLeaderboard'
+            'branches', 'menu', 'promotions', 'coupons', 'satisfactionRatings', 'playLeaderboard', 'tableChallenges'
           ]) &&
           hasBranchAccess(tenantId, resource != null ? resource.data.get('branchId', '') : '');
         allow create: if !(subcollection in [
@@ -1192,7 +1192,7 @@ service cloud.firestore {
             'menu', 'inventory', 'waste', 'recipes', 'shifts', 'handovers',
             'shiftClosingRequests', 'auditLogs', 'notifications', 'alerts',
             'reservations', 'paymentAttempts', 'purchaseSuggestions',
-            'branches', 'promotions', 'coupons', 'satisfactionRatings', 'playLeaderboard'
+            'branches', 'promotions', 'coupons', 'satisfactionRatings', 'playLeaderboard', 'tableChallenges'
           ]) &&
           hasBranchAccess(tenantId, request.resource.data.get('branchId', ''));
         allow update, delete: if !(subcollection in [
@@ -1201,13 +1201,18 @@ service cloud.firestore {
             'menu', 'inventory', 'waste', 'recipes', 'shifts', 'handovers',
             'shiftClosingRequests', 'auditLogs', 'notifications', 'alerts',
             'reservations', 'paymentAttempts', 'purchaseSuggestions',
-            'branches', 'promotions', 'coupons', 'satisfactionRatings', 'playLeaderboard'
+            'branches', 'promotions', 'coupons', 'satisfactionRatings', 'playLeaderboard', 'tableChallenges'
           ]) &&
           hasBranchAccess(tenantId, resource.data.get('branchId', ''));
       }
 
       match /playLeaderboard/{playerUid} {
         allow read: if isAuth() && (request.auth.uid == playerUid || isTenantStaff(tenantId) || isSuperAdmin());
+        allow write: if false; // Server-authoritative only (/api/playzone)
+      }
+
+      match /tableChallenges/{roomCode} {
+        allow read: if isAuth();
         allow write: if false; // Server-authoritative only (/api/playzone)
       }
     }
@@ -1225,6 +1230,10 @@ service cloud.firestore {
 
     match /playSessions/{sessionId} {
       allow read, write: if false; // Backend-only single-use game sessions
+    }
+
+    match /playRooms/{roomCode} {
+      allow read, write: if false; // Server-authoritative multiplayer rooms via /api/playzone
     }
   }
 }

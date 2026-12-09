@@ -88,6 +88,7 @@ export interface PlayZoneHubProps {
   tenantId?: string;
   restaurantName?: string;
   tableNumber?: string;
+  initialRoomCode?: string;
   enabledGames?: PlayZoneGameId[];
   activeOrderStatus?: string | null;
   onViewOrder?: () => void;
@@ -97,12 +98,15 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
   tenantId,
   restaurantName,
   tableNumber,
+  initialRoomCode,
   enabledGames,
   activeOrderStatus,
   onViewOrder,
 }) => {
   const [section, setSection] = useState<'games' | 'achievements' | 'scores'>('games');
-  const [selectedGame, setSelectedGame] = useState<PlayZoneGameId | null>(null);
+  const [selectedGame, setSelectedGame] = useState<PlayZoneGameId | null>(
+    initialRoomCode ? 'table-challenge' : null
+  );
   const [profile, setProfile] = useState(() => loadPlayZoneProfile());
   const [cloudSynced, setCloudSynced] = useState(false);
   const [leaderboard, setLeaderboard] = useState<ILeaderboardEntry[]>([]);
@@ -314,7 +318,13 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
             {selectedGame === 'food-quiz' && <FoodQuizGame onOutcome={handleGameOutcome} />}
             {selectedGame === 'food-2048' && <Food2048Game onOutcome={handleGameOutcome} />}
             {selectedGame === 'table-challenge' && (
-              <TableChallengeGame tableNumber={tableNumber} onOutcome={handleGameOutcome} />
+              <TableChallengeGame
+                tenantId={tenantId}
+                tableNumber={tableNumber}
+                initialRoomCode={initialRoomCode}
+                playerNameDefault={auth.currentUser?.displayName || undefined}
+                onOutcome={handleGameOutcome}
+              />
             )}
           </Suspense>
         </div>

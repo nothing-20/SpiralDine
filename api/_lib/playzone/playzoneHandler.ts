@@ -12,6 +12,7 @@ import { enforceRateLimit } from '../rateLimiter.js';
 import { isValidDocId, validateDocIdOrSend400 } from '../docIdValidator.js';
 import { sendInternalErrorResponse } from '../errorResponse.js';
 import { FOOD_QUIZ_BANK, getTodayUtcDateKey } from '../../../src/shared/domain/playzone/quizBank.js';
+import { handleTableChallengeAction, TABLE_CHALLENGE_ACTIONS } from './tableChallengeHandler.js';
 
 export type PlayZoneGameId =
   | 'tic-tac-toe'
@@ -158,6 +159,11 @@ export default async function handlePlayZone(
   const action = typeof req.query.action === 'string' ? req.query.action.trim().toLowerCase() : '';
 
   try {
+    if (TABLE_CHALLENGE_ACTIONS.has(action)) {
+      const body = req.method === 'POST' ? parseJsonBody(req) : {};
+      return await handleTableChallengeAction(req, res, firestore, action, body);
+    }
+
     // 1. GET profile
     if (req.method === 'GET' && action === 'profile') {
       if (!enforceRateLimit(req, res, { keyPrefix: 'playzone_profile', maxRequests: 60, windowMs: 60_000 })) {
