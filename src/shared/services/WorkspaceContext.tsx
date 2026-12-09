@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useAuth } from './AuthContext';
-import { doc, getDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot, collection, query, where, getDocs } from 'firebase/firestore';
 import { auth, db } from '../firebase/config';
 import { signOut } from 'firebase/auth';
 import toast from 'react-hot-toast';
@@ -373,7 +373,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       // Success: Generate Workspace Session
       setWorkspace({
         user: userData,
-        tenant: tenantData,
+        tenant: { id: tenantId, ...tenantData },
         branch: branchData,
         role: userData.role,
         permissions,
@@ -399,6 +399,32 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     fetchAndValidateWorkspace();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid, user?.role, user?.tenantId, user?.status, authStatus, authLoading]);
+
+  // Real-time subscription & tenant plan sync so Super Admin manual overrides apply instantaneously
+  const liveTenantId = workspace?.tenant?.id || user?.tenantId || '';
+  useEffect(() => {
+    if (!liveTenantId || !workspace?.isValid || user?.role === 'super-admin' || user?.role === 'customer') {
+      return;
+    }
+    const unsub = onSnapshot(
+      doc(db, 'tenants', liveTenantId),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data();
+        const subStatus = data.subscriptionStatus || data.stripeSubscriptionStatus || 'active';
+        setWorkspace((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            tenant: { id: snap.id, ...data },
+            subscription: subStatus,
+          };
+        });
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [liveTenantId, workspace?.isValid, user?.role]);
 
   return (
     <WorkspaceContext.Provider 

@@ -14,6 +14,10 @@ import {
 import handleSetup from './_setup.js';
 import { validateDocIdOrSend400 } from '../_lib/docIdValidator.js';
 import { sendInternalErrorResponse } from '../_lib/errorResponse.js';
+import {
+  handleSuperAdminSubscriptionAction,
+  SUPER_ADMIN_SUBSCRIPTION_ACTIONS,
+} from '../_lib/superAdminSubscriptionHandler.js';
 
 const OFFICIAL_SUPPORT_EMAIL = 'support@spiralworld.in';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -233,6 +237,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     req.url?.includes('/super-admin/status')
   ) {
     return handleSetup(req, res);
+  }
+
+  const queryAction = typeof req.query.action === 'string' ? req.query.action.trim() : '';
+  const bodyAction = req.body && typeof (req.body as any).action === 'string' ? String((req.body as any).action).trim() : '';
+  const subAction = queryAction || bodyAction;
+  if (SUPER_ADMIN_SUBSCRIPTION_ACTIONS.has(subAction)) {
+    return handleSuperAdminSubscriptionAction(
+      req,
+      res,
+      adminDb,
+      subAction,
+      req.method === 'POST' && req.body && typeof req.body === 'object' ? (req.body as Record<string, any>) : {}
+    );
   }
 
   if (req.method === 'OPTIONS') {

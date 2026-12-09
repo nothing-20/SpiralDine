@@ -19,7 +19,8 @@ import {
   ShieldAlert,
   MessageSquare,
   ClipboardCheck,
-  Award
+  Award,
+  Crown
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { collection, onSnapshot } from 'firebase/firestore';
@@ -37,6 +38,7 @@ const navItems: INavItem[] = [
   { to: '/super-admin/dashboard', label: 'Overview', icon: LayoutDashboard },
   { to: '/super-admin/applications', label: 'Applications', icon: ClipboardCheck },
   { to: '/super-admin/restaurants', label: 'Restaurants', icon: Building2 },
+  { to: '/super-admin/subscriptions', label: 'Subscriptions', icon: Crown },
   { to: '/super-admin/owners', label: 'Owners', icon: Users },
   { to: '/super-admin/customers', label: 'Customers', icon: Contact2 },
   { to: '/super-admin/special-benefits', label: 'Special Benefits', icon: Award },

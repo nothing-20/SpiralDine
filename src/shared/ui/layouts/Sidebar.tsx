@@ -1,6 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
+import { useWorkspace } from '../../../context/WorkspaceContext';
+import {
+  checkTenantFeatureAccess,
+  resolveTenantSubscription,
+  SubscriptionFeatureKey,
+} from '../../domain/subscription/plans';
 import { featureFlags } from '../../../config/featureFlags';
 import { db } from '../../firebase/config';
 import { SpiralDineLogo } from '../brand/SpiralDineLogo';
@@ -42,7 +48,9 @@ import {
   UtensilsCrossed,
   Star,
   Gift,
-  Layers
+  Layers,
+  Crown,
+  Lock
 } from 'lucide-react';
 
 interface ISidebarLink {
@@ -51,6 +59,7 @@ interface ISidebarLink {
   icon: React.ComponentType<any>;
   badge?: number | string;
   disabled?: boolean;
+  feature?: SubscriptionFeatureKey;
 }
 
 interface SidebarProps {
@@ -59,6 +68,7 @@ interface SidebarProps {
 
 export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
   const { role, user } = useAuth();
+  const { workspace } = useWorkspace();
   const location = useLocation();
   const navigate = useNavigate();
   const tenantId = user?.tenantId;
@@ -194,40 +204,41 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
     if (isOwner || role === 'owner') {
       const ownerLinks: ISidebarLink[] = [
         { to: '/owner/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-        { to: '/owner/menu', label: 'Menu', icon: Menu },
-        { to: '/owner/tables', label: 'Tables', icon: QrCode },
+        { to: '/owner/menu', label: 'Menu', icon: Menu, feature: 'menu_management' },
+        { to: '/owner/tables', label: 'Tables', icon: QrCode, feature: 'table_management' },
         { to: '/owner/staff', label: 'Staff', icon: Users },
-        { to: '/owner/billing', label: 'Billing', icon: DollarSign },
-        { to: '/owner/inventory', label: 'Inventory', icon: ClipboardList },
+        { to: '/owner/billing', label: 'Billing', icon: DollarSign, feature: 'billing_pos' },
+        { to: '/owner/subscription', label: 'Subscription & Plan', icon: Crown, badge: resolveTenantSubscription(workspace?.tenant).planMeta.name },
+        { to: '/owner/inventory', label: 'Inventory', icon: ClipboardList, feature: 'inventory' },
       ];
       
       if (featureFlags.analytics) {
-        ownerLinks.push({ to: '/owner/analytics', label: 'Reports', icon: TrendingUp });
+        ownerLinks.push({ to: '/owner/analytics', label: 'Reports', icon: TrendingUp, feature: 'reports_analytics' });
       }
       if (featureFlags.automation) {
-        ownerLinks.push({ to: '/owner/automation', label: 'Automation', icon: Activity });
+        ownerLinks.push({ to: '/owner/automation', label: 'Automation', icon: Activity, feature: 'automation_intelligence' });
       }
       if (featureFlags.intelligence) {
-        ownerLinks.push({ to: '/owner/intelligence', label: 'Intelligence', icon: Sparkles });
+        ownerLinks.push({ to: '/owner/intelligence', label: 'Intelligence', icon: Sparkles, feature: 'automation_intelligence' });
       }
       if (featureFlags.strategy) {
-        ownerLinks.push({ to: '/owner/strategy', label: 'Strategy', icon: Target });
+        ownerLinks.push({ to: '/owner/strategy', label: 'Strategy', icon: Target, feature: 'automation_intelligence' });
       }
 
       // ── New Owner Sections (Appended while strictly preserving existing order) ──
       ownerLinks.push(
         { to: 'divider-new-owner-sections', label: '', icon: () => null },
-        { to: '/owner/restaurants', label: 'Restaurants', icon: Building2 },
-        { to: '/owner/reservations', label: 'Reservations', icon: CalendarCheck },
-        { to: '/owner/customers', label: 'Customers', icon: Contact2 },
-        { to: '/owner/feedback', label: 'Feedback', icon: MessageSquareQuote },
-        { to: '/owner/reviews', label: 'Reviews', icon: Star },
-        { to: '/owner/promotions', label: 'Offers & Promotions', icon: Gift },
-        { to: '/owner/marketing', label: 'Marketing', icon: Megaphone },
+        { to: '/owner/restaurants', label: 'Restaurants', icon: Building2, feature: 'multi_branch' },
+        { to: '/owner/reservations', label: 'Reservations', icon: CalendarCheck, feature: 'reservations_crm' },
+        { to: '/owner/customers', label: 'Customers', icon: Contact2, feature: 'reservations_crm' },
+        { to: '/owner/feedback', label: 'Feedback', icon: MessageSquareQuote, feature: 'reservations_crm' },
+        { to: '/owner/reviews', label: 'Reviews', icon: Star, feature: 'reservations_crm' },
+        { to: '/owner/promotions', label: 'Offers & Promotions', icon: Gift, feature: 'promotions_marketing' },
+        { to: '/owner/marketing', label: 'Marketing', icon: Megaphone, feature: 'promotions_marketing' },
         { to: '/owner/alerts', label: 'Alerts', icon: Bell, badge: unreadAlertsCount > 0 ? unreadAlertsCount : undefined },
-        { to: '/owner/reports', label: 'Reports', icon: FileSpreadsheet },
-        { to: '/owner/branch-transfers', label: 'Branch Transfers', icon: ArrowLeftRight },
-        { to: '/owner/audit-logs', label: 'Audit Logs', icon: ShieldCheck }
+        { to: '/owner/reports', label: 'Reports', icon: FileSpreadsheet, feature: 'reports_analytics' },
+        { to: '/owner/branch-transfers', label: 'Branch Transfers', icon: ArrowLeftRight, feature: 'multi_branch' },
+        { to: '/owner/audit-logs', label: 'Audit Logs', icon: ShieldCheck, feature: 'audit_logs' }
       );
       
       return ownerLinks;
@@ -439,6 +450,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
                 return <hr key={link.to} className="border-[#1A473C] my-2.5 mx-2" />;
               }
               const IconComponent = link.icon;
+              const isLocked = link.feature
+                ? !checkTenantFeatureAccess(workspace?.tenant, link.feature).allowed
+                : false;
 
               return (
                 <NavLink
@@ -450,7 +464,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
                     group flex items-center justify-between px-3 py-2 rounded-lg text-[13px] font-medium transition-all duration-150
                     ${isActive 
                       ? 'bg-[#C9533B] text-white font-bold shadow-sm' 
-                      : 'text-[#A2B5AF] hover:text-white hover:bg-[#1A473C]'
+                      : isLocked
+                        ? 'text-[#758A83] hover:text-white hover:bg-[#1A473C]/70'
+                        : 'text-[#A2B5AF] hover:text-white hover:bg-[#1A473C]'
                     }
                   `}
                 >
@@ -466,7 +482,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
                         <span className="truncate">{link.label}</span>
                       </div>
 
-                      {link.badge !== undefined && (
+                      {isLocked ? (
+                        <Lock className="w-3.5 h-3.5 text-amber-300/80 shrink-0" />
+                      ) : link.badge !== undefined ? (
                         <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-full transition-all ${
                           isActive 
                             ? 'bg-white/20 text-white' 
@@ -474,7 +492,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
                         }`}>
                           {link.badge}
                         </span>
-                      )}
+                      ) : null}
                     </>
                   )}
                 </NavLink>

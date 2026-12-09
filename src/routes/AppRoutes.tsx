@@ -12,6 +12,7 @@ import AuthLayout from '../components/layout/AuthLayout';
 import CustomerLayout from '../components/layout/CustomerLayout';
 import LandingPage from '../features/landing-page/LandingPage';
 import { PageSkeletonFallback } from '../shared/ui/feedback/PageSkeletonFallback';
+import PlanFeatureGate from '../shared/ui/feedback/PlanFeatureGate';
 
 const DashboardLayout = React.lazy(() => import('../components/layout/DashboardLayout'));
 
@@ -123,6 +124,8 @@ const SuperAdminSetup = React.lazy(() => import('../apps/super-admin/pages/Super
 const SuperAdminOverview = React.lazy(() => import('../apps/super-admin/pages/SuperAdminOverview'));
 const SuperAdminApplications = React.lazy(() => import('../apps/super-admin/pages/SuperAdminApplications'));
 const SuperAdminRestaurants = React.lazy(() => import('../apps/super-admin/pages/SuperAdminRestaurants'));
+const SuperAdminSubscriptions = React.lazy(() => import('../apps/super-admin/pages/SuperAdminSubscriptions'));
+const OwnerSubscriptionPage = React.lazy(() => import('../apps/owner/pages/OwnerSubscriptionPage'));
 const SuperAdminOwners = React.lazy(() => import('../apps/super-admin/pages/SuperAdminOwners'));
 const SuperAdminCustomers = React.lazy(() => import('../apps/super-admin/pages/SuperAdminCustomers'));
 const SuperAdminSpecialBenefits = React.lazy(() => import('../apps/super-admin/pages/SuperAdminSpecialBenefits'));
@@ -395,30 +398,33 @@ export const AppRoutes: React.FC = () => {
                 <Route path="/owner/menu/categories" element={<ResponsiveOwnerMenuCategories />} />
                 <Route path="/owner/categories" element={<ResponsiveOwnerMenuCategories />} />
                 <Route path="/owner/business" element={<ResponsiveOwnerBusiness />} />
-                <Route path="/owner/analytics" element={<ResponsiveOwnerAnalytics />} />
                 <Route path="/owner/tables" element={<ResponsiveOwnerTables />} />
                 <Route path="/owner/staff" element={<ResponsiveOwnerStaff />} />
-                <Route path="/owner/promotions" element={<ResponsiveOwnerPromotions />} />
-                <Route path="/owner/inventory" element={<ResponsiveOwnerInventory />} />
-                <Route path="/owner/inventory/purchase-orders" element={<OwnerInventoryManager />} />
+                <Route path="/owner/promotions" element={<PlanFeatureGate feature="promotions_marketing"><ResponsiveOwnerPromotions /></PlanFeatureGate>} />
+                <Route path="/owner/inventory" element={<PlanFeatureGate feature="inventory"><ResponsiveOwnerInventory /></PlanFeatureGate>} />
+                <Route path="/owner/inventory/purchase-orders" element={<PlanFeatureGate feature="inventory"><OwnerInventoryManager /></PlanFeatureGate>} />
                 <Route path="/owner/billing" element={<ResponsiveOwnerBilling />} />
+                <Route path="/owner/subscription" element={<OwnerSubscriptionPage />} />
+                <Route path="/dashboard/owner/subscription" element={<Navigate to="/owner/subscription" replace />} />
+                <Route path="/owner/mobile/subscription" element={<Navigate to="/owner/subscription" replace />} />
                 <Route path="/owner/more" element={<ResponsiveOwnerMore />} />
                 <Route path="/owner/settings" element={<ResponsiveOwnerSettings />} />
 
                 {/* Additional Desktop Owner Workspaces (Accessible and reflowed on all devices) */}
-                <Route path="/owner/automation" element={<OwnerAutomationCenter />} />
-                <Route path="/owner/strategy" element={<OwnerStrategyCenter />} />
-                <Route path="/owner/intelligence" element={<OwnerIntelligence />} />
-                <Route path="/owner/restaurants" element={<OwnerRestaurants />} />
-                <Route path="/owner/reservations" element={<OwnerReservations />} />
-                <Route path="/owner/customers" element={<OwnerCustomers />} />
-                <Route path="/owner/feedback" element={<OwnerFeedback />} />
-                <Route path="/owner/reviews" element={<OwnerReviews />} />
-                <Route path="/owner/marketing" element={<OwnerMarketing />} />
+                <Route path="/owner/automation" element={<PlanFeatureGate feature="automation_intelligence"><OwnerAutomationCenter /></PlanFeatureGate>} />
+                <Route path="/owner/strategy" element={<PlanFeatureGate feature="automation_intelligence"><OwnerStrategyCenter /></PlanFeatureGate>} />
+                <Route path="/owner/intelligence" element={<PlanFeatureGate feature="automation_intelligence"><OwnerIntelligence /></PlanFeatureGate>} />
+                <Route path="/owner/restaurants" element={<PlanFeatureGate feature="multi_branch"><OwnerRestaurants /></PlanFeatureGate>} />
+                <Route path="/owner/reservations" element={<PlanFeatureGate feature="reservations_crm"><OwnerReservations /></PlanFeatureGate>} />
+                <Route path="/owner/customers" element={<PlanFeatureGate feature="reservations_crm"><OwnerCustomers /></PlanFeatureGate>} />
+                <Route path="/owner/feedback" element={<PlanFeatureGate feature="reservations_crm"><OwnerFeedback /></PlanFeatureGate>} />
+                <Route path="/owner/reviews" element={<PlanFeatureGate feature="reservations_crm"><OwnerReviews /></PlanFeatureGate>} />
+                <Route path="/owner/marketing" element={<PlanFeatureGate feature="promotions_marketing"><OwnerMarketing /></PlanFeatureGate>} />
                 <Route path="/owner/alerts" element={<OwnerAlerts />} />
-                <Route path="/owner/reports" element={<OwnerReports />} />
-                <Route path="/owner/branch-transfers" element={<OwnerBranchTransfers />} />
-                <Route path="/owner/audit-logs" element={<OwnerAuditLogs />} />
+                <Route path="/owner/reports" element={<PlanFeatureGate feature="reports_analytics"><OwnerReports /></PlanFeatureGate>} />
+                <Route path="/owner/analytics" element={<PlanFeatureGate feature="reports_analytics"><ResponsiveOwnerAnalytics /></PlanFeatureGate>} />
+                <Route path="/owner/branch-transfers" element={<PlanFeatureGate feature="multi_branch"><OwnerBranchTransfers /></PlanFeatureGate>} />
+                <Route path="/owner/audit-logs" element={<PlanFeatureGate feature="audit_logs"><OwnerAuditLogs /></PlanFeatureGate>} />
 
                 {/* Legacy /dashboard/owner/* aliases -> redirect to canonical /owner/* */}
                 <Route path="/dashboard/owner" element={<Navigate to="/owner/dashboard" replace />} />
@@ -485,14 +491,14 @@ export const AppRoutes: React.FC = () => {
 
               {/* Kitchen Dashboards */}
               <Route element={<RoleGuard allowedRoles={['owner', 'admin', 'manager', 'kitchen']} />}>
-                <Route path="/dashboard/kitchen" element={<KitchenQueue />} />
-                <Route path="/dashboard/kitchen/inventory" element={<KitchenInventoryPage />} />
-                <Route path="/dashboard/kitchen/menu-control" element={<KitchenMenuControl />} />
-                <Route path="/dashboard/kitchen/order-history" element={<KitchenOrderHistoryPage />} />
-                <Route path="/dashboard/kitchen/item-history" element={<KitchenItemHistoryPage />} />
-                <Route path="/dashboard/kitchen/chef-performance" element={<KitchenChefPerformancePage />} />
-                <Route path="/dashboard/kitchen/timeline" element={<KitchenTimelinePage />} />
-                <Route path="/dashboard/kitchen/settings" element={<KitchenSettingsPage />} />
+                <Route path="/dashboard/kitchen" element={<PlanFeatureGate feature="kitchen_kds"><KitchenQueue /></PlanFeatureGate>} />
+                <Route path="/dashboard/kitchen/inventory" element={<PlanFeatureGate feature="inventory"><KitchenInventoryPage /></PlanFeatureGate>} />
+                <Route path="/dashboard/kitchen/menu-control" element={<PlanFeatureGate feature="kitchen_kds"><KitchenMenuControl /></PlanFeatureGate>} />
+                <Route path="/dashboard/kitchen/order-history" element={<PlanFeatureGate feature="kitchen_kds"><KitchenOrderHistoryPage /></PlanFeatureGate>} />
+                <Route path="/dashboard/kitchen/item-history" element={<PlanFeatureGate feature="kitchen_kds"><KitchenItemHistoryPage /></PlanFeatureGate>} />
+                <Route path="/dashboard/kitchen/chef-performance" element={<PlanFeatureGate feature="kitchen_kds"><KitchenChefPerformancePage /></PlanFeatureGate>} />
+                <Route path="/dashboard/kitchen/timeline" element={<PlanFeatureGate feature="kitchen_kds"><KitchenTimelinePage /></PlanFeatureGate>} />
+                <Route path="/dashboard/kitchen/settings" element={<PlanFeatureGate feature="kitchen_kds"><KitchenSettingsPage /></PlanFeatureGate>} />
               </Route>
 
               {/* Waiter Dashboards */}
@@ -531,6 +537,8 @@ export const AppRoutes: React.FC = () => {
             <Route path="/super-admin/dashboard" element={<SuperAdminOverview />} />
             <Route path="/super-admin/applications" element={<SuperAdminApplications />} />
             <Route path="/super-admin/restaurants" element={<SuperAdminRestaurants />} />
+            <Route path="/super-admin/subscriptions" element={<SuperAdminSubscriptions />} />
+            <Route path="/super_admin/subscriptions" element={<Navigate to="/super-admin/subscriptions" replace />} />
             <Route path="/super-admin/tenants" element={<Navigate to="/super-admin/restaurants" replace />} />
             <Route path="/super-admin/owners" element={<SuperAdminOwners />} />
             <Route path="/super-admin/customers" element={<SuperAdminCustomers />} />

@@ -22,12 +22,15 @@ import {
   Power,
   Sparkles,
   Cpu,
-  Target
+  Target,
+  Crown
 } from 'lucide-react';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../../shared/firebase/config';
 import { useAuth } from '../../../../context/AuthContext';
 import { useRestaurant } from '../../../../context/RestaurantContext';
+import { useWorkspace } from '../../../../context/WorkspaceContext';
+import { resolveTenantSubscription } from '../../../../shared/domain/subscription/plans';
 import MobileOwnerHeader from '../components/MobileOwnerHeader';
 import MobileCard from '../components/MobileCard';
 
@@ -35,7 +38,9 @@ export const MobileMoreMenu: React.FC = () => {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const { activeRestaurant } = useRestaurant();
+  const { workspace } = useWorkspace();
   const tenantId = user?.tenantId;
+  const resolvedSub = resolveTenantSubscription(workspace?.tenant);
 
   const [isOpen, setIsOpen] = useState((activeRestaurant as any)?.isOpen ?? true);
   const [updatingStatus, setUpdatingStatus] = useState(false);
@@ -73,6 +78,27 @@ export const MobileMoreMenu: React.FC = () => {
       <MobileOwnerHeader />
 
       <div className="p-4 space-y-5 pb-24">
+        {/* Subscription Plan Quick Banner */}
+        <MobileCard
+          onClick={() => navigate('/owner/subscription')}
+          className="flex items-center justify-between p-4 border-[#16A34A]/30 cursor-pointer active:scale-[0.99]"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-[#FFF4EE] text-[#FF7518] flex items-center justify-center">
+              <Crown className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-xs font-bold text-[#202124]">
+                Subscription: {resolvedSub.planMeta.name} ({resolvedSub.status.toUpperCase()})
+              </div>
+              <div className="text-[11px] text-[#707070]">
+                {resolvedSub.enabledFeatures.size} dashboards unlocked · Tap to upgrade or inspect
+              </div>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-[#9E9E9E]" />
+        </MobileCard>
+
         {/* Operating Status Card */}
         <MobileCard className="flex items-center justify-between p-4">
           <div className="flex items-center gap-3">

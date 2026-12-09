@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import handleOwnerCustomers from './_owner/customers.js';
 import handleOwnerRegister from './_owner/register.js';
 import handleOwnerRestaurants from './_owner/restaurants.js';
+import handleOwnerSubscription from './_owner/subscription.js';
 
 function resolveOwnerRoute(req: VercelRequest): { route: string; invalid?: string } {
   const queryRoute = typeof req.query.route === 'string' ? req.query.route.trim() : '';
@@ -33,6 +34,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return handleOwnerRegister(req, res);
     case 'restaurants':
       return handleOwnerRestaurants(req, res);
+    case 'subscription':
+      return handleOwnerSubscription(req, res);
     default:
       return res.status(404).json({
         error: 'Unknown Owner API endpoint route.',

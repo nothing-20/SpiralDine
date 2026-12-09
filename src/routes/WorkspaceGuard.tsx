@@ -42,10 +42,15 @@ export const WorkspaceGuard: React.FC = () => {
   if (validationError) {
     if (isOwner && validationError === 'subscription-expired') {
       const currentPath = window.location.pathname;
-      if (currentPath === '/owner/billing' || currentPath === '/dashboard/owner/billing') {
+      if (
+        currentPath === '/owner/billing' ||
+        currentPath === '/dashboard/owner/billing' ||
+        currentPath === '/owner/subscription' ||
+        currentPath === '/dashboard/owner/subscription'
+      ) {
         return <Outlet />;
       }
-      return <Navigate to="/owner/billing" replace />;
+      return <Navigate to="/owner/subscription" replace />;
     }
     return <Navigate to={`/workspace-error?type=${validationError}`} replace />;
   }
