@@ -3,6 +3,42 @@ import { Gamepad2, X } from 'lucide-react';
 import { PlayZoneGameId } from '../../shared/domain/playzone/types';
 import PlayZoneHub from './PlayZoneHub';
 
+class PlayZoneErrorBoundary extends React.Component<
+  { children: React.ReactNode; onReset?: () => void },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode; onReset?: () => void }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="p-6 text-center space-y-3">
+          <p className="text-sm font-extrabold text-[#111827]">Could not load Play Zone right now.</p>
+          <p className="text-xs text-[#6B7280]">Tap retry or refresh your page if a new update was just deployed.</p>
+          <button
+            type="button"
+            onClick={() => {
+              this.setState({ hasError: false });
+              this.props.onReset?.();
+            }}
+            className="px-4 py-2 rounded-xl bg-[#16A34A] text-white text-xs font-extrabold cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 interface PlayZoneModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -28,8 +64,11 @@ export const PlayZoneModal: React.FC<PlayZoneModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[90] bg-black/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="SpiralDine Play Zone"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -58,14 +97,16 @@ export const PlayZoneModal: React.FC<PlayZoneModalProps> = ({
         </div>
 
         <div className="p-4 overflow-y-auto flex-1">
-          <PlayZoneHub
-            tenantId={tenantId}
-            restaurantName={restaurantName}
-            tableNumber={tableNumber}
-            enabledGames={enabledGames}
-            activeOrderStatus={activeOrderStatus}
-            onViewOrder={onViewOrder}
-          />
+          <PlayZoneErrorBoundary>
+            <PlayZoneHub
+              tenantId={tenantId}
+              restaurantName={restaurantName}
+              tableNumber={tableNumber}
+              enabledGames={enabledGames}
+              activeOrderStatus={activeOrderStatus}
+              onViewOrder={onViewOrder}
+            />
+          </PlayZoneErrorBoundary>
         </div>
       </div>
     </div>

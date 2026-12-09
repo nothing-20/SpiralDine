@@ -313,6 +313,7 @@ html.dark [class~="bg-[#F3ECE5]"],
 html.dark [class~="bg-[#F5ECE4]"],
 html.dark [class~="bg-[#EBEBEB]"],
 html.dark [class~="bg-[#E5E7EB]"],
+html.dark [class~="bg-[#F3F4F6]"],
 html.dark [class~="bg-slate-50"],
 html.dark [class~="bg-slate-100"],
 html.dark [class~="bg-slate-200"],
@@ -476,6 +477,7 @@ html.dark [class~="text-[#287A55]"],
 html.dark [class~="text-[#16845B]"],
 html.dark [class~="text-[#2E8B57]"],
 html.dark [class~="text-[#059669]"],
+html.dark [class~="text-emerald-950"],
 html.dark [class~="text-emerald-900"],
 html.dark [class~="text-emerald-800"],
 html.dark [class~="text-emerald-700"],
@@ -505,16 +507,29 @@ html.dark [class~="text-[#C9533B]"] {
 }
 
 html.dark [class~="text-[#9A6200]"],
+html.dark [class~="text-amber-950"],
+html.dark [class~="text-amber-900"],
 html.dark [class~="text-amber-800"],
 html.dark [class~="text-amber-700"],
+html.dark [class~="text-yellow-950"],
+html.dark [class~="text-yellow-900"],
 html.dark [class~="text-yellow-800"],
 html.dark [class~="text-yellow-700"] {
   color: #FCD34D !important;
 }
 
+html.dark [class~="text-orange-950"],
+html.dark [class~="text-orange-900"],
+html.dark [class~="text-orange-800"],
+html.dark [class~="text-orange-700"] {
+  color: #FDBA74 !important;
+}
+
 html.dark [class~="text-[#B92E2E]"],
 html.dark [class~="text-red-700"],
 html.dark [class~="text-red-800"],
+html.dark [class~="text-rose-900"],
+html.dark [class~="text-rose-800"],
 html.dark [class~="text-rose-700"] {
   color: #FCA5A5 !important;
 }

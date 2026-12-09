@@ -1,9 +1,9 @@
-import React, { Suspense, useState } from 'react';
+import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Gamepad2, Instagram, Wifi } from 'lucide-react';
 import { IDinerPerksConfig } from '../../../shared/domain/playzone/types';
 import WifiConnectModal from './WifiConnectModal';
-
-const PlayZoneModal = React.lazy(() => import('../../../features/playzone/PlayZoneModal'));
+import PlayZoneModal from '../../../features/playzone/PlayZoneModal';
 
 interface TablePerksStripProps {
   tenantId?: string;
@@ -77,34 +77,63 @@ export const TablePerksStrip: React.FC<TablePerksStripProps> = ({
         )}
       </div>
 
-      {showWifi && (
-        <WifiConnectModal
-          isOpen={wifiOpen}
-          onClose={() => setWifiOpen(false)}
-          restaurantName={restaurantName}
-          ssid={perks.wifiSsid}
-          password={perks.wifiPassword}
-          security={perks.wifiSecurity}
-        />
-      )}
+      {showWifi &&
+        (typeof document !== 'undefined'
+          ? createPortal(
+              <WifiConnectModal
+                isOpen={wifiOpen}
+                onClose={() => setWifiOpen(false)}
+                restaurantName={restaurantName}
+                ssid={perks.wifiSsid}
+                password={perks.wifiPassword}
+                security={perks.wifiSecurity}
+              />,
+              document.body
+            )
+          : (
+              <WifiConnectModal
+                isOpen={wifiOpen}
+                onClose={() => setWifiOpen(false)}
+                restaurantName={restaurantName}
+                ssid={perks.wifiSsid}
+                password={perks.wifiPassword}
+                security={perks.wifiSecurity}
+              />
+            ))}
 
-      {playZoneOpen && (
-        <Suspense fallback={null}>
-          <PlayZoneModal
-            isOpen={playZoneOpen}
-            onClose={() => setPlayZoneOpen(false)}
-            tenantId={tenantId}
-            restaurantName={restaurantName}
-            tableNumber={tableNumber}
-            enabledGames={perks.enabledGames}
-            activeOrderStatus={activeOrderStatus}
-            onViewOrder={() => {
-              setPlayZoneOpen(false);
-              onViewOrder?.();
-            }}
-          />
-        </Suspense>
-      )}
+      {playZoneOpen &&
+        (typeof document !== 'undefined'
+          ? createPortal(
+              <PlayZoneModal
+                isOpen={playZoneOpen}
+                onClose={() => setPlayZoneOpen(false)}
+                tenantId={tenantId}
+                restaurantName={restaurantName}
+                tableNumber={tableNumber}
+                enabledGames={perks.enabledGames}
+                activeOrderStatus={activeOrderStatus}
+                onViewOrder={() => {
+                  setPlayZoneOpen(false);
+                  onViewOrder?.();
+                }}
+              />,
+              document.body
+            )
+          : (
+              <PlayZoneModal
+                isOpen={playZoneOpen}
+                onClose={() => setPlayZoneOpen(false)}
+                tenantId={tenantId}
+                restaurantName={restaurantName}
+                tableNumber={tableNumber}
+                enabledGames={perks.enabledGames}
+                activeOrderStatus={activeOrderStatus}
+                onViewOrder={() => {
+                  setPlayZoneOpen(false);
+                  onViewOrder?.();
+                }}
+              />
+            ))}
     </>
   );
 };

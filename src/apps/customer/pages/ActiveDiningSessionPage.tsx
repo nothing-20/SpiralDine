@@ -21,6 +21,12 @@ import { useAuth } from '../../../context/AuthContext';
 import CustomerHeader from '../../../shared/ui/navigation/CustomerHeader';
 import LoadingSpinner from '../../../components/ui/LoadingSpinner/LoadingSpinner';
 import Modal from '../../../components/ui/Modal/Modal';
+import TablePerksStrip from '../components/TablePerksStrip';
+import {
+  DEFAULT_DINER_PERKS,
+  IDinerPerksConfig,
+  resolveDinerPerks,
+} from '../../../shared/domain/playzone/types';
 import toast from 'react-hot-toast';
 import { 
   Utensils, 
@@ -70,6 +76,7 @@ export const ActiveDiningSessionPage: React.FC = () => {
   const [activeSession, setActiveSession] = useState<IDiningSession | null>(null);
   const [resolvedTenantId, setResolvedTenantId] = useState<string>(routeTenantId || '');
   const [restaurantName, setRestaurantName] = useState<string>('Restaurant');
+  const [dinerPerks, setDinerPerks] = useState<IDinerPerksConfig>(DEFAULT_DINER_PERKS);
   const [orders, setOrders] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isCallingWaiter, setIsCallingWaiter] = useState<boolean>(false);
@@ -97,12 +104,14 @@ export const ActiveDiningSessionPage: React.FC = () => {
     const fetchInfo = async () => {
       try {
         let snap = await getDoc(doc(db, 'tenants', resolvedTenantId));
-        if (!snap.exists()) {
-          snap = await getDoc(doc(db, 'restaurants', resolvedTenantId));
-        }
-        if (snap.exists()) {
-          const d = snap.data();
-          setRestaurantName(d.restaurantName || d.name || 'Restaurant');
+        let restSnap = await getDoc(doc(db, 'restaurants', resolvedTenantId)).catch(() => null);
+        const merged = {
+          ...(restSnap?.exists() ? restSnap.data() : {}),
+          ...(snap.exists() ? snap.data() : {}),
+        };
+        if (snap.exists() || restSnap?.exists()) {
+          setRestaurantName(merged.restaurantName || merged.name || 'Restaurant');
+          setDinerPerks(resolveDinerPerks(merged));
         }
       } catch (err) {
         console.warn('[ActiveDiningSessionPage] Error loading restaurant details:', err);
@@ -400,6 +409,20 @@ export const ActiveDiningSessionPage: React.FC = () => {
                 {totalPaidAmount > 0 ? `Paid: ${formatPrice(totalPaidAmount)}` : 'Incl. taxes & fees'}
               </span>
             </div>
+          </div>
+
+          <div className="pt-4 mt-4 border-t border-[#E5E7EB] flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold text-[#6B7280] uppercase tracking-wide">
+              Table Lounge &amp; Perks
+            </span>
+            <TablePerksStrip
+              tenantId={resolvedTenantId}
+              perks={dinerPerks}
+              restaurantName={restaurantName}
+              tableNumber={currentTable}
+              activeOrderStatus={orders[0]?.status || null}
+              compact
+            />
           </div>
         </div>
 

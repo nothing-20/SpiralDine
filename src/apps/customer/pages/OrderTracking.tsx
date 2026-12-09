@@ -408,8 +408,9 @@ export const OrderTracking: React.FC = () => {
         // A. Resolve Tenant / Restaurant ID (handling slugs vs document IDs)
         let effectiveTenantId = tenantId;
         let tenantDoc = await getDoc(doc(db, 'tenants', effectiveTenantId));
-        if (!tenantDoc.exists()) {
-          tenantDoc = await getDoc(doc(db, 'restaurants', effectiveTenantId));
+        let restDocSnapshot = await getDoc(doc(db, 'restaurants', effectiveTenantId)).catch(() => null);
+        if (!tenantDoc.exists() && restDocSnapshot?.exists()) {
+          tenantDoc = restDocSnapshot;
         }
 
         // If not found directly, check by slug
@@ -435,8 +436,14 @@ export const OrderTracking: React.FC = () => {
 
         setResolvedTenantId(effectiveTenantId);
 
-        if (tenantDoc.exists()) {
-          const tData = tenantDoc.data();
+        if (tenantDoc.exists() || restDocSnapshot?.exists()) {
+          const restFallback = (restDocSnapshot?.exists() ? restDocSnapshot.data() : {}) as Record<string, any>;
+          const tenantPrimary = (tenantDoc.exists() ? tenantDoc.data() : {}) as Record<string, any>;
+          const tData: Record<string, any> = {
+            ...restFallback,
+            ...tenantPrimary,
+            ...(restFallback?.dinerPerks && !tenantPrimary?.dinerPerks ? { dinerPerks: restFallback.dinerPerks } : {}),
+          };
           setRestaurantData(tData);
           setRestaurantName(tData.restaurantName || tData.name || tData.title || 'Restaurant');
           setRestaurantImage(tData.coverImageUrl || tData.coverImage || tData.bannerImage || tData.logoUrl || tData.logo || '');

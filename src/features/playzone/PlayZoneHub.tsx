@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -7,14 +7,13 @@ import {
   Cloud,
   Flame,
   Gamepad2,
-  LogIn,
   Sparkles,
   Trophy,
   Users,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { Link } from 'react-router-dom';
 import { auth } from '../../shared/firebase/config';
+import { signInAnonymousUser } from '../../shared/firebase/auth';
 import { ALL_PLAYZONE_GAMES, PlayZoneGameId } from '../../shared/domain/playzone/types';
 import {
   DAILY_SPIRAL_POINTS_CAP,
@@ -34,12 +33,11 @@ import {
   startServerGameSession,
   submitPlayScoreToServer,
 } from './playZoneApi';
-
-const TicTacToeGame = React.lazy(() => import('./games/TicTacToeGame'));
-const FoodMemoryGame = React.lazy(() => import('./games/FoodMemoryGame'));
-const FoodQuizGame = React.lazy(() => import('./games/FoodQuizGame'));
-const Food2048Game = React.lazy(() => import('./games/Food2048Game'));
-const TableChallengeGame = React.lazy(() => import('./games/TableChallengeGame'));
+import TicTacToeGame from './games/TicTacToeGame';
+import FoodMemoryGame from './games/FoodMemoryGame';
+import FoodQuizGame from './games/FoodQuizGame';
+import Food2048Game from './games/Food2048Game';
+import TableChallengeGame from './games/TableChallengeGame';
 
 interface GameCatalogItem {
   id: PlayZoneGameId;
@@ -118,7 +116,14 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
 
   useEffect(() => {
     let active = true;
-    const syncProfile = () => {
+    const syncProfile = async () => {
+      if (!hasPlayZoneAuthIdentity() && !isAndroidPlayZoneBridgeActive()) {
+        try {
+          await signInAnonymousUser();
+        } catch {
+          // Guest device mode still saves Spiral Points locally when Anonymous Auth is disabled
+        }
+      }
       fetchServerPlayProfile(tenantId).then((res) => {
         if (!active) return;
         if (res.authenticated && res.profile) {
@@ -306,13 +311,10 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
                 Sync Account
               </button>
             ) : (
-              <Link
-                to="/customer/login"
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-white text-[10px] font-bold transition-colors"
-              >
-                <LogIn className="w-3 h-3" />
-                Sign in to save points
-              </Link>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 text-emerald-50 text-[10px] font-bold">
+                <Sparkles className="w-3 h-3" />
+                Guest Mode · Saved on Device
+              </span>
             )}
           </div>
           <span className="text-emerald-100 font-semibold tabular-nums">
@@ -339,13 +341,7 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
             </span>
           </div>
 
-          <Suspense
-            fallback={
-              <div className="py-12 text-center text-xs font-bold text-[#6B7280]">
-                Loading game...
-              </div>
-            }
-          >
+          <div className="space-y-3">
             {selectedGame === 'tic-tac-toe' && <TicTacToeGame onOutcome={handleGameOutcome} />}
             {selectedGame === 'food-memory' && <FoodMemoryGame onOutcome={handleGameOutcome} />}
             {selectedGame === 'food-quiz' && <FoodQuizGame onOutcome={handleGameOutcome} />}
@@ -359,7 +355,7 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
                 onOutcome={handleGameOutcome}
               />
             )}
-          </Suspense>
+          </div>
         </div>
       ) : (
         <>
