@@ -13,13 +13,16 @@ import { isValidDocId, validateDocIdOrSend400 } from '../docIdValidator.js';
 import { sendInternalErrorResponse } from '../errorResponse.js';
 import { FOOD_QUIZ_BANK, getTodayUtcDateKey } from '../../../src/shared/domain/playzone/quizBank.js';
 import { handleTableChallengeAction, TABLE_CHALLENGE_ACTIONS } from './tableChallengeHandler.js';
+import { CUSTOMER_EXTRAS_ACTIONS, handleCustomerExtrasAction } from './customerExtrasHandler.js';
 
 export type PlayZoneGameId =
   | 'tic-tac-toe'
   | 'food-memory'
   | 'food-quiz'
   | 'food-2048'
-  | 'table-challenge';
+  | 'table-challenge'
+  | 'food-word-search'
+  | 'guess-the-dish';
 
 export type BadgeId = 'first-win' | 'quick-thinker' | 'daily-star';
 
@@ -29,6 +32,8 @@ const ALLOWED_GAMES = new Set<PlayZoneGameId>([
   'food-quiz',
   'food-2048',
   'table-challenge',
+  'food-word-search',
+  'guess-the-dish',
 ]);
 
 const MAX_GAME_SCORE: Record<PlayZoneGameId, number> = {
@@ -37,6 +42,8 @@ const MAX_GAME_SCORE: Record<PlayZoneGameId, number> = {
   'food-quiz': 500,
   'food-2048': 100_000,
   'table-challenge': 500,
+  'food-word-search': 5_000,
+  'guess-the-dish': 500,
 };
 
 const MIN_DURATION_MS: Record<PlayZoneGameId, number> = {
@@ -45,6 +52,8 @@ const MIN_DURATION_MS: Record<PlayZoneGameId, number> = {
   'food-quiz': 2_000,
   'food-2048': 2_000,
   'table-challenge': 1_500,
+  'food-word-search': 2_000,
+  'guess-the-dish': 2_000,
 };
 
 export const DAILY_SPIRAL_POINTS_CAP = 150;
@@ -162,6 +171,11 @@ export default async function handlePlayZone(
     if (TABLE_CHALLENGE_ACTIONS.has(action)) {
       const body = req.method === 'POST' ? parseJsonBody(req) : {};
       return await handleTableChallengeAction(req, res, firestore, action, body);
+    }
+
+    if (CUSTOMER_EXTRAS_ACTIONS.has(action)) {
+      const body = req.method === 'POST' ? parseJsonBody(req) : {};
+      return await handleCustomerExtrasAction(req, res, firestore, action, body, deps?.authDeps);
     }
 
     // 1. GET profile

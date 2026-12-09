@@ -3,7 +3,9 @@ export type PlayZoneGameId =
   | 'food-memory'
   | 'food-quiz'
   | 'food-2048'
-  | 'table-challenge';
+  | 'table-challenge'
+  | 'food-word-search'
+  | 'guess-the-dish';
 
 export interface IDinerPerksConfig {
   wifiEnabled: boolean;
@@ -14,6 +16,11 @@ export interface IDinerPerksConfig {
   instagramUrl: string;
   playZoneEnabled: boolean;
   enabledGames: PlayZoneGameId[];
+  playRewardEnabled?: boolean;
+  playRewardTitle?: string;
+  playRewardMinPoints?: number;
+  playRewardDiscountAmount?: number;
+  playRewardMinOrder?: number;
 }
 
 export const ALL_PLAYZONE_GAMES: PlayZoneGameId[] = [
@@ -22,6 +29,8 @@ export const ALL_PLAYZONE_GAMES: PlayZoneGameId[] = [
   'food-quiz',
   'food-2048',
   'table-challenge',
+  'food-word-search',
+  'guess-the-dish',
 ];
 
 export const DEFAULT_DINER_PERKS: IDinerPerksConfig = {
@@ -33,6 +42,11 @@ export const DEFAULT_DINER_PERKS: IDinerPerksConfig = {
   instagramUrl: '',
   playZoneEnabled: true,
   enabledGames: [...ALL_PLAYZONE_GAMES],
+  playRewardEnabled: false,
+  playRewardTitle: '₹50 Play Zone Reward',
+  playRewardMinPoints: 200,
+  playRewardDiscountAmount: 50,
+  playRewardMinOrder: 299,
 };
 
 /**
@@ -110,6 +124,14 @@ export function resolveDinerPerks(data?: Record<string, any> | null): IDinerPerk
       )
     : [...ALL_PLAYZONE_GAMES];
 
+  const playRewardEnabled = Boolean(rawPerks.playRewardEnabled ?? false);
+  const playRewardMinPoints = Math.max(50, Math.min(5000, Number(rawPerks.playRewardMinPoints) || 200));
+  const playRewardDiscountAmount = Math.max(10, Math.min(1000, Number(rawPerks.playRewardDiscountAmount) || 50));
+  const playRewardMinOrder = Math.max(0, Math.min(10000, Number(rawPerks.playRewardMinOrder) || 299));
+  const playRewardTitle =
+    String(rawPerks.playRewardTitle || `₹${playRewardDiscountAmount} Play Zone Treat`).trim() ||
+    `₹${playRewardDiscountAmount} Play Zone Treat`;
+
   return {
     wifiEnabled,
     wifiSsid,
@@ -119,6 +141,11 @@ export function resolveDinerPerks(data?: Record<string, any> | null): IDinerPerk
     instagramUrl,
     playZoneEnabled,
     enabledGames: enabledGames.length > 0 ? enabledGames : [...ALL_PLAYZONE_GAMES],
+    playRewardEnabled,
+    playRewardTitle,
+    playRewardMinPoints,
+    playRewardDiscountAmount,
+    playRewardMinOrder,
   };
 }
 

@@ -121,6 +121,11 @@ export const OwnerSettings: React.FC = () => {
   const [instagramHandle, setInstagramHandle] = useState('');
   const [playZoneEnabled, setPlayZoneEnabled] = useState(true);
   const [enabledGames, setEnabledGames] = useState<PlayZoneGameId[]>([...ALL_PLAYZONE_GAMES]);
+  const [playRewardEnabled, setPlayRewardEnabled] = useState(false);
+  const [playRewardTitle, setPlayRewardTitle] = useState('Play Zone Perk');
+  const [playRewardMinPoints, setPlayRewardMinPoints] = useState(100);
+  const [playRewardDiscountAmount, setPlayRewardDiscountAmount] = useState(50);
+  const [playRewardMinOrder, setPlayRewardMinOrder] = useState(299);
   const [playLeaderboard, setPlayLeaderboard] = useState<ILeaderboardEntry[]>([]);
 
   useEffect(() => {
@@ -288,6 +293,11 @@ export const OwnerSettings: React.FC = () => {
           setInstagramHandle(resolvedPerks.instagramHandle || resolvedPerks.instagramUrl || '');
           setPlayZoneEnabled(resolvedPerks.playZoneEnabled);
           setEnabledGames(resolvedPerks.enabledGames);
+          setPlayRewardEnabled(Boolean(resolvedPerks.playRewardEnabled));
+          setPlayRewardTitle(resolvedPerks.playRewardTitle || 'Play Zone Perk');
+          setPlayRewardMinPoints(Number(resolvedPerks.playRewardMinPoints) || 100);
+          setPlayRewardDiscountAmount(Number(resolvedPerks.playRewardDiscountAmount) || 50);
+          setPlayRewardMinOrder(Number(resolvedPerks.playRewardMinOrder) || 0);
         } else {
           const detected = detectDefaultCountryAndCurrency();
           const defaultPayload = {
@@ -483,6 +493,11 @@ export const OwnerSettings: React.FC = () => {
             instagramUrl: ig.url,
             playZoneEnabled,
             enabledGames: enabledGames.length > 0 ? enabledGames : [...ALL_PLAYZONE_GAMES],
+            playRewardEnabled,
+            playRewardTitle: playRewardTitle.trim() || 'Play Zone Perk',
+            playRewardMinPoints: Math.max(10, Number(playRewardMinPoints) || 100),
+            playRewardDiscountAmount: Math.max(5, Number(playRewardDiscountAmount) || 50),
+            playRewardMinOrder: Math.max(0, Number(playRewardMinOrder) || 0),
           };
         })(),
         updatedAt: new Date().toISOString()
@@ -1437,6 +1452,8 @@ export const OwnerSettings: React.FC = () => {
                     { id: 'food-memory' as PlayZoneGameId, label: 'Food Memory Match' },
                     { id: 'food-quiz' as PlayZoneGameId, label: 'Food Quiz & Daily' },
                     { id: 'food-2048' as PlayZoneGameId, label: 'Food 2048 Puzzle' },
+                    { id: 'food-word-search' as PlayZoneGameId, label: 'Food Word Search' },
+                    { id: 'guess-the-dish' as PlayZoneGameId, label: 'Guess the Dish (Live Menu)' },
                     { id: 'table-challenge' as PlayZoneGameId, label: 'Table Challenge' },
                   ].map((game) => {
                     const checked = enabledGames.includes(game.id);
@@ -1460,6 +1477,55 @@ export const OwnerSettings: React.FC = () => {
                       </label>
                     );
                   })}
+                </div>
+              )}
+
+              {playZoneEnabled && (
+                <div className="p-4 rounded-xl border border-slate-850 bg-slate-955/40 space-y-3">
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <h5 className="text-xs font-bold text-textPearl">
+                        Opt-In Play Zone Dining Reward (Single-Use Voucher)
+                      </h5>
+                      <p className="text-[11px] text-slate-500">
+                        Award diners a single-use discount voucher when they reach a Spiral Points milestone.
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={playRewardEnabled}
+                      onChange={(e) => setPlayRewardEnabled(e.target.checked)}
+                      className="w-4 h-4 accent-primary cursor-pointer"
+                    />
+                  </div>
+                  {playRewardEnabled && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+                      <Input
+                        label="Reward Title"
+                        value={playRewardTitle}
+                        onChange={(e) => setPlayRewardTitle(e.target.value)}
+                        placeholder="Play Zone ₹50 Off"
+                      />
+                      <Input
+                        label="Points Required"
+                        type="number"
+                        value={String(playRewardMinPoints)}
+                        onChange={(e) => setPlayRewardMinPoints(Number(e.target.value) || 0)}
+                      />
+                      <Input
+                        label="Discount Amount (₹)"
+                        type="number"
+                        value={String(playRewardDiscountAmount)}
+                        onChange={(e) => setPlayRewardDiscountAmount(Number(e.target.value) || 0)}
+                      />
+                      <Input
+                        label="Min Order Subtotal (₹)"
+                        type="number"
+                        value={String(playRewardMinOrder)}
+                        onChange={(e) => setPlayRewardMinOrder(Number(e.target.value) || 0)}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 

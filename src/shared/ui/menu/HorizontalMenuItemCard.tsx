@@ -12,6 +12,8 @@ export interface HorizontalMenuItemCardProps {
   rating?: number | null;
   promoBadge?: string | null;
   prepTime?: number | string | null;
+  dietaryTags?: string[];
+  spiceLevel?: string;
   hasVariantsOrAddons?: boolean;
   formattedPrice: string;
   formattedOriginalPrice?: string | null;
@@ -43,6 +45,8 @@ export const HorizontalMenuItemCard: React.FC<HorizontalMenuItemCardProps> = ({
   rating,
   promoBadge,
   prepTime,
+  dietaryTags,
+  spiceLevel,
   hasVariantsOrAddons = false,
   formattedPrice,
   formattedOriginalPrice,
@@ -147,10 +151,27 @@ export const HorizontalMenuItemCard: React.FC<HorizontalMenuItemCardProps> = ({
             )}
           </div>
 
-          {hasVariantsOrAddons && (
-            <span className={`inline-block text-[9px] font-bold px-1.5 py-0.5 rounded-md w-fit ${customisableClass}`}>
-              Customisable
-            </span>
+          {(hasVariantsOrAddons || (dietaryTags && dietaryTags.length > 0) || spiceLevel) && (
+            <div className="flex flex-wrap items-center gap-1">
+              {hasVariantsOrAddons && (
+                <span className={`inline-block text-[9px] font-bold px-1.5 py-0.5 rounded-md w-fit ${customisableClass}`}>
+                  Customisable
+                </span>
+              )}
+              {spiceLevel && (
+                <span className="inline-block text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-orange-50 text-orange-800 border border-orange-200/80">
+                  {spiceLevel}
+                </span>
+              )}
+              {dietaryTags?.slice(0, 2).map((tag) => (
+                <span
+                  key={tag}
+                  className="inline-block text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
           )}
 
           {description && (

@@ -281,6 +281,28 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
 
+  const handleNativeShare = async () => {
+    const text = buildShareText();
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `${restaurantName} Receipt — ${orderId}`,
+          text,
+          url: verifyInvoiceUrl,
+        });
+        return;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success('Receipt summary copied — ready to paste & share!');
+    } catch {
+      handleShareWhatsApp();
+    }
+  };
+
   const handleShareEmail = () => {
     const subject = `${restaurantName} Receipt — ${orderId}`;
     const body = buildShareText();
@@ -338,12 +360,22 @@ export const CustomerReceiptView: React.FC<CustomerReceiptViewProps> = ({
 
             <button
               type="button"
+              onClick={handleNativeShare}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E5E7EB] hover:border-[#16A34A] text-[#111827] hover:text-[#16A34A] text-xs font-bold rounded-xl transition-all shadow-2xs cursor-pointer"
+              title="Share Receipt"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Share</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handlePrint}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white border border-[#E5E7EB] hover:border-[#16A34A] text-[#111827] hover:text-[#16A34A] text-xs font-bold rounded-xl transition-all shadow-2xs cursor-pointer"
-              title="Print Receipt"
+              title="Save PDF / Print Receipt"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Print Receipt</span>
+              <span>Save PDF / Print</span>
             </button>
 
             {effectiveTenantId && (

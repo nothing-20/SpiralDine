@@ -1346,6 +1346,7 @@ export const OrderTracking: React.FC = () => {
         orderId={orderId || order?.orderId || order?.id || 'ORD-CURRENT'}
         restaurantName={restaurantName}
         restaurantImage={restaurantImage}
+        googleMapsUrl={(restaurantData as any)?.googleMapsUrl || (restaurantData as any)?.mapsUrl || ''}
         orderDate={placedAtFormatted}
         tableNumber={order?.tableNumber}
         customerName={user?.displayName || (order as any)?.customerName || 'Table Guest'}

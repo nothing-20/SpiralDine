@@ -46,6 +46,10 @@ export const MobileSettingsLegal: React.FC = () => {
   const [wifiPassword, setWifiPassword] = useState('');
   const [instagramHandle, setInstagramHandle] = useState('');
   const [playZoneEnabled, setPlayZoneEnabled] = useState(true);
+  const [playRewardEnabled, setPlayRewardEnabled] = useState(false);
+  const [playRewardTitle, setPlayRewardTitle] = useState('Play Zone Perk');
+  const [playRewardMinPoints, setPlayRewardMinPoints] = useState(100);
+  const [playRewardDiscountAmount, setPlayRewardDiscountAmount] = useState(50);
   const [isSavingPerks, setIsSavingPerks] = useState(false);
 
   useEffect(() => {
@@ -61,6 +65,10 @@ export const MobileSettingsLegal: React.FC = () => {
         setWifiPassword(perks.wifiPassword);
         setInstagramHandle(perks.instagramHandle || perks.instagramUrl || '');
         setPlayZoneEnabled(perks.playZoneEnabled);
+        setPlayRewardEnabled(Boolean(perks.playRewardEnabled));
+        setPlayRewardTitle(perks.playRewardTitle || 'Play Zone Perk');
+        setPlayRewardMinPoints(Number(perks.playRewardMinPoints) || 100);
+        setPlayRewardDiscountAmount(Number(perks.playRewardDiscountAmount) || 50);
       })
       .catch(() => {});
     return () => {
@@ -84,6 +92,10 @@ export const MobileSettingsLegal: React.FC = () => {
         instagramUrl: ig.url,
         playZoneEnabled,
         enabledGames: [...ALL_PLAYZONE_GAMES],
+        playRewardEnabled,
+        playRewardTitle: playRewardTitle.trim() || 'Play Zone Perk',
+        playRewardMinPoints: Math.max(10, Number(playRewardMinPoints) || 100),
+        playRewardDiscountAmount: Math.max(5, Number(playRewardDiscountAmount) || 50),
       };
       const updatedAt = new Date().toISOString();
       await updateDoc(doc(db, 'tenants', tid), { dinerPerks, updatedAt });
@@ -270,7 +282,7 @@ export const MobileSettingsLegal: React.FC = () => {
             <label className="flex items-center justify-between py-1 pt-2 border-t border-[#F5F5F5]">
               <span className="flex items-center gap-2 font-bold text-[#202124]">
                 <Gamepad2 className="w-4 h-4 text-emerald-600" />
-                Enable Play Zone (5 Games)
+                Enable Play Zone ({ALL_PLAYZONE_GAMES.length} Games)
               </span>
               <input
                 type="checkbox"
@@ -279,6 +291,45 @@ export const MobileSettingsLegal: React.FC = () => {
                 className="w-4 h-4 accent-[#FF7518]"
               />
             </label>
+
+            {playZoneEnabled && (
+              <div className="p-3 rounded-xl bg-[#F7F7F7] border border-[#EBEBEB] space-y-2">
+                <label className="flex items-center justify-between">
+                  <span className="font-bold text-[#202124]">Enable Milestone Reward Voucher</span>
+                  <input
+                    type="checkbox"
+                    checked={playRewardEnabled}
+                    onChange={(e) => setPlayRewardEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-[#FF7518]"
+                  />
+                </label>
+                {playRewardEnabled && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={playRewardTitle}
+                      onChange={(e) => setPlayRewardTitle(e.target.value)}
+                      placeholder="Perk title"
+                      className="col-span-2 px-2.5 py-1.5 rounded-lg border border-[#EBEBEB] bg-white text-xs text-[#202124]"
+                    />
+                    <input
+                      type="number"
+                      value={playRewardMinPoints}
+                      onChange={(e) => setPlayRewardMinPoints(Number(e.target.value) || 0)}
+                      placeholder="Points (e.g. 100)"
+                      className="px-2.5 py-1.5 rounded-lg border border-[#EBEBEB] bg-white text-xs text-[#202124]"
+                    />
+                    <input
+                      type="number"
+                      value={playRewardDiscountAmount}
+                      onChange={(e) => setPlayRewardDiscountAmount(Number(e.target.value) || 0)}
+                      placeholder="₹ Off (e.g. 50)"
+                      className="px-2.5 py-1.5 rounded-lg border border-[#EBEBEB] bg-white text-xs text-[#202124]"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
 
             <button
               type="button"

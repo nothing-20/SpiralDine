@@ -45,6 +45,7 @@ import FloorPlanCanvas from '../components/floorplan/FloorPlanCanvas';
 import FloorPlanEditorToolbar from '../components/floorplan/FloorPlanEditorToolbar';
 import TableDetailsDrawer from '../components/floorplan/TableDetailsDrawer';
 import PosTableGridView from '../components/floorplan/PosTableGridView';
+import WaitlistDeskSection from '../components/WaitlistDeskSection';
 
 // Lucide Icons
 import { 
@@ -1164,6 +1165,14 @@ export const OwnerTablesManager: React.FC = () => {
           </div>
         ))}
       </div>
+
+      {/* ── ENTRANCE WAITLIST QUEUE DESK ── */}
+      {targetTenant && (
+        <WaitlistDeskSection
+          tenantId={targetTenant}
+          restaurantName={restaurants.find((r) => r.id === targetTenant)?.name}
+        />
+      )}
 
       {/* ── TOOLBAR: View Mode & Filters ── */}
       <div className="p-3.5 rounded-2xl bg-white border border-[#D8DDD6] shadow-2xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">

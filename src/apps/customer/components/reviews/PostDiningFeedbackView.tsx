@@ -15,6 +15,7 @@ interface PostDiningFeedbackViewProps {
   orderId: string;
   restaurantName: string;
   restaurantImage?: string;
+  googleMapsUrl?: string;
   orderDate?: string;
   tableNumber?: string;
   customerName?: string;
@@ -28,6 +29,7 @@ export const PostDiningFeedbackView: React.FC<PostDiningFeedbackViewProps> = ({
   orderId,
   restaurantName,
   restaurantImage,
+  googleMapsUrl,
   orderDate,
   tableNumber,
   customerName,
@@ -100,6 +102,7 @@ export const PostDiningFeedbackView: React.FC<PostDiningFeedbackViewProps> = ({
               orderId={orderId}
               restaurantName={restaurantName}
               restaurantImage={restaurantImage}
+              googleMapsUrl={googleMapsUrl}
               orderDate={orderDate}
               tableNumber={tableNumber}
               customerName={customerName}

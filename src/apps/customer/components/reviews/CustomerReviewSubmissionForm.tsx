@@ -12,7 +12,8 @@ import {
   Receipt, 
   Home, 
   Loader2, 
-  AlertCircle 
+  AlertCircle,
+  ExternalLink
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { 
@@ -30,6 +31,7 @@ interface CustomerReviewSubmissionFormProps {
   orderId: string;
   restaurantName: string;
   restaurantImage?: string;
+  googleMapsUrl?: string;
   orderDate?: string;
   tableNumber?: string;
   customerName?: string;
@@ -43,6 +45,7 @@ export const CustomerReviewSubmissionForm: React.FC<CustomerReviewSubmissionForm
   orderId,
   restaurantName,
   restaurantImage,
+  googleMapsUrl,
   orderDate,
   tableNumber,
   customerName,
@@ -255,6 +258,23 @@ export const CustomerReviewSubmissionForm: React.FC<CustomerReviewSubmissionForm
           </div>
         </div>
 
+        {(submittedReview.starRating || 5) >= 4 && (
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-left space-y-2">
+            <p className="text-xs font-extrabold text-amber-950">
+              Loved dining with {restaurantName}? Share your {submittedReview.starRating || 5}★ review on Google!
+            </p>
+            <a
+              href={googleMapsUrl?.trim() || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(restaurantName)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 w-full py-2.5 px-4 rounded-xl bg-white hover:bg-amber-100/70 border border-amber-300 text-amber-950 text-xs font-extrabold transition-colors"
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-amber-600" />
+              <span>Share on Google Reviews</span>
+            </a>
+          </div>
+        )}
+
         <div className="space-y-2 pt-2">
           <button
             type="button"
@@ -323,6 +343,23 @@ export const CustomerReviewSubmissionForm: React.FC<CustomerReviewSubmissionForm
             <span>{submittedReview.revisitIntention === 'Yes' ? 'Would visit again ✓' : ''}</span>
           </div>
         </div>
+
+        {(submittedReview.starRating || 5) >= 4 && (
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-left space-y-2">
+            <p className="text-xs font-extrabold text-amber-950">
+              Loved dining with {restaurantName}? Share your {submittedReview.starRating || 5}★ review on Google!
+            </p>
+            <a
+              href={googleMapsUrl?.trim() || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(restaurantName)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 w-full py-2.5 px-4 rounded-xl bg-white hover:bg-amber-100/70 border border-amber-300 text-amber-950 text-xs font-extrabold transition-colors"
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-amber-600" />
+              <span>Share on Google Reviews</span>
+            </a>
+          </div>
+        )}
 
         <div className="space-y-2.5 pt-2">
           <button

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Gamepad2, X } from 'lucide-react';
 import { PlayZoneGameId } from '../../shared/domain/playzone/types';
-import PlayZoneHub from './PlayZoneHub';
+import PlayZoneHub, { PlayZoneRewardPerks } from './PlayZoneHub';
 
 class PlayZoneErrorBoundary extends React.Component<
   { children: React.ReactNode; onReset?: () => void },
@@ -46,6 +46,7 @@ interface PlayZoneModalProps {
   restaurantName?: string;
   tableNumber?: string;
   enabledGames?: PlayZoneGameId[];
+  rewardPerks?: PlayZoneRewardPerks;
   activeOrderStatus?: string | null;
   onViewOrder?: () => void;
 }
@@ -57,6 +58,7 @@ export const PlayZoneModal: React.FC<PlayZoneModalProps> = ({
   restaurantName,
   tableNumber,
   enabledGames,
+  rewardPerks,
   activeOrderStatus,
   onViewOrder,
 }) => {
@@ -103,6 +105,7 @@ export const PlayZoneModal: React.FC<PlayZoneModalProps> = ({
               restaurantName={restaurantName}
               tableNumber={tableNumber}
               enabledGames={enabledGames}
+              rewardPerks={rewardPerks}
               activeOrderStatus={activeOrderStatus}
               onViewOrder={onViewOrder}
             />

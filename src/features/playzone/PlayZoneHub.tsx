@@ -3,10 +3,13 @@ import {
   ArrowLeft,
   Award,
   BellRing,
+  Check,
   CheckCircle2,
   Cloud,
+  Copy,
   Flame,
   Gamepad2,
+  Gift,
   Sparkles,
   Trophy,
   Users,
@@ -33,11 +36,17 @@ import {
   startServerGameSession,
   submitPlayScoreToServer,
 } from './playZoneApi';
+import {
+  claimPlayZoneRewardVoucher,
+  IPlayZoneVoucher,
+} from './customerExtrasApi';
 import TicTacToeGame from './games/TicTacToeGame';
 import FoodMemoryGame from './games/FoodMemoryGame';
 import FoodQuizGame from './games/FoodQuizGame';
 import Food2048Game from './games/Food2048Game';
 import TableChallengeGame from './games/TableChallengeGame';
+import FoodWordSearchGame from './games/FoodWordSearchGame';
+import GuessTheDishGame from './games/GuessTheDishGame';
 
 interface GameCatalogItem {
   id: PlayZoneGameId;
@@ -77,6 +86,20 @@ const GAME_CATALOG: GameCatalogItem[] = [
     modeBadge: 'Arcade',
   },
   {
+    id: 'food-word-search',
+    title: 'Food Word Search',
+    subtitle: 'Find hidden dish names in an interactive grid',
+    icon: '🔍',
+    modeBadge: 'Puzzle',
+  },
+  {
+    id: 'guess-the-dish',
+    title: 'Guess the Dish',
+    subtitle: 'Menu photo clues tailored to this restaurant',
+    icon: '🍽️',
+    modeBadge: 'Menu Trivia',
+  },
+  {
     id: 'table-challenge',
     title: 'Table Challenge',
     subtitle: 'Compete at the table with a shared leaderboard',
@@ -85,12 +108,21 @@ const GAME_CATALOG: GameCatalogItem[] = [
   },
 ];
 
+export interface PlayZoneRewardPerks {
+  enabled?: boolean;
+  title?: string;
+  minPoints?: number;
+  discountAmount?: number;
+  minOrder?: number;
+}
+
 export interface PlayZoneHubProps {
   tenantId?: string;
   restaurantName?: string;
   tableNumber?: string;
   initialRoomCode?: string;
   enabledGames?: PlayZoneGameId[];
+  rewardPerks?: PlayZoneRewardPerks;
   activeOrderStatus?: string | null;
   onViewOrder?: () => void;
 }
@@ -101,6 +133,7 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
   tableNumber,
   initialRoomCode,
   enabledGames,
+  rewardPerks,
   activeOrderStatus,
   onViewOrder,
 }) => {
@@ -112,6 +145,9 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
   const [cloudSynced, setCloudSynced] = useState(false);
   const [leaderboard, setLeaderboard] = useState<ILeaderboardEntry[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(false);
+  const [claimingReward, setClaimingReward] = useState(false);
+  const [claimedVoucher, setClaimedVoucher] = useState<IPlayZoneVoucher | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
   const sessionTokenRef = useRef<{ gameId: PlayZoneGameId; token: string } | null>(null);
 
   useEffect(() => {
@@ -324,6 +360,80 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
         </div>
       </div>
 
+      {/* Opt-In Restaurant Play Zone Reward Card */}
+      {rewardPerks?.enabled && tenantId && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Gift className="w-4 h-4 text-amber-600 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-amber-950 truncate">
+                  {rewardPerks.title || 'Play Zone Dining Perk'}
+                </p>
+                <p className="text-[11px] text-amber-800">
+                  {`Unlock at ${rewardPerks.minPoints ?? 100} pts · Save ₹${rewardPerks.discountAmount ?? 50}${
+                    (rewardPerks.minOrder ?? 0) > 0 ? ` on orders ≥ ₹${rewardPerks.minOrder}` : ''
+                  }`}
+                </p>
+              </div>
+            </div>
+            {!claimedVoucher && (
+              <button
+                type="button"
+                disabled={claimingReward || profile.spiralPoints < (rewardPerks.minPoints ?? 100)}
+                onClick={async () => {
+                  setClaimingReward(true);
+                  try {
+                    const res = await claimPlayZoneRewardVoucher(tenantId);
+                    setClaimedVoucher(res.voucher);
+                    toast.success(`Voucher ${res.voucher.code} unlocked! Apply it at checkout.`);
+                  } catch (err: any) {
+                    toast.error(err?.message || 'Unable to claim reward right now.');
+                  } finally {
+                    setClaimingReward(false);
+                  }
+                }}
+                className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold shrink-0 transition-colors cursor-pointer ${
+                  profile.spiralPoints >= (rewardPerks.minPoints ?? 100)
+                    ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                    : 'bg-amber-100 text-amber-700 cursor-not-allowed'
+                }`}
+              >
+                {claimingReward
+                  ? 'Claiming...'
+                  : profile.spiralPoints >= (rewardPerks.minPoints ?? 100)
+                  ? 'Claim Perk'
+                  : `${Math.max(0, (rewardPerks.minPoints ?? 100) - profile.spiralPoints)} pts left`}
+              </button>
+            )}
+          </div>
+
+          {claimedVoucher && (
+            <div className="bg-white border border-amber-300 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold uppercase text-amber-800 block">
+                  Apply at Checkout · Single-Use
+                </span>
+                <span className="font-mono text-xs font-black text-[#111827]">{claimedVoucher.code}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(claimedVoucher.code).catch(() => {});
+                  setCopiedCode(true);
+                  toast.success(`Copied ${claimedVoucher.code}`);
+                  setTimeout(() => setCopiedCode(false), 2000);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#16A34A] text-white text-[11px] font-extrabold cursor-pointer shrink-0"
+              >
+                {copiedCode ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                <span>{copiedCode ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Navigation */}
       {selectedGame ? (
         <div className="space-y-3">
@@ -346,6 +456,10 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
             {selectedGame === 'food-memory' && <FoodMemoryGame onOutcome={handleGameOutcome} />}
             {selectedGame === 'food-quiz' && <FoodQuizGame onOutcome={handleGameOutcome} />}
             {selectedGame === 'food-2048' && <Food2048Game onOutcome={handleGameOutcome} />}
+            {selectedGame === 'food-word-search' && <FoodWordSearchGame onOutcome={handleGameOutcome} />}
+            {selectedGame === 'guess-the-dish' && (
+              <GuessTheDishGame tenantId={tenantId} onOutcome={handleGameOutcome} />
+            )}
             {selectedGame === 'table-challenge' && (
               <TableChallengeGame
                 tenantId={tenantId}

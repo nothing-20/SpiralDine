@@ -40,9 +40,24 @@ import CustomerHeader from '../../../shared/ui/navigation/CustomerHeader';
 import HorizontalMenuItemCard from '../../../shared/ui/menu/HorizontalMenuItemCard';
 import EditableQuantityStepper from '../../../shared/ui/menu/EditableQuantityStepper';
 import TablePerksStrip from '../components/TablePerksStrip';
+import QuickServiceBar from '../components/QuickServiceBar';
+import GroupTableCartDrawer from '../components/GroupTableCartDrawer';
+import CheckoutExtrasPanel, {
+  IAppliedVoucherState,
+  SpecialOccasionType,
+} from '../components/CheckoutExtrasPanel';
+import {
+  QUICK_TAG_FILTERS,
+  QuickTagFilter,
+  computeSmartPairings,
+  deriveDietaryBadges,
+  matchesQuickDietaryFilter,
+  readUsualItemCounts,
+  selectOrderUsuals,
+} from '../utils/menuDiscoveryHelpers';
 import { DEFAULT_DINER_PERKS, IDinerPerksConfig, resolveDinerPerks } from '../../../shared/domain/playzone/types';
 
-// Icons
+  // Icons
 import {
   Search,
   ShoppingBag,
@@ -69,7 +84,8 @@ import {
   Receipt,
   Tag,
   Gift,
-  Award
+  Award,
+  Users
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { IPromotion } from '../../../shared/domain/promotions/types';
@@ -143,6 +159,7 @@ export const CustomerMenu: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [dietaryFilter, setDietaryFilter] = useState<'all' | 'veg' | 'non-veg'>('all');
+  const [quickTagFilter, setQuickTagFilter] = useState<QuickTagFilter | 'all'>('all');
   const [sortBy, setSortBy] = useState<'recommended' | 'price-asc' | 'price-desc' | 'rating'>('recommended');
 
   // Active Orders in this Session
@@ -161,8 +178,12 @@ export const CustomerMenu: React.FC = () => {
   const [itemQuantity, setItemQuantity] = useState<number>(1);
   const [specialItemNotes, setSpecialItemNotes] = useState<string>('');
 
-  // Cart Drawer / Modal for Mobile
+  // Cart Drawer / Modal for Mobile & Extras
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
+  const [isGroupCartOpen, setIsGroupCartOpen] = useState(false);
+  const [specialOccasion, setSpecialOccasion] = useState<SpecialOccasionType>('');
+  const [appliedVoucher, setAppliedVoucher] = useState<IAppliedVoucherState | null>(null);
+  const [usualHistoryCounts, setUsualHistoryCounts] = useState<Record<string, number>>(() => readUsualItemCounts(tenantId));
 
   // Order Placement States
   const [customerName, setCustomerName] = useState('');
@@ -639,6 +660,11 @@ export const CustomerMenu: React.FC = () => {
       result = result.filter(item => !(item.isVeg || item.veg || item.vegetarian));
     }
 
+    // Filter by Quick Spice & Allergen preference
+    if (quickTagFilter !== 'all') {
+      result = result.filter(item => matchesQuickDietaryFilter(item, quickTagFilter));
+    }
+
     // Filter by Search Query
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
@@ -667,7 +693,17 @@ export const CustomerMenu: React.FC = () => {
     });
 
     return result;
-  }, [menuItems, activeCategory, dietaryFilter, searchQuery, sortBy]);
+  }, [menuItems, activeCategory, dietaryFilter, quickTagFilter, searchQuery, sortBy]);
+
+  const usualItems = useMemo(
+    () => selectOrderUsuals(menuItems, usualHistoryCounts, 3),
+    [menuItems, usualHistoryCounts]
+  );
+
+  const smartPairings = useMemo(
+    () => computeSmartPairings(menuItems, new Set(cartItems.map(ci => ci.itemId)), 3),
+    [menuItems, cartItems]
+  );
 
   // Group items by category for structured sections
   const categorizedMenu = useMemo(() => {
@@ -868,7 +904,11 @@ export const CustomerMenu: React.FC = () => {
   const effectiveSpecialDiscount = (specialBenefit?.maxDiscountPerOrder && specialBenefit.maxDiscountPerOrder > 0)
     ? Math.min(specialBenefitDiscount, specialBenefit.maxDiscountPerOrder)
     : specialBenefitDiscount;
-  const netCartSubtotal = Math.max(0, cartSubtotal - effectiveSpecialDiscount);
+  const voucherDiscount = appliedVoucher && (appliedVoucher.minOrderSubtotal <= 0 || cartSubtotal >= appliedVoucher.minOrderSubtotal)
+    ? Math.min(appliedVoucher.discountValue, Math.max(0, cartSubtotal - effectiveSpecialDiscount))
+    : 0;
+  const totalDiscount = effectiveSpecialDiscount + voucherDiscount;
+  const netCartSubtotal = Math.max(0, cartSubtotal - totalDiscount);
   const gstCharge = Math.round(netCartSubtotal * 0.05);
   const serviceCharge = Math.round(netCartSubtotal * 0.05);
   const totalCartCost = netCartSubtotal + gstCharge + serviceCharge;
@@ -980,6 +1020,10 @@ export const CustomerMenu: React.FC = () => {
         currentSession.primaryOrderId ||
         orderId;
 
+      const occasionNote = specialOccasion
+        ? `[OCCASION: ${specialOccasion.toUpperCase()}]${orderInstructions.trim() ? ` ${orderInstructions.trim()}` : ''}`
+        : orderInstructions.trim();
+
       const validatedResult = await orderService.createValidatedOrder({
         tenantId,
         tableNumber: cleanTableNum,
@@ -996,7 +1040,8 @@ export const CustomerMenu: React.FC = () => {
         email: user?.email || undefined,
         orderType: 'dine_in',
         orderSource: currentSession?.orderSource || (searchParams.get('source') === 'qr' ? 'qr' : 'app'),
-        specialInstructions: orderInstructions.trim(),
+        specialInstructions: occasionNote,
+        couponCode: appliedVoucher?.code || undefined,
         orderId,
         items: cartItems.map(item => ({
           itemId: item.itemId,
@@ -1059,11 +1104,17 @@ export const CustomerMenu: React.FC = () => {
             discount: authoritativeDiscount,
             status: orderPayload?.status || 'NEW',
             itemsCount: cartItems.length,
+            items: cartItems.map(ci => ({
+              itemId: ci.itemId,
+              name: ci.name,
+              count: ci.count,
+            })),
             createdAt: orderPayload?.createdAt || new Date().toISOString()
           },
           ...existingRecent.filter((o: any) => o.orderId !== currentSession.primaryOrderId && o.orderId !== orderId)
         ].slice(0, 20);
         localStorage.setItem('restaurantos_customer_orders', JSON.stringify(updatedRecent));
+        setUsualHistoryCounts(readUsualItemCounts(tenantId));
         window.dispatchEvent(new Event('storage'));
       } catch (storageErr) {
         console.warn('[CustomerMenu] Failed to update local recent orders index:', storageErr);
@@ -1080,6 +1131,8 @@ export const CustomerMenu: React.FC = () => {
       setPlacedOrderId(orderId);
       orderPlacedRef.current = true;
       setIsMobileCartOpen(false);
+      setAppliedVoucher(null);
+      setSpecialOccasion('');
       clearCart();
       toast.success('Order successfully sent to kitchen!');
 
@@ -1290,20 +1343,41 @@ export const CustomerMenu: React.FC = () => {
             </button>
           </div>
 
-          <TablePerksStrip
-            tenantId={tenantId}
-            perks={dinerPerks}
-            restaurantName={restaurantName}
-            tableNumber={tableNumber}
-            activeOrderStatus={activeOrders[0]?.status || null}
-            onViewOrder={() => {
-              const targetOrderId = (activeOrders[0] as any)?.orderId || activeOrders[0]?.id;
-              if (tenantId && targetOrderId) {
-                navigate(`/customer/restaurant/${tenantId}/order/${targetOrderId}`);
-              }
-            }}
-            compact
-          />
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <QuickServiceBar
+                tenantId={tenantId}
+                tableNumber={tableNumber}
+                branchId={session?.branchId || 'main'}
+                sessionId={session?.sessionId}
+                compact
+              />
+              {tableNumber && (
+                <button
+                  type="button"
+                  onClick={() => setIsGroupCartOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-[#16A34A]/30 bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[#166534] text-[11px] font-extrabold transition-colors cursor-pointer"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Group Cart</span>
+                </button>
+              )}
+            </div>
+            <TablePerksStrip
+              tenantId={tenantId}
+              perks={dinerPerks}
+              restaurantName={restaurantName}
+              tableNumber={tableNumber}
+              activeOrderStatus={activeOrders[0]?.status || null}
+              onViewOrder={() => {
+                const targetOrderId = (activeOrders[0] as any)?.orderId || activeOrders[0]?.id;
+                if (tenantId && targetOrderId) {
+                  navigate(`/customer/restaurant/${tenantId}/order/${targetOrderId}`);
+                }
+              }}
+              compact
+            />
+          </div>
         </div>
 
         {/* 2.b. Desktop Restaurant Hero / Identity Section (Preserved) */}
@@ -1404,25 +1478,46 @@ export const CustomerMenu: React.FC = () => {
           </div>
         </div>
 
-        {/* Desktop Table Perks Strip (Wi-Fi, Instagram, Play Zone) */}
-        <div className="hidden md:flex items-center justify-between bg-white border border-[#E5E7EB] rounded-2xl px-4 py-2.5 shadow-xs">
-          <span className="text-xs font-extrabold text-[#111827]">
-            Table Lounge &amp; Perks
-          </span>
-          <TablePerksStrip
-            tenantId={tenantId}
-            perks={dinerPerks}
-            restaurantName={restaurantName}
-            tableNumber={tableNumber}
-            activeOrderStatus={activeOrders[0]?.status || null}
-            onViewOrder={() => {
-              const targetOrderId = (activeOrders[0] as any)?.orderId || activeOrders[0]?.id;
-              if (tenantId && targetOrderId) {
-                navigate(`/customer/restaurant/${tenantId}/order/${targetOrderId}`);
-              }
-            }}
-            compact
-          />
+        {/* Desktop Table Perks Strip (Wi-Fi, Instagram, Play Zone) + Quick Service & Group Cart */}
+        <div className="hidden md:flex flex-col gap-2 bg-white border border-[#E5E7EB] rounded-2xl px-4 py-2.5 shadow-xs">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs font-extrabold text-[#111827]">
+              Table Lounge &amp; Perks
+            </span>
+            <TablePerksStrip
+              tenantId={tenantId}
+              perks={dinerPerks}
+              restaurantName={restaurantName}
+              tableNumber={tableNumber}
+              activeOrderStatus={activeOrders[0]?.status || null}
+              onViewOrder={() => {
+                const targetOrderId = (activeOrders[0] as any)?.orderId || activeOrders[0]?.id;
+                if (tenantId && targetOrderId) {
+                  navigate(`/customer/restaurant/${tenantId}/order/${targetOrderId}`);
+                }
+              }}
+              compact
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F0FDF4]">
+            <QuickServiceBar
+              tenantId={tenantId}
+              tableNumber={tableNumber}
+              branchId={session?.branchId || 'main'}
+              sessionId={session?.sessionId}
+              compact
+            />
+            {tableNumber && (
+              <button
+                type="button"
+                onClick={() => setIsGroupCartOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border border-[#16A34A]/30 bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[#166534] text-[11px] font-extrabold transition-colors cursor-pointer shrink-0"
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Shared Group Table Cart</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* 2.c. Compact Restaurant Promotional Banner */}
@@ -1575,6 +1670,27 @@ export const CustomerMenu: React.FC = () => {
             </div>
           </div>
 
+          {/* Quick Spice & Dietary Filters */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            {QUICK_TAG_FILTERS.map((tag) => {
+              const active = quickTagFilter === tag.id;
+              return (
+                <button
+                  key={tag.id}
+                  type="button"
+                  onClick={() => setQuickTagFilter(active ? 'all' : tag.id)}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition-all border cursor-pointer shrink-0 ${
+                    active
+                      ? 'bg-[#111827] text-white border-[#111827]'
+                      : 'bg-[#FAF8F5] text-[#4B5563] border-[#E5E7EB] hover:border-[#16A34A]/40 hover:text-[#111827]'
+                  }`}
+                >
+                  {tag.label}
+                </button>
+              );
+            })}
+          </div>
+
           {/* Horizontal Quick Category Filters (Scrollable Chips - Desktop only, hidden on mobile/tablet to prevent duplicate navigation) */}
           <div className="hidden lg:flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none pt-1 scroll-smooth">
             <button
@@ -1689,6 +1805,41 @@ export const CustomerMenu: React.FC = () => {
 
           {/* CENTER: Menu Items Grid (lg:col-span-6) */}
           <div className="lg:col-span-6 space-y-8 text-left">
+            {/* 1-Tap Order My Usual for Returning Diners */}
+            {usualItems.length > 0 && activeCategory === 'all' && !searchQuery.trim() && (
+              <section className="bg-[#FAF8F5] border border-[#E5E7EB] rounded-2xl p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-[#16A34A]" />
+                    <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#111827]">
+                      Order Your Usual
+                    </h2>
+                  </div>
+                  <span className="text-[10px] font-bold text-[#6B7280]">1-Tap Reorder</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {usualItems.map((uItem) => (
+                    <button
+                      key={uItem.id}
+                      type="button"
+                      onClick={(e) => handleQuickAdd(uItem, e)}
+                      className="bg-white border border-[#E5E7EB] hover:border-[#16A34A] rounded-xl p-2.5 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-[#111827] truncate">{uItem.name}</p>
+                        <p className="text-[11px] font-bold text-[#16A34A] tabular-nums">
+                          {formatPrice(uItem.discountPrice || uItem.price)}
+                        </p>
+                      </div>
+                      <span className="px-2 py-1 rounded-lg bg-[#F0FDF4] text-[#166534] text-[10px] font-extrabold shrink-0">
+                        + Add
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
             {filteredItems.length === 0 ? (
               <div className="py-16 text-center bg-white border border-[#E5E7EB] rounded-3xl p-8 space-y-3 shadow-xs">
                 <Utensils className="w-10 h-10 text-[#6B7280] mx-auto opacity-40" />
@@ -1757,6 +1908,8 @@ export const CustomerMenu: React.FC = () => {
                           promoBadge={promoBadge}
                           prepTime={prepTime}
                           hasVariantsOrAddons={hasVariantsOrAddons}
+                          dietaryTags={deriveDietaryBadges(item)}
+                          spiceLevel={item.spiceLevel}
                           formattedPrice={formatPrice(displayPrice)}
                           formattedOriginalPrice={
                             strikethroughPrice && strikethroughPrice > displayPrice
@@ -1971,6 +2124,12 @@ export const CustomerMenu: React.FC = () => {
                       <span>-{formatPrice(effectiveSpecialDiscount)}</span>
                     </div>
                   )}
+                  {voucherDiscount > 0 && appliedVoucher && (
+                    <div className="flex justify-between text-emerald-600 font-bold">
+                      <span>Play Zone Voucher ({appliedVoucher.code})</span>
+                      <span>-{formatPrice(voucherDiscount)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between">
                     <span>Taxes & Fees (5% GST)</span>
                     <span className="text-[#111827] font-bold">{formatPrice(gstCharge)}</span>
@@ -1988,6 +2147,16 @@ export const CustomerMenu: React.FC = () => {
                 {/* Table Dining Checkout Form (if ordering in table context) */}
                 {tableNumber ? (
                   <div className="space-y-2 pt-1">
+                    <CheckoutExtrasPanel
+                      tenantId={tenantId}
+                      pairings={smartPairings}
+                      onQuickAddPairing={(item) => handleQuickAdd(item)}
+                      occasion={specialOccasion}
+                      onChangeOccasion={setSpecialOccasion}
+                      appliedVoucher={appliedVoucher}
+                      onApplyVoucher={setAppliedVoucher}
+                      subtotal={cartSubtotal}
+                    />
                     <input
                       type="text"
                       placeholder="Your Name *"
@@ -2186,6 +2355,12 @@ export const CustomerMenu: React.FC = () => {
                   <span>-{formatPrice(effectiveSpecialDiscount)}</span>
                 </div>
               )}
+              {voucherDiscount > 0 && appliedVoucher && (
+                <div className="flex justify-between text-emerald-600 font-bold">
+                  <span>Play Zone Voucher ({appliedVoucher.code})</span>
+                  <span>-{formatPrice(voucherDiscount)}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span>Taxes & Fees (5% GST)</span>
                 <span className="text-[#111827] font-bold">{formatPrice(gstCharge)}</span>
@@ -2203,6 +2378,16 @@ export const CustomerMenu: React.FC = () => {
             {/* Table Details */}
             {tableNumber ? (
               <div className="space-y-2 pt-1">
+                <CheckoutExtrasPanel
+                  tenantId={tenantId}
+                  pairings={smartPairings}
+                  onQuickAddPairing={(item) => handleQuickAdd(item)}
+                  occasion={specialOccasion}
+                  onChangeOccasion={setSpecialOccasion}
+                  appliedVoucher={appliedVoucher}
+                  onApplyVoucher={setAppliedVoucher}
+                  subtotal={cartSubtotal}
+                />
                 <input
                   type="text"
                   placeholder="Your Name *"
@@ -2438,6 +2623,45 @@ export const CustomerMenu: React.FC = () => {
           branchId="main"
           currentTableId={tableNumber}
           onSelectTable={handleSelectTable}
+        />
+      )}
+      {tenantId && tableNumber && (
+        <GroupTableCartDrawer
+          isOpen={isGroupCartOpen}
+          onClose={() => setIsGroupCartOpen(false)}
+          tenantId={tenantId}
+          tableNumber={tableNumber}
+          restaurantName={restaurantName}
+          defaultDinerName={customerName || user?.displayName || ''}
+          localCartItems={cartItems.map(ci => ({
+            itemId: ci.itemId,
+            name: ci.name,
+            price: Number(ci.pricePerUnit || 0),
+            imageUrl: ci.image,
+            isVeg: ci.isVeg,
+            count: ci.count,
+            notes: ci.notes,
+          }))}
+          onLoadGroupCartToOrder={(groupItems) => {
+            if (!groupItems.length) return;
+            localStorage.setItem('restaurantos_cart_tenantId', tenantId);
+            clearCart();
+            for (const gi of groupItems) {
+              const matched = menuItems.find(m => m.id === gi.itemId) || ({
+                id: gi.itemId,
+                name: gi.name,
+                price: gi.price,
+                imageUrl: gi.imageUrl,
+                isVeg: gi.isVeg ?? true,
+                category: 'Group Pick',
+                isAvailable: true,
+              } as IMenuItem);
+              const taggedNote = [gi.notes, `For: ${gi.addedBy}`].filter(Boolean).join(' · ');
+              addItem(matched, Math.max(1, gi.count || 1), taggedNote);
+            }
+            setIsGroupCartOpen(false);
+            toast.success(`Loaded ${groupItems.length} shared dishes into your checkout!`);
+          }}
         />
       )}
     </div>

@@ -39,6 +39,13 @@ import SearchBar from '../../../components/ui/SearchBar/SearchBar';
 import Modal from '../../../components/ui/Modal/Modal';
 import LoadingSpinner from '../../../components/ui/LoadingSpinner/LoadingSpinner';
 import TablePerksStrip from '../components/TablePerksStrip';
+import QuickServiceBar from '../components/QuickServiceBar';
+import GroupTableCartDrawer from '../components/GroupTableCartDrawer';
+import CheckoutExtrasPanel, {
+  IAppliedVoucherState,
+  SpecialOccasionType,
+} from '../components/CheckoutExtrasPanel';
+import { computeSmartPairings } from '../utils/menuDiscoveryHelpers';
 import {
   DEFAULT_DINER_PERKS,
   IDinerPerksConfig,
@@ -60,7 +67,8 @@ import {
   Coffee,
   Star,
   Flame,
-  ChevronRight
+  ChevronRight,
+  Users
 } from 'lucide-react';
 
 export const CustomerPortal: React.FC = () => {
@@ -109,6 +117,9 @@ export const CustomerPortal: React.FC = () => {
   
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [isGroupCartOpen, setIsGroupCartOpen] = useState(false);
+  const [specialOccasion, setSpecialOccasion] = useState<SpecialOccasionType>('');
+  const [appliedVoucher, setAppliedVoucher] = useState<IAppliedVoucherState | null>(null);
   const [isOrderSuccess, setIsOrderSuccess] = useState(false);
   const [lastPlacedOrderId, setLastPlacedOrderId] = useState<string>('');
   
@@ -483,6 +494,10 @@ export const CustomerPortal: React.FC = () => {
       const orderId = generateUniqueOrderId();
       const primaryOrderId = currentSession.primaryOrderId || orderId;
 
+      const occasionNote = specialOccasion
+        ? `[OCCASION: ${specialOccasion.toUpperCase()}]${specialInstructions.trim() ? ` ${specialInstructions.trim()}` : ''}`
+        : specialInstructions;
+
       console.log('[STEP 3] Authoritatively validating and creating order via trusted boundary...');
       const validatedResult = await orderService.createValidatedOrder({
         tenantId,
@@ -499,7 +514,8 @@ export const CustomerPortal: React.FC = () => {
         phone: phoneNumber,
         orderType: 'dine_in',
         orderSource: 'qr',
-        specialInstructions,
+        specialInstructions: occasionNote,
+        couponCode: appliedVoucher?.code || undefined,
         orderId,
         items: cartItems.map(c => ({
           itemId: c.itemId,
@@ -560,6 +576,11 @@ export const CustomerPortal: React.FC = () => {
             total: cartTotalVal,
             status: 'NEW',
             itemsCount: cartItems.length,
+            items: cartItems.map(ci => ({
+              itemId: ci.itemId,
+              name: ci.name,
+              count: ci.count,
+            })),
             createdAt: orderPayload.createdAt
           },
           ...existingRecent.filter((o: any) => o.orderId !== orderId)
@@ -588,6 +609,8 @@ export const CustomerPortal: React.FC = () => {
       toast.success('Order placed successfully!', { id: 'order-success-toast' });
 
       console.log('[STEP 7] Clearing cart');
+      setAppliedVoucher(null);
+      setSpecialOccasion('');
       clearCart();
 
       // Fire operational event logs — non-blocking
@@ -612,9 +635,18 @@ export const CustomerPortal: React.FC = () => {
   };
 
   const totalItemsCount = cartItems.reduce((acc, curr) => acc + curr.count, 0);
-  const gstCharge = Math.round(cartSubtotal * 0.05);
-  const serviceCharge = Math.round(cartSubtotal * 0.05);
-  const cartTotalVal = cartSubtotal + gstCharge + serviceCharge;
+  const voucherDiscount = appliedVoucher && (appliedVoucher.minOrderSubtotal <= 0 || cartSubtotal >= appliedVoucher.minOrderSubtotal)
+    ? Math.min(appliedVoucher.discountValue, cartSubtotal)
+    : 0;
+  const netSubtotal = Math.max(0, cartSubtotal - voucherDiscount);
+  const gstCharge = Math.round(netSubtotal * 0.05);
+  const serviceCharge = Math.round(netSubtotal * 0.05);
+  const cartTotalVal = netSubtotal + gstCharge + serviceCharge;
+  const smartPairings = computeSmartPairings(
+    menuItems,
+    new Set(cartItems.map((ci) => ci.itemId)),
+    3
+  );
 
   if (!tenantId || isInvalidSession) {
     return (
@@ -682,10 +714,18 @@ export const CustomerPortal: React.FC = () => {
               <ChevronRight className="w-4 h-4" />
             </button>
 
-            <div className="pt-2 border-t border-[#E5E7EB] flex flex-col items-center gap-1.5">
+            <div className="pt-2 border-t border-[#E5E7EB] flex flex-col items-center gap-2">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6B7280]">
-                Table Perks &amp; Wait Lounge
+                1-Tap Service &amp; Table Lounge
               </span>
+              <div className="flex justify-center">
+                <QuickServiceBar
+                  tenantId={tenantId}
+                  tableNumber={tableNumber || tableId?.replace(/^TBL-/i, '')}
+                  branchId={verifiedBranchId || 'main'}
+                  compact
+                />
+              </div>
               <div className="flex justify-center">
                 <TablePerksStrip
                   tenantId={tenantId}
@@ -695,6 +735,13 @@ export const CustomerPortal: React.FC = () => {
                   compact
                 />
               </div>
+              <button
+                type="button"
+                onClick={() => navigate(`/waitlist/${tenantId}`)}
+                className="text-[11px] font-bold text-[#16A34A] hover:underline cursor-pointer"
+              >
+                Waiting for a table? View Entrance Queue →
+              </button>
             </div>
 
             <button
@@ -737,11 +784,27 @@ export const CustomerPortal: React.FC = () => {
           </button>
         </div>
 
-        <TablePerksStrip
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <TablePerksStrip
+            tenantId={tenantId}
+            perks={dinerPerks}
+            restaurantName={restaurantName}
+            tableNumber={tableNumber || tableId?.replace(/^TBL-/i, '')}
+            compact
+          />
+          <button
+            type="button"
+            onClick={() => setIsGroupCartOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 text-[11px] font-extrabold cursor-pointer"
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Group Cart</span>
+          </button>
+        </div>
+        <QuickServiceBar
           tenantId={tenantId}
-          perks={dinerPerks}
-          restaurantName={restaurantName}
           tableNumber={tableNumber || tableId?.replace(/^TBL-/i, '')}
+          branchId={verifiedBranchId || 'main'}
           compact
         />
       </div>
@@ -1105,6 +1168,17 @@ export const CustomerPortal: React.FC = () => {
             rows={2}
           />
 
+          <CheckoutExtrasPanel
+            tenantId={tenantId}
+            pairings={smartPairings}
+            onQuickAddPairing={(item) => addItem(item, 1, '')}
+            occasion={specialOccasion}
+            onChangeOccasion={setSpecialOccasion}
+            appliedVoucher={appliedVoucher}
+            onApplyVoucher={setAppliedVoucher}
+            subtotal={cartSubtotal}
+          />
+
           {/* Order Summary box */}
           <div className="bg-slate-950/40 border border-slate-850 p-4 rounded-xl space-y-2">
             <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Order Summary</span>
@@ -1115,6 +1189,12 @@ export const CustomerPortal: React.FC = () => {
                   <span>{formatPrice(item.pricePerUnit * item.count)}</span>
                 </div>
               ))}
+              {voucherDiscount > 0 && appliedVoucher && (
+                <div className="flex justify-between text-emerald-400 font-bold pt-1">
+                  <span>Voucher ({appliedVoucher.code})</span>
+                  <span>-{formatPrice(voucherDiscount)}</span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -1216,6 +1296,46 @@ export const CustomerPortal: React.FC = () => {
           </div>
         </div>
       </Modal>
+
+      {tenantId && (
+        <GroupTableCartDrawer
+          isOpen={isGroupCartOpen}
+          onClose={() => setIsGroupCartOpen(false)}
+          tenantId={tenantId}
+          tableNumber={tableNumber || tableId?.replace(/^TBL-/i, '') || '1'}
+          restaurantName={restaurantName}
+          defaultDinerName={customerName || user?.displayName || ''}
+          localCartItems={cartItems.map(ci => ({
+            itemId: ci.itemId,
+            name: ci.name,
+            price: Number(ci.pricePerUnit || 0),
+            imageUrl: ci.image,
+            isVeg: ci.isVeg,
+            count: ci.count,
+            notes: ci.notes,
+          }))}
+          onLoadGroupCartToOrder={(groupItems) => {
+            if (!groupItems.length) return;
+            clearCart();
+            for (const gi of groupItems) {
+              const matched = menuItems.find(m => m.id === gi.itemId) || ({
+                id: gi.itemId,
+                name: gi.name,
+                price: gi.price,
+                imageUrl: gi.imageUrl,
+                isVeg: gi.isVeg ?? true,
+                category: 'Group Pick',
+                isAvailable: true,
+              } as IMenuItem);
+              const taggedNote = [gi.notes, `For: ${gi.addedBy}`].filter(Boolean).join(' · ');
+              addItem(matched, Math.max(1, gi.count || 1), taggedNote);
+            }
+            setIsGroupCartOpen(false);
+            setIsCheckoutOpen(true);
+            toast.success(`Loaded ${groupItems.length} shared dishes into checkout!`);
+          }}
+        />
+      )}
     </div>
   );
 };

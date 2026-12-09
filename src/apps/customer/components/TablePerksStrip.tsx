@@ -71,7 +71,7 @@ export const TablePerksStrip: React.FC<TablePerksStripProps> = ({
             <Gamepad2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
             <span>Play Zone</span>
             <span className="px-1.5 py-0.5 rounded-full bg-[#16A34A] text-white text-[9px] font-black leading-none">
-              5 Games
+              {perks.enabledGames?.length || 7} Games
             </span>
           </button>
         )}
@@ -111,6 +111,13 @@ export const TablePerksStrip: React.FC<TablePerksStripProps> = ({
                 restaurantName={restaurantName}
                 tableNumber={tableNumber}
                 enabledGames={perks.enabledGames}
+                rewardPerks={{
+                  enabled: perks.playRewardEnabled,
+                  title: perks.playRewardTitle,
+                  minPoints: perks.playRewardMinPoints,
+                  discountAmount: perks.playRewardDiscountAmount,
+                  minOrder: perks.playRewardMinOrder,
+                }}
                 activeOrderStatus={activeOrderStatus}
                 onViewOrder={() => {
                   setPlayZoneOpen(false);
@@ -127,6 +134,13 @@ export const TablePerksStrip: React.FC<TablePerksStripProps> = ({
                 restaurantName={restaurantName}
                 tableNumber={tableNumber}
                 enabledGames={perks.enabledGames}
+                rewardPerks={{
+                  enabled: perks.playRewardEnabled,
+                  title: perks.playRewardTitle,
+                  minPoints: perks.playRewardMinPoints,
+                  discountAmount: perks.playRewardDiscountAmount,
+                  minOrder: perks.playRewardMinOrder,
+                }}
                 activeOrderStatus={activeOrderStatus}
                 onViewOrder={() => {
                   setPlayZoneOpen(false);

@@ -152,6 +152,7 @@ const ProfilePage = React.lazy(() => import('../apps/customer/pages/ProfilePage'
 const CustomerOrdersPage = React.lazy(() => import('../apps/customer/pages/CustomerOrdersPage'));
 const DiscoverPage = React.lazy(() => import('../apps/customer/pages/DiscoverPage'));
 const ActiveDiningSessionPage = React.lazy(() => import('../apps/customer/pages/ActiveDiningSessionPage'));
+const WaitlistPage = React.lazy(() => import('../apps/customer/pages/WaitlistPage'));
 
 // Guard / wrapper for root customer page
 const CustomerWelcomeRoute: React.FC = () => {
@@ -303,6 +304,8 @@ export const AppRoutes: React.FC = () => {
         <Route path="/customer/dashboard" element={<Navigate to="/customer/home" replace />} />
         <Route path="/customer/restaurant/:tenantId/menu" element={<CustomerMenu />} />
         <Route path="/customer/restaurant/:tenantId/play-zone" element={<PlayZoneStandalonePage />} />
+        <Route path="/waitlist/:tenantId" element={<WaitlistPage />} />
+        <Route path="/customer/waitlist/:tenantId" element={<WaitlistPage />} />
         <Route path="/customer/restaurant/:tenantId/order/:orderId" element={<OrderTracking />} />
         <Route path="/customer/restaurant/:tenantId/order/:orderId/review" element={<CustomerFeedback />} />
         <Route path="/customer/restaurant/:tenantId/feedback" element={<CustomerFeedback />} />

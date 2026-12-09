@@ -1183,7 +1183,7 @@ service cloud.firestore {
             'inventory', 'stockMovements', 'waste', 'purchaseSuggestions',
             'recipes', 'shifts', 'handovers', 'shiftClosingRequests',
             'auditLogs', 'notifications', 'alerts', 'reservations', 'paymentAttempts',
-            'branches', 'menu', 'promotions', 'coupons', 'satisfactionRatings', 'playLeaderboard', 'tableChallenges'
+            'branches', 'menu', 'promotions', 'coupons', 'satisfactionRatings', 'playLeaderboard', 'tableChallenges', 'tableCarts', 'waitlist'
           ]) &&
           hasBranchAccess(tenantId, resource != null ? resource.data.get('branchId', '') : '');
         allow create: if !(subcollection in [
@@ -1214,6 +1214,16 @@ service cloud.firestore {
       match /tableChallenges/{roomCode} {
         allow read: if isAuth();
         allow write: if false; // Server-authoritative only (/api/playzone)
+      }
+
+      match /tableCarts/{tableId} {
+        allow read: if isAuth() || isTenantStaff(tenantId) || isSuperAdmin();
+        allow write: if false; // Managed cleanly via /api/playzone table-cart-*
+      }
+
+      match /waitlist/{tokenId} {
+        allow read: if isTenantStaff(tenantId) || isSuperAdmin();
+        allow write: if isTenantStaff(tenantId) || isSuperAdmin();
       }
     }
 
