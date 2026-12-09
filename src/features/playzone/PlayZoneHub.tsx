@@ -27,7 +27,10 @@ import {
 import {
   fetchServerPlayProfile,
   fetchTenantLeaderboard,
+  getPlayZonePlayerDisplayName,
+  hasPlayZoneAuthIdentity,
   ILeaderboardEntry,
+  isAndroidPlayZoneBridgeActive,
   startServerGameSession,
   submitPlayScoreToServer,
 } from './playZoneApi';
@@ -115,17 +118,38 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
 
   useEffect(() => {
     let active = true;
-    fetchServerPlayProfile(tenantId).then((res) => {
-      if (!active) return;
-      if (res.authenticated && res.profile) {
-        setProfile(res.profile);
-        setCloudSynced(true);
-      } else {
-        setCloudSynced(Boolean(auth.currentUser));
-      }
-    });
+    const syncProfile = () => {
+      fetchServerPlayProfile(tenantId).then((res) => {
+        if (!active) return;
+        if (res.authenticated && res.profile) {
+          setProfile(res.profile);
+          setCloudSynced(true);
+        } else {
+          setCloudSynced(hasPlayZoneAuthIdentity());
+        }
+      });
+    };
+
+    syncProfile();
+
+    const handleNativeAuth = () => {
+      syncProfile();
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('spiraldine-native-auth', handleNativeAuth);
+      window.__spiraldineOnAuthToken = () => {
+        syncProfile();
+      };
+    }
+
     return () => {
       active = false;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('spiraldine-native-auth', handleNativeAuth);
+        if (window.__spiraldineOnAuthToken) {
+          delete window.__spiraldineOnAuthToken;
+        }
+      }
     };
   }, [tenantId]);
 
@@ -148,7 +172,7 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
   const handleSelectGame = (gameId: PlayZoneGameId) => {
     setSelectedGame(gameId);
     sessionTokenRef.current = null;
-    if (auth.currentUser) {
+    if (hasPlayZoneAuthIdentity()) {
       startServerGameSession(gameId, tenantId).then((sess) => {
         if (sess?.sessionToken) {
           sessionTokenRef.current = { gameId, token: sess.sessionToken };
@@ -168,7 +192,7 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
     setProfile(res.profile);
     let finalOutcome: RecordGameOutcomeResult = res;
 
-    if (auth.currentUser && res.input) {
+    if (hasPlayZoneAuthIdentity() && res.input) {
       const roundId = `RND-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
       const matchedToken =
         sessionTokenRef.current?.gameId === res.input.gameId ? sessionTokenRef.current.token : null;
@@ -177,7 +201,7 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
         tenantId,
         roundId,
         sessionToken: matchedToken,
-        playerName: auth.currentUser.displayName || undefined,
+        playerName: getPlayZonePlayerDisplayName(),
       });
       if (serverRes) {
         setProfile(serverRes.profile);
@@ -272,6 +296,15 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
                 <Cloud className="w-3 h-3" />
                 Cloud Synced
               </span>
+            ) : isAndroidPlayZoneBridgeActive() ? (
+              <button
+                type="button"
+                onClick={() => window.SpiralDineAndroid?.requestTokenRefresh?.()}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-white text-[10px] font-bold transition-colors cursor-pointer"
+              >
+                <Cloud className="w-3 h-3" />
+                Sync Account
+              </button>
             ) : (
               <Link
                 to="/customer/login"
@@ -322,7 +355,7 @@ export const PlayZoneHub: React.FC<PlayZoneHubProps> = ({
                 tenantId={tenantId}
                 tableNumber={tableNumber}
                 initialRoomCode={initialRoomCode}
-                playerNameDefault={auth.currentUser?.displayName || undefined}
+                playerNameDefault={getPlayZonePlayerDisplayName()}
                 onOutcome={handleGameOutcome}
               />
             )}

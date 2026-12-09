@@ -108,6 +108,7 @@ import com.spiralworld.spiraldine.ui.components.FoodItemCard
 import com.spiralworld.spiraldine.ui.components.FoodItemCardSkeleton
 import com.spiralworld.spiraldine.ui.components.ItemCustomizationModal
 import com.spiralworld.spiraldine.ui.components.PromotionsBanner
+import com.spiralworld.spiraldine.ui.components.TablePerksStrip
 import java.util.Locale
 
 private enum class RestaurantDetailTab(val title: String) {
@@ -134,7 +135,8 @@ fun RestaurantMenuScreen(
     onClearAndAddConfiguredItem: ((MenuItem, Variant?, List<Addon>, String, Int) -> Unit)? = null,
     reviewRepository: ReviewRepository? = null,
     onBookTable: (() -> Unit)? = null,
-    onSelectTable: (() -> Unit)? = null
+    onSelectTable: (() -> Unit)? = null,
+    onOpenPlayZone: (() -> Unit)? = null
 ) {
     var activeTab by remember { mutableStateOf(RestaurantDetailTab.MENU) }
     var searchQuery by remember { mutableStateOf("") }
@@ -508,6 +510,14 @@ fun RestaurantMenuScreen(
                             }
                         }
                     }
+
+                    // Row 4: Table Perks Strip (Free Wi-Fi, Instagram & Play Zone)
+                    TablePerksStrip(
+                        restaurantName = restaurant.name,
+                        perks = restaurant.dinerPerks,
+                        onOpenPlayZone = onOpenPlayZone,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
                 }
             }
 

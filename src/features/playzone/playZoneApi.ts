@@ -7,6 +7,69 @@ import {
   savePlayZoneProfile,
 } from './playZoneStorage';
 
+export interface ISpiralDineAndroidBridge {
+  getAuthToken?: () => string;
+  requestTokenRefresh?: () => void;
+  getDisplayName?: () => string;
+  getActiveOrderStatus?: () => string;
+  onViewOrder?: () => void;
+  closePlayZone?: () => void;
+  copyText?: (text: string, label?: string) => void;
+  openExternalUrl?: (url: string) => void;
+}
+
+declare global {
+  interface Window {
+    SpiralDineAndroid?: ISpiralDineAndroidBridge;
+    __spiraldineSetOrderStatus?: (status: string) => void;
+    __spiraldineOnAuthToken?: (token: string, displayName?: string) => void;
+  }
+}
+
+export function isAndroidPlayZoneBridgeActive(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.SpiralDineAndroid);
+}
+
+export function getPlayZonePlayerDisplayName(): string | undefined {
+  const webName = auth.currentUser?.displayName?.trim();
+  if (webName) return webName;
+  if (typeof window !== 'undefined') {
+    const nativeName = window.SpiralDineAndroid?.getDisplayName?.()?.trim();
+    if (nativeName) return nativeName;
+  }
+  return undefined;
+}
+
+async function resolvePlayZoneIdToken(): Promise<string> {
+  try {
+    const webToken = await auth.currentUser?.getIdToken();
+    if (webToken) return webToken;
+  } catch {
+    // Fall through to native bridge
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      const nativeToken = window.SpiralDineAndroid?.getAuthToken?.()?.trim();
+      if (nativeToken) return nativeToken;
+    } catch {
+      // Ignore bridge read failure
+    }
+  }
+  return '';
+}
+
+export function hasPlayZoneAuthIdentity(): boolean {
+  if (auth.currentUser) return true;
+  if (typeof window !== 'undefined') {
+    try {
+      return Boolean(window.SpiralDineAndroid?.getAuthToken?.()?.trim());
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 export interface ILeaderboardEntry {
   rank: number;
   uid: string;
@@ -25,7 +88,7 @@ export interface IServerSessionToken {
 
 async function getBearerHeader(): Promise<Record<string, string>> {
   try {
-    const token = await auth.currentUser?.getIdToken();
+    const token = await resolvePlayZoneIdToken();
     return token ? { Authorization: `Bearer ${token}` } : {};
   } catch {
     return {};

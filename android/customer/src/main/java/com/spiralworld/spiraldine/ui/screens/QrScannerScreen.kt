@@ -76,7 +76,8 @@ import java.util.concurrent.Executors
 @Composable
 fun QrScannerScreen(
     onTableScanned: (tenantId: String, tableNumber: String) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onPlayZoneRoomScanned: ((tenantId: String, tableNumber: String, roomCode: String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -170,8 +171,13 @@ fun QrScannerScreen(
                                                 if (parsed != null) {
                                                     if (!hasProcessedCode) {
                                                         hasProcessedCode = true
-                                                        android.util.Log.d("QrScannerScreen", "Recognized valid table QR [tenant=${parsed.tenantId}, table=${parsed.tableNumber}]")
-                                                        onTableScanned(parsed.tenantId, parsed.tableNumber)
+                                                        android.util.Log.d("QrScannerScreen", "Recognized valid table QR [tenant=${parsed.tenantId}, table=${parsed.tableNumber}, room=${parsed.roomCode}]")
+                                                        val room = parsed.roomCode
+                                                        if (!room.isNullOrBlank() && onPlayZoneRoomScanned != null) {
+                                                            onPlayZoneRoomScanned(parsed.tenantId, parsed.tableNumber, room)
+                                                        } else {
+                                                            onTableScanned(parsed.tenantId, parsed.tableNumber)
+                                                        }
                                                     }
                                                     break
                                                 } else {

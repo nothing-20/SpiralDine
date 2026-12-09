@@ -52,13 +52,16 @@ import kotlinx.coroutines.launch
 import com.spiralworld.spiraldine.data.model.CustomerUser
 import com.spiralworld.spiraldine.data.model.BillRecord
 import com.spiralworld.spiraldine.data.model.DiningSession
+import com.spiralworld.spiraldine.data.model.DinerPerksConfig
 import com.spiralworld.spiraldine.data.model.OrderHistoryState
 import com.spiralworld.spiraldine.data.model.OrderRecord
+import com.spiralworld.spiraldine.data.model.Restaurant
 import com.spiralworld.spiraldine.data.model.ServiceRequestRecord
 import com.spiralworld.spiraldine.data.repository.CurrencyFormatter
 import com.spiralworld.spiraldine.data.repository.OrderRepository
 import com.spiralworld.spiraldine.ui.components.CanonicalBillModal
 import com.spiralworld.spiraldine.ui.components.OrderCardSkeleton
+import com.spiralworld.spiraldine.ui.components.TablePerksStrip
 import com.spiralworld.spiraldine.theme.CardBorder
 import com.spiralworld.spiraldine.theme.NonVegRed
 import com.spiralworld.spiraldine.theme.SpiralDineOrange
@@ -89,9 +92,12 @@ fun OrdersScreen(
     reviewRepository: com.spiralworld.spiraldine.data.repository.ReviewRepository? = null,
     user: CustomerUser? = null,
     diningSession: DiningSession? = null,
-    onViewReceipt: ((OrderRecord) -> Unit)? = null
+    onViewReceipt: ((OrderRecord) -> Unit)? = null,
+    restaurants: List<Restaurant> = emptyList(),
+    onOpenPlayZone: ((tenantId: String, restaurantName: String, tableNumber: String) -> Unit)? = null
 ) {
     if (selectedOrder != null) {
+        val matchedRestaurant = restaurants.find { it.id == selectedOrder.tenantId }
         OrderDetailsView(
             order = selectedOrder,
             onBack = { onSelectOrder(null) },
@@ -102,7 +108,10 @@ fun OrdersScreen(
             reviewRepository = reviewRepository,
             user = user,
             diningSession = diningSession,
-            onViewReceipt = onViewReceipt
+            onViewReceipt = onViewReceipt,
+            restaurantPerks = matchedRestaurant?.dinerPerks,
+            restaurantName = matchedRestaurant?.name ?: diningSession?.restaurantName ?: selectedOrder.restaurantName,
+            onOpenPlayZone = onOpenPlayZone
         )
         return
     }
@@ -609,7 +618,10 @@ fun OrderDetailsView(
     reviewRepository: com.spiralworld.spiraldine.data.repository.ReviewRepository? = null,
     user: CustomerUser? = null,
     diningSession: DiningSession? = null,
-    onViewReceipt: ((OrderRecord) -> Unit)? = null
+    onViewReceipt: ((OrderRecord) -> Unit)? = null,
+    restaurantPerks: DinerPerksConfig? = null,
+    restaurantName: String = "",
+    onOpenPlayZone: ((tenantId: String, restaurantName: String, tableNumber: String) -> Unit)? = null
 ) {
     val coroutineScope = rememberCoroutineScope()
 
@@ -850,6 +862,45 @@ fun OrderDetailsView(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // Table Lounge & Play Zone Card ("While you wait...")
+        val resolvedPerks = restaurantPerks ?: DinerPerksConfig()
+        val resolvedName = restaurantName.ifBlank { liveOrder.restaurantName.ifBlank { "Restaurant" } }
+        if (onOpenPlayZone != null && (resolvedPerks.playZoneEnabled || resolvedPerks.showWifi || resolvedPerks.showInstagram)) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, CardBorder, RoundedCornerShape(16.dp)),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceWhite)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "WHILE YOU WAIT · TABLE PERKS & PLAY ZONE",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = TextSecondary,
+                            letterSpacing = 0.8.sp
+                        )
+                        TablePerksStrip(
+                            restaurantName = resolvedName,
+                            perks = resolvedPerks,
+                            onOpenPlayZone = {
+                                onOpenPlayZone(
+                                    liveOrder.tenantId,
+                                    resolvedName,
+                                    liveOrder.tableNumber
+                                )
+                            }
+                        )
                     }
                 }
             }

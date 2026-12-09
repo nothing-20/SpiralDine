@@ -16,9 +16,33 @@ export const PlayZoneStandalonePage: React.FC = () => {
   const isEmbedded = searchParams.get('embed') === '1';
   const tableParam = searchParams.get('table') || undefined;
   const roomParam = searchParams.get('room') || undefined;
+  const orderStatusParam = searchParams.get('orderStatus') || undefined;
 
   const [restaurantName, setRestaurantName] = useState('SpiralDine');
   const [perks, setPerks] = useState<IDinerPerksConfig>(DEFAULT_DINER_PERKS);
+  const [liveOrderStatus, setLiveOrderStatus] = useState<string | null>(() => {
+    if (orderStatusParam) return orderStatusParam;
+    if (typeof window !== 'undefined') {
+      return window.SpiralDineAndroid?.getActiveOrderStatus?.() || null;
+    }
+    return null;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.__spiraldineSetOrderStatus = (nextStatus: string) => {
+      setLiveOrderStatus(nextStatus ? String(nextStatus) : null);
+    };
+    const nativeInitial = window.SpiralDineAndroid?.getActiveOrderStatus?.();
+    if (nativeInitial) {
+      setLiveOrderStatus(nativeInitial);
+    }
+    return () => {
+      if (window.__spiraldineSetOrderStatus) {
+        delete window.__spiraldineSetOrderStatus;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!tenantId) return;
@@ -41,6 +65,16 @@ export const PlayZoneStandalonePage: React.FC = () => {
       active = false;
     };
   }, [tenantId]);
+
+  const handleViewOrder = () => {
+    if (isEmbedded && window.SpiralDineAndroid?.onViewOrder) {
+      window.SpiralDineAndroid.onViewOrder();
+      return;
+    }
+    if (tenantId) {
+      navigate(`/customer/restaurant/${tenantId}/menu`);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-[#111827] pb-10">
@@ -65,6 +99,8 @@ export const PlayZoneStandalonePage: React.FC = () => {
           tableNumber={tableParam}
           initialRoomCode={roomParam}
           enabledGames={perks.enabledGames}
+          activeOrderStatus={liveOrderStatus}
+          onViewOrder={handleViewOrder}
         />
       </main>
     </div>

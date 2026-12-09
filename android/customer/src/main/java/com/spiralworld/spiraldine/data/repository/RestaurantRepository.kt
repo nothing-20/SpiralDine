@@ -220,7 +220,8 @@ class RestaurantRepository(
                     availableTimeSlots = availableSlots,
                     maxGuests = maxG
                 )
-            }
+            },
+            dinerPerks = com.spiralworld.spiraldine.data.model.DinerPerksHelper.resolveDinerPerks(data)
         )
     }
 }

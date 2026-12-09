@@ -8,7 +8,8 @@ data class ParsedQrResult(
     val tenantId: String,
     val tableNumber: String,
     val tableId: String = if (tableNumber.startsWith("TBL-", ignoreCase = true)) tableNumber else "TBL-$tableNumber",
-    val rawPayload: String
+    val rawPayload: String,
+    val roomCode: String? = null
 )
 
 object QrParser {
@@ -82,15 +83,17 @@ object QrParser {
                 }
             }
 
-            // Pattern B: Menu route: /customer/restaurant/{tenantId}/menu?table={tableNumber}
+            // Pattern B: Menu / Play Zone route: /customer/restaurant/{tenantId}/menu?table={tableNumber} or /play-zone?table=...&room=ABCD
             val restaurantIdx = pathSegments.indexOf("restaurant")
             if (restaurantIdx != -1 && restaurantIdx + 1 < pathSegments.size) {
                 val tenantId = pathSegments[restaurantIdx + 1]
                 val queryParams = parseQueryParams(uri.rawQuery)
                 val tableRaw = queryParams["table"] ?: queryParams["tableId"] ?: queryParams["t"] ?: "1"
-                val result = sanitizeAndBuildResult(tenantId, tableRaw, trimmed)
+                val rawRoom = queryParams["room"]?.trim()?.uppercase()
+                val validRoom = rawRoom?.takeIf { it.matches("^[A-Z0-9]{4,8}$".toRegex()) }
+                val result = sanitizeAndBuildResult(tenantId, tableRaw, trimmed, validRoom)
                 if (result != null) {
-                    safeLog("Successfully parsed menu query URL: tenant=${result.tenantId}, table=${result.tableNumber}")
+                    safeLog("Successfully parsed restaurant URL: tenant=${result.tenantId}, table=${result.tableNumber}, room=${result.roomCode}")
                     return result
                 }
             }
@@ -160,7 +163,12 @@ object QrParser {
         return null
     }
 
-    private fun sanitizeAndBuildResult(tenantId: String, tableNumberOrId: String, rawPayload: String): ParsedQrResult? {
+    private fun sanitizeAndBuildResult(
+        tenantId: String,
+        tableNumberOrId: String,
+        rawPayload: String,
+        roomCode: String? = null
+    ): ParsedQrResult? {
         val cleanTenant = tenantId.trim().lowercase()
         val rawTable = tableNumberOrId.trim()
         val cleanTableNum = rawTable.replace("(?i)^(table|tbl)[-_\\s]*".toRegex(), "").ifBlank { rawTable }
@@ -178,7 +186,8 @@ object QrParser {
                 tenantId = cleanTenant,
                 tableNumber = cleanTableNum,
                 tableId = resolvedTableId,
-                rawPayload = rawPayload
+                rawPayload = rawPayload,
+                roomCode = roomCode
             )
         }
         return null

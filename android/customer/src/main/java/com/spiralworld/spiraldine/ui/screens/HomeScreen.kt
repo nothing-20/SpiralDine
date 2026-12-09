@@ -84,6 +84,7 @@ import com.spiralworld.spiraldine.ui.components.PopularDishCard
 import com.spiralworld.spiraldine.ui.components.PromotionsBanner
 import com.spiralworld.spiraldine.ui.components.RestaurantCard
 import com.spiralworld.spiraldine.ui.components.RestaurantCardSkeleton
+import com.spiralworld.spiraldine.ui.components.TablePerksStrip
 
 @Composable
 fun HomeScreen(
@@ -111,7 +112,8 @@ fun HomeScreen(
     onLeaveTable: ((DiningSession) -> Unit)? = null,
     user: CustomerUser? = null,
     userProfile: CustomerProfile? = null,
-    onProfileClick: (() -> Unit)? = null
+    onProfileClick: (() -> Unit)? = null,
+    onOpenPlayZone: ((DiningSession) -> Unit)? = null
 ) {
     var showLeaveTableConfirmation by remember { mutableStateOf(false) }
 
@@ -448,6 +450,16 @@ fun HomeScreen(
                                     Text("Leave Table", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFC53030))
                                 }
                             }
+
+                            val activeVenue = restaurants.find { it.id == diningSession.tenantId }
+                            val activePerks = activeVenue?.dinerPerks ?: com.spiralworld.spiraldine.data.model.DinerPerksConfig()
+                            TablePerksStrip(
+                                restaurantName = diningSession.restaurantName,
+                                perks = activePerks,
+                                onOpenPlayZone = if (onOpenPlayZone != null) {
+                                    { onOpenPlayZone(diningSession) }
+                                } else null
+                            )
                         }
                     }
                 }

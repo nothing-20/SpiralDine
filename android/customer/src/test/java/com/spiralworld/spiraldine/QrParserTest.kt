@@ -181,4 +181,26 @@ class QrParserTest {
         // Same original payload after throttle window passes
         assertTrue("Same QR after throttle window expired must be processed", canProcessScan(otherPayload, t0 + 2100 + 3000))
     }
+
+    @Test
+    fun parsePlayZoneRoomUrl_extractsTenantTableAndRoomCode() {
+        val url = "https://dine.spiralworld.in/customer/restaurant/res-821720/play-zone?table=4&room=ab12"
+        val result = QrParser.parse(url)
+
+        assertNotNull(result)
+        assertEquals("res-821720", result?.tenantId)
+        assertEquals("4", result?.tableNumber)
+        assertEquals("AB12", result?.roomCode)
+    }
+
+    @Test
+    fun parsePlayZoneUrl_ignoresInvalidRoomCode() {
+        val url = "https://dine.spiralworld.in/customer/restaurant/res-821720/play-zone?table=2&room=bad_room!"
+        val result = QrParser.parse(url)
+
+        assertNotNull(result)
+        assertEquals("res-821720", result?.tenantId)
+        assertEquals("2", result?.tableNumber)
+        assertNull(result?.roomCode)
+    }
 }

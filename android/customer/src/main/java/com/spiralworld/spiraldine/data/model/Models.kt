@@ -7,6 +7,130 @@ data class BusinessHours(
     val holidaySettings: String? = null
 )
 
+data class DinerPerksConfig(
+    val wifiEnabled: Boolean = false,
+    val wifiSsid: String = "",
+    val wifiPassword: String = "",
+    val wifiSecurity: String = "WPA",
+    val instagramHandle: String = "",
+    val instagramUrl: String = "",
+    val playZoneEnabled: Boolean = true,
+    val enabledGames: List<String> = DEFAULT_GAMES
+) {
+    val showWifi: Boolean
+        get() = wifiEnabled && wifiSsid.isNotBlank()
+
+    val showInstagram: Boolean
+        get() = instagramUrl.isNotBlank()
+
+    companion object {
+        val DEFAULT_GAMES = listOf(
+            "tic-tac-toe",
+            "food-memory",
+            "food-quiz",
+            "food-2048",
+            "table-challenge"
+        )
+    }
+}
+
+object DinerPerksHelper {
+    private val allowedGames = DinerPerksConfig.DEFAULT_GAMES.toSet()
+
+    fun normalizeInstagramInput(rawInput: String?): Pair<String, String> {
+        val raw = (rawInput ?: "").trim()
+        if (raw.isEmpty()) return "" to ""
+
+        if (raw.contains("://") || raw.contains(":")) {
+            if (!raw.startsWith("http://", ignoreCase = true) && !raw.startsWith("https://", ignoreCase = true)) {
+                return "" to ""
+            }
+            return try {
+                val uri = java.net.URI(raw)
+                val scheme = uri.scheme?.lowercase()
+                if (scheme != "http" && scheme != "https") return "" to ""
+                val host = uri.host?.lowercase() ?: ""
+                if (host.isBlank() || !host.contains("instagram.com")) {
+                    return "" to ""
+                }
+                val segments = (uri.path ?: "").split("/").filter { it.isNotBlank() }
+                val handleSeg = (segments.firstOrNull() ?: "").removePrefix("@")
+                val cleanHandle = handleSeg.replace("[^A-Za-z0-9._]".toRegex(), "")
+                if (cleanHandle.isEmpty()) "" to ""
+                else "@$cleanHandle" to "https://www.instagram.com/$cleanHandle/"
+            } catch (_: Exception) {
+                "" to ""
+            }
+        }
+
+        if (raw.contains("/") || raw.contains(" ")) return "" to ""
+        val cleanHandle = raw.removePrefix("@").replace("[^A-Za-z0-9._]".toRegex(), "")
+        if (cleanHandle.isEmpty()) return "" to ""
+        return "@$cleanHandle" to "https://www.instagram.com/$cleanHandle/"
+    }
+
+    fun buildWifiQrPayload(ssid: String, password: String, security: String): String {
+        fun escapeWifi(v: String): String =
+            v.replace("\\", "\\\\")
+                .replace(";", "\\;")
+                .replace(",", "\\,")
+                .replace(":", "\\:")
+                .replace("\"", "\\\"")
+
+        return if (security.equals("nopass", ignoreCase = true) || password.isEmpty()) {
+            "WIFI:T:nopass;S:${escapeWifi(ssid)};;"
+        } else {
+            "WIFI:T:WPA;S:${escapeWifi(ssid)};P:${escapeWifi(password)};;"
+        }
+    }
+
+    fun resolveDinerPerks(data: Map<String, Any?>?): DinerPerksConfig {
+        if (data == null) return DinerPerksConfig()
+        val rawPerks = data["dinerPerks"] as? Map<*, *>
+        val settings = data["settings"] as? Map<*, *>
+        val socialLinks = data["socialLinks"] as? Map<*, *>
+
+        val wifiSsid = ((rawPerks?.get("wifiSsid") ?: data["wifiSsid"]) as? String)?.trim().orEmpty()
+        val wifiPassword = ((rawPerks?.get("wifiPassword") ?: data["wifiPassword"]) as? String).orEmpty()
+        val rawSec = ((rawPerks?.get("wifiSecurity") ?: data["wifiSecurity"]) as? String).orEmpty()
+        val wifiSecurity = if (rawSec.equals("nopass", ignoreCase = true) || wifiPassword.isEmpty()) "nopass" else "WPA"
+
+        val explicitWifiEnabled = (rawPerks?.get("wifiEnabled") as? Boolean)
+            ?: (data["wifiEnabled"] as? Boolean)
+        val wifiEnabled = (explicitWifiEnabled ?: wifiSsid.isNotEmpty()) && wifiSsid.isNotEmpty()
+
+        val rawIg = (
+            (rawPerks?.get("instagramUrl") as? String)?.takeIf { it.isNotBlank() }
+                ?: (rawPerks?.get("instagramHandle") as? String)?.takeIf { it.isNotBlank() }
+                ?: (data["instagramUrl"] as? String)?.takeIf { it.isNotBlank() }
+                ?: (data["instagramHandle"] as? String)?.takeIf { it.isNotBlank() }
+                ?: (socialLinks?.get("instagram") as? String)?.takeIf { it.isNotBlank() }
+                ?: ""
+            ).trim()
+        val (igHandle, igUrl) = normalizeInstagramInput(rawIg)
+
+        val playZoneEnabled = (rawPerks?.get("playZoneEnabled") as? Boolean)
+            ?: (settings?.get("playZoneEnabled") as? Boolean)
+            ?: true
+
+        val rawGames = (rawPerks?.get("enabledGames") as? List<*>)
+            ?.filterIsInstance<String>()
+            ?.filter { allowedGames.contains(it) }
+            .orEmpty()
+
+        return DinerPerksConfig(
+            wifiEnabled = wifiEnabled,
+            wifiSsid = wifiSsid,
+            wifiPassword = wifiPassword,
+            wifiSecurity = wifiSecurity,
+            instagramHandle = igHandle,
+            instagramUrl = igUrl,
+            playZoneEnabled = playZoneEnabled,
+            enabledGames = if (rawGames.isNotEmpty()) rawGames else DinerPerksConfig.DEFAULT_GAMES
+        )
+    }
+}
+
 data class Restaurant(
     val id: String = "",
     val name: String = "",
@@ -38,7 +162,8 @@ data class Restaurant(
     val upiId: String = "",
     val isDemoFallback: Boolean = false,
     val supportsTableBooking: Boolean = true,
-    val bookingConfig: BookingConfig = BookingConfig()
+    val bookingConfig: BookingConfig = BookingConfig(),
+    val dinerPerks: DinerPerksConfig = DinerPerksConfig()
 ) {
     val cuisine: String
         get() = cuisines.firstOrNull() ?: ""

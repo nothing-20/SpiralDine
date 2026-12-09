@@ -245,6 +245,7 @@ fun MainAppContent(
     var isNotificationsOpen by remember { mutableStateOf(false) }
     var isLocationSelectorOpen by remember { mutableStateOf(false) }
     var selectedOrderForReceipt by remember { mutableStateOf<OrderRecord?>(null) }
+    var playZoneLaunchRequest by remember { mutableStateOf<com.spiralworld.spiraldine.ui.screens.PlayZoneLaunchRequest?>(null) }
 
     // Restore customer location from persistence on startup
     LaunchedEffect(Unit) {
@@ -395,6 +396,14 @@ fun MainAppContent(
                     cartRepository.clearCart()
                 }
                 activeRestaurant = rest
+                if (!initialDeepLink.roomCode.isNullOrBlank()) {
+                    playZoneLaunchRequest = com.spiralworld.spiraldine.ui.screens.PlayZoneLaunchRequest(
+                        tenantId = rest.id,
+                        restaurantName = rest.name,
+                        tableNumber = initialDeepLink.tableNumber,
+                        roomCode = initialDeepLink.roomCode
+                    )
+                }
                 showToast("Welcome to Table #${initialDeepLink.tableNumber} at ${rest.name}")
             } else {
                 showToast(
@@ -479,6 +488,18 @@ fun MainAppContent(
         tenantIds = tenantIds,
         customerId = user?.uid ?: ""
     ).collectAsState(initial = OrderHistoryState.Loading)
+
+    val trackedOrdersList = (orderHistoryState as? OrderHistoryState.Success)?.orders.orEmpty()
+    val activeSessionOrder = remember(trackedOrdersList, diningSession?.tenantId, diningSession?.sessionId) {
+        val sessTenant = diningSession?.tenantId
+        if (sessTenant.isNullOrBlank()) null
+        else trackedOrdersList.firstOrNull { o ->
+            o.tenantId == sessTenant &&
+                (diningSession?.sessionId.isNullOrBlank() || o.sessionId == diningSession?.sessionId) &&
+                o.status.uppercase() !in setOf("COMPLETED", "CANCELLED", "CANCELED", "REJECTED", "VOID", "DINING_COMPLETED")
+        }
+    }
+    val activeSessionOrderStatus = activeSessionOrder?.status
 
     // Enforce data isolation across account switches
     LaunchedEffect(user?.uid) {
@@ -591,7 +612,14 @@ fun MainAppContent(
                             },
                             user = user,
                             userProfile = userProfile,
-                            onProfileClick = { currentTab = NavDestination.PROFILE }
+                            onProfileClick = { currentTab = NavDestination.PROFILE },
+                            onOpenPlayZone = { sess ->
+                                playZoneLaunchRequest = com.spiralworld.spiraldine.ui.screens.PlayZoneLaunchRequest(
+                                    tenantId = sess.tenantId,
+                                    restaurantName = sess.restaurantName,
+                                    tableNumber = sess.tableNumber
+                                )
+                            }
                         )
                     }
 
@@ -640,7 +668,44 @@ fun MainAppContent(
                                     }
                                 }
                             },
-                            onClose = { currentTab = NavDestination.HOME }
+                            onClose = { currentTab = NavDestination.HOME },
+                            onPlayZoneRoomScanned = { tenantId, tableNumber, roomCode ->
+                                coroutineScope.launch {
+                                    val fetched = restaurantRepository.fetchRestaurant(tenantId)
+                                    val r = fetched ?: restaurants.find { it.id == tenantId }
+                                        ?: Restaurant(
+                                            id = tenantId,
+                                            name = "SpiralDine Restaurant",
+                                            locality = "Table #$tableNumber"
+                                        )
+                                    val validation = diningSessionRepository.validateAndStartSession(
+                                        tenantId = tenantId,
+                                        tableNumber = tableNumber,
+                                        customerId = user?.uid ?: "",
+                                        knownRestaurantName = r.name
+                                    )
+                                    if (validation.isSuccess) {
+                                        if (cartRepository.hasCrossTenantItems(tenantId)) {
+                                            cartRepository.clearCart()
+                                        }
+                                        activeRestaurant = r
+                                        currentTab = NavDestination.HOME
+                                        playZoneLaunchRequest = com.spiralworld.spiraldine.ui.screens.PlayZoneLaunchRequest(
+                                            tenantId = r.id,
+                                            restaurantName = r.name,
+                                            tableNumber = tableNumber,
+                                            roomCode = roomCode
+                                        )
+                                    } else {
+                                        showToast(
+                                            UserFriendlyError.from(
+                                                validation.exceptionOrNull(),
+                                                "Unable to join Table Challenge right now."
+                                            )
+                                        )
+                                    }
+                                }
+                            }
                         )
                     }
 
@@ -666,7 +731,15 @@ fun MainAppContent(
                             reviewRepository = reviewRepository,
                             user = user,
                             diningSession = diningSession,
-                            onViewReceipt = { order -> selectedOrderForReceipt = order }
+                            onViewReceipt = { order -> selectedOrderForReceipt = order },
+                            restaurants = restaurants,
+                            onOpenPlayZone = { tId, rName, tNum ->
+                                playZoneLaunchRequest = com.spiralworld.spiraldine.ui.screens.PlayZoneLaunchRequest(
+                                    tenantId = tId,
+                                    restaurantName = rName,
+                                    tableNumber = tNum
+                                )
+                            }
                         )
                     }
 
@@ -848,6 +921,14 @@ fun MainAppContent(
                         },
                         onSelectTable = {
                             pendingDineInRestaurant = r
+                        },
+                        onOpenPlayZone = {
+                            val resolvedTable = if (diningSession?.tenantId == r.id) diningSession?.tableNumber else null
+                            playZoneLaunchRequest = com.spiralworld.spiraldine.ui.screens.PlayZoneLaunchRequest(
+                                tenantId = r.id,
+                                restaurantName = r.name,
+                                tableNumber = resolvedTable
+                            )
                         }
                     )
                 }
@@ -1081,6 +1162,7 @@ fun MainAppContent(
                     !isViewingCart &&
                     activeRestaurant == null &&
                     selectedOrderForReceipt == null &&
+                    playZoneLaunchRequest == null &&
                     !isBookingScreenOpen &&
                     !isFavouritesOpen &&
                     !isNotificationsOpen
@@ -1268,6 +1350,30 @@ fun MainAppContent(
                     pendingOnlinePaymentOrder = null
                     pendingOnlinePaymentCoverId = null
                     pendingOnlinePaymentAmountPaise = null
+                }
+            )
+        }
+
+        // Play Zone WebView Overlay (embedded SpiralDine Play Zone with native auth & order status bridge)
+        if (playZoneLaunchRequest != null) {
+            val req = playZoneLaunchRequest!!
+            val customerDisplayName = userProfile?.displayName?.ifBlank { null }
+                ?: user?.displayName?.ifBlank { null }
+            com.spiralworld.spiraldine.ui.screens.PlayZoneWebViewScreen(
+                request = req,
+                customerDisplayName = customerDisplayName,
+                activeOrderStatus = activeSessionOrderStatus,
+                onViewOrder = {
+                    playZoneLaunchRequest = null
+                    isViewingCart = false
+                    activeRestaurant = null
+                    if (activeSessionOrder != null) {
+                        selectedOrderForTracking = activeSessionOrder
+                    }
+                    currentTab = NavDestination.ORDERS
+                },
+                onClose = {
+                    playZoneLaunchRequest = null
                 }
             )
         }
