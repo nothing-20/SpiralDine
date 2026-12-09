@@ -89,7 +89,23 @@ export const WifiConnectModal: React.FC<WifiConnectModalProps> = ({
         <div className="bg-[#FAF8F5] border border-[#E5E7EB] rounded-2xl p-3.5 space-y-2.5">
           <div>
             <span className="text-[10px] font-bold uppercase text-[#6B7280] block">Network Name (SSID)</span>
-            <span className="text-sm font-extrabold text-[#111827] select-all break-all">{ssid}</span>
+            <div className="flex items-center justify-between gap-2 mt-0.5">
+              <span className="text-sm font-extrabold text-[#111827] select-all break-all">{ssid}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(ssid).then(
+                    () => toast.success('Network name copied!'),
+                    () => toast.error('Please copy network name manually.')
+                  );
+                }}
+                className="px-2 py-1 rounded-lg bg-white border border-[#E5E7EB] text-[10px] font-bold text-[#6B7280] hover:text-[#111827] flex items-center gap-1 shrink-0 cursor-pointer"
+                aria-label="Copy Wi-Fi network name"
+              >
+                <Copy className="w-3 h-3" />
+                <span>Copy SSID</span>
+              </button>
+            </div>
           </div>
 
           <div className="pt-2 border-t border-[#E5E7EB]">
@@ -116,7 +132,7 @@ export const WifiConnectModal: React.FC<WifiConnectModalProps> = ({
                     className="px-2.5 py-1.5 rounded-lg bg-[#16A34A] hover:bg-[#166534] text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
                   >
                     {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copied ? 'Copied' : 'Copy'}</span>
+                    <span>{copied ? 'Copied' : 'Copy Password'}</span>
                   </button>
                 </div>
               </div>

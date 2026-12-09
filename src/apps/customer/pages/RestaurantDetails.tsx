@@ -35,6 +35,12 @@ import {
 } from '../../../shared/services/reviewService';
 import RestaurantRatingSummaryCard from '../components/reviews/RestaurantRatingSummaryCard';
 import RestaurantReviewsList from '../components/reviews/RestaurantReviewsList';
+import TablePerksStrip from '../components/TablePerksStrip';
+import {
+  DEFAULT_DINER_PERKS,
+  IDinerPerksConfig,
+  resolveDinerPerks,
+} from '../../../shared/domain/playzone/types';
 
 interface IRestaurantInfo {
   id: string;
@@ -91,6 +97,7 @@ export const RestaurantDetails: React.FC = () => {
 
   // State reset per tenantId to prevent any cross-tenant data leakage
   const [restaurant, setRestaurant] = useState<IRestaurantInfo | null>(null);
+  const [dinerPerks, setDinerPerks] = useState<IDinerPerksConfig>(DEFAULT_DINER_PERKS);
   const [categories, setCategories] = useState<IMenuCategoryItem[]>([]);
   const [menuItems, setMenuItems] = useState<IMenuItemData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -239,6 +246,7 @@ export const RestaurantDetails: React.FC = () => {
 
       if (isMounted) {
         setRestaurant(restInfo);
+        setDinerPerks(resolveDinerPerks(data));
         setIsLoading(false);
       }
     };
@@ -552,6 +560,22 @@ export const RestaurantDetails: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      {/* 2.a. Table Perks Strip (Free Wi-Fi, Instagram & Play Zone) */}
+      {(dinerPerks.wifiEnabled || dinerPerks.instagramUrl || dinerPerks.playZoneEnabled) && (
+        <div className="mx-2 sm:mx-4 p-3.5 sm:px-5 bg-white border border-[#E5E7EB] rounded-2xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <span className="text-xs font-extrabold text-[#111827]">
+            Guest Wi-Fi, Social &amp; Play Zone
+          </span>
+          <TablePerksStrip
+            tenantId={restaurant.id}
+            perks={dinerPerks}
+            restaurantName={restaurant.name}
+            tableNumber={searchParams.get('table') || searchParams.get('t') || undefined}
+            compact
+          />
+        </div>
+      )}
 
       {/* 2.b. Active Promotional Banner for this Restaurant */}
       {promotions.length > 0 && (

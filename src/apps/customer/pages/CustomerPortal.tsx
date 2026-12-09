@@ -38,6 +38,12 @@ import Badge from '../../../components/ui/Badge/Badge';
 import SearchBar from '../../../components/ui/SearchBar/SearchBar';
 import Modal from '../../../components/ui/Modal/Modal';
 import LoadingSpinner from '../../../components/ui/LoadingSpinner/LoadingSpinner';
+import TablePerksStrip from '../components/TablePerksStrip';
+import {
+  DEFAULT_DINER_PERKS,
+  IDinerPerksConfig,
+  resolveDinerPerks,
+} from '../../../shared/domain/playzone/types';
 
 // Hot Toast notifications
 import toast from 'react-hot-toast';
@@ -87,6 +93,7 @@ export const CustomerPortal: React.FC = () => {
   const [coverImage, setCoverImage] = useState('');
   const [logoUrl, setLogoUrl] = useState('');
   const [brandingColors, setBrandingColors] = useState<{ primary?: string; secondary?: string }>({});
+  const [dinerPerks, setDinerPerks] = useState<IDinerPerksConfig>(DEFAULT_DINER_PERKS);
   const [isInvalidSession, setIsInvalidSession] = useState(false);
   
   // Filtering & Search
@@ -186,6 +193,7 @@ export const CustomerPortal: React.FC = () => {
           setRestaurantName(tenantData.restaurantName || tenantData.name || 'Gourmet Bistro');
           setCoverImage(tenantData.coverImage || tenantData.coverImageUrl || '');
           setLogoUrl(tenantData.logoUrl || tenantData.logo || '');
+          setDinerPerks(resolveDinerPerks(tenantData));
           setBrandingColors({
             primary: tenantData.primaryColor,
             secondary: tenantData.secondaryColor
@@ -673,6 +681,22 @@ export const CustomerPortal: React.FC = () => {
               <span>Explore Menu</span>
               <ChevronRight className="w-4 h-4" />
             </button>
+
+            <div className="pt-2 border-t border-[#E5E7EB] flex flex-col items-center gap-1.5">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6B7280]">
+                Table Perks &amp; Wait Lounge
+              </span>
+              <div className="flex justify-center">
+                <TablePerksStrip
+                  tenantId={tenantId}
+                  perks={dinerPerks}
+                  restaurantName={restaurantName}
+                  tableNumber={tableNumber || tableId?.replace(/^TBL-/i, '')}
+                  compact
+                />
+              </div>
+            </div>
+
             <button
               onClick={() => setShowQrWelcome(false)}
               className="w-full py-2.5 text-xs font-bold text-[#6B7280] hover:text-[#111827] transition-all cursor-pointer"
@@ -688,28 +712,38 @@ export const CustomerPortal: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-950 pb-24 text-left">
       {/* Mobile-friendly banner */}
-      <div className="bg-slate-900 border-b border-slate-800/60 p-6 flex items-center justify-between">
-        <div className="flex items-center space-x-3">
-          {logoUrl ? (
-            <div className="w-10 h-10 rounded-xl overflow-hidden border border-slate-800 bg-slate-950 shrink-0 flex items-center justify-center">
-              <img src={logoUrl} alt={restaurantName} className="w-full h-full object-cover" />
+      <div className="bg-slate-900 border-b border-slate-800/60 p-6 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-3">
+            {logoUrl ? (
+              <div className="w-10 h-10 rounded-xl overflow-hidden border border-slate-800 bg-slate-950 shrink-0 flex items-center justify-center">
+                <img src={logoUrl} alt={restaurantName} className="w-full h-full object-cover" />
+              </div>
+            ) : (
+              <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
+                <span className="text-primary font-display font-extrabold text-xl">R</span>
+              </div>
+            )}
+            <div>
+              <h1 className="text-lg font-display font-extrabold text-textPearl leading-tight">{restaurantName}</h1>
+              <p className="text-[10px] text-primary font-bold uppercase tracking-wider mt-0.5">Table #{tableId || 'Bar'}</p>
             </div>
-          ) : (
-            <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
-              <span className="text-primary font-display font-extrabold text-xl">R</span>
-            </div>
-          )}
-          <div>
-            <h1 className="text-lg font-display font-extrabold text-textPearl leading-tight">{restaurantName}</h1>
-            <p className="text-[10px] text-primary font-bold uppercase tracking-wider mt-0.5">Table #{tableId || 'Bar'}</p>
           </div>
+          <button
+            onClick={() => setIsServiceOpen(true)}
+            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-750 border border-slate-700/60 text-slate-355 hover:text-textPearl text-xs font-bold rounded-xl transition-all"
+          >
+            Call Waiter
+          </button>
         </div>
-        <button
-          onClick={() => setIsServiceOpen(true)}
-          className="px-3.5 py-2 bg-slate-800 hover:bg-slate-750 border border-slate-700/60 text-slate-355 hover:text-textPearl text-xs font-bold rounded-xl transition-all"
-        >
-          Call Waiter
-        </button>
+
+        <TablePerksStrip
+          tenantId={tenantId}
+          perks={dinerPerks}
+          restaurantName={restaurantName}
+          tableNumber={tableNumber || tableId?.replace(/^TBL-/i, '')}
+          compact
+        />
       </div>
 
       {/* Menu Filters */}
